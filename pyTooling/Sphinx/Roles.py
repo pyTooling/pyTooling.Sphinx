@@ -40,17 +40,20 @@ makes one declaration serve all of them, and puts the styling in a stylesheet in
    :mod:`pyTooling.Sphinx`
       |rarr| The extension registering these, and what else it brings.
 """
+from re                          import compile as re_compile
 from typing                      import Any, Optional as Nullable
+from urllib.parse                import quote
 
 from docutils                    import nodes
 from docutils.parsers.rst.roles  import code_role
 from docutils.parsers.rst.states import Inliner
 from docutils.utils              import unescape
+from sphinx.util.nodes           import split_explicit_title
 
 from pyTooling.Decorators        import export
 
 
-__all__ = ["STYLE_ROLES", "PYTHON_CODE_ROLE", "BREAK_ROLES"]
+__all__ = ["STYLE_ROLES", "PYTHON_CODE_ROLE", "BREAK_ROLES", "DOI_ROLE", "DOI_RESOLVER"]
 
 STYLE_ROLES = {
 	"bolditalic": ("bolditalic", ),
@@ -78,6 +81,18 @@ The break roles, mapping a role's name to what each output format writes for it.
 
 A :class:`~docutils.nodes.raw` node carries the format it is meant for and a writer ignores every other one, so
 emitting all of them lets each builder pick its own. That is what makes ``|br|`` work outside HTML.
+"""
+
+DOI_ROLE = "doi"
+"""Name of the role linking a Digital Object Identifier."""
+
+DOI_RESOLVER = "https://doi.org/"
+"""URL of the DOI resolver, which the identifier is appended to."""
+
+_DOI_PATTERN = re_compile(r"10\.\d{4,}(?:\.\d+)*/\S+")
+"""
+A DOI's form: ``10.``, the registrant code (four or more digits, optionally with ``.``-separated subdivisions), ``/``
+and a suffix.
 """
 
 
@@ -168,3 +183,50 @@ def breakRole(
 	:returns:          Tuple of the produced nodes and the system messages, as a docutils role returns.
 	"""
 	return [nodes.raw("", written, format=outputFormat) for outputFormat, written in BREAK_ROLES[name].items()], []
+
+
+@export
+def doiRole(
+	name: str,
+	rawText: str,
+	text: str,
+	lineNumber: int,
+	inliner: Inliner,
+	options: Nullable[dict[str, Any]] = None,
+	content: Nullable[list[str]] = None
+) -> tuple[list[nodes.Node], list[nodes.system_message]]:
+	"""
+	Link a Digital Object Identifier (DOI) to its resolver.
+
+	``:doi:`10.1109/32.221135``` links ``https://doi.org/10.1109/32.221135``. The link text is ``doi:`` and the
+	identifier, as DOIs are cited; an explicit title replaces it:
+	``:doi:`Gansner et al. <10.1109/32.221135>```. The identifier is checked for a DOI's form - ``10.``, the registrant
+	code, ``/`` and a suffix -, not for its existence: a DOI is resolved by :data:`DOI_RESOLVER` when the link is
+	followed, and Sphinx' ``linkcheck`` builder checks it. An identifier of another form is reported as a warning and
+	written as text.
+
+	:param name:       Name the role was invoked by; unused.
+	:param rawText:    The role's text including its markup.
+	:param text:       The role's text with the markup removed: the DOI, or a title and the DOI in angle brackets.
+	:param lineNumber: Line the role was used on.
+	:param inliner:    The inliner that called this role.
+	:param options:    Optional, options given to the role; unused. Default: ``None``.
+	:param content:    Optional, content given to the role; unused. Default: ``None``.
+	:returns:          Tuple of the produced nodes and the system messages, as a docutils role returns.
+	"""
+	hasTitle, title, doi = split_explicit_title(unescape(text))
+	doi = doi.strip()
+	if _DOI_PATTERN.fullmatch(doi) is None:
+		message = inliner.reporter.warning(
+			f"'{doi}' is not a DOI: expected '10.<registrant>/<suffix>', e.g. '10.1109/32.221135'.",
+			line=lineNumber
+		)
+		return [nodes.Text(text)], [message]
+
+	reference = nodes.reference(
+		rawText,
+		title if hasTitle else f"doi:{doi}",
+		refuri=DOI_RESOLVER + quote(doi, safe="/:;()[]._-"),
+		classes=["doi"]
+	)
+	return [reference], []

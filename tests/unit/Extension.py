@@ -34,6 +34,7 @@ Unit tests for the Sphinx extension :mod:`pyTooling.Sphinx`, each built in a sma
 from io                            import StringIO
 from os                            import sep
 from pathlib                       import Path
+from re                            import search
 from tempfile                      import TemporaryDirectory
 from typing                        import Any, Optional as Nullable
 from unicodedata                   import unidata_version
@@ -51,7 +52,7 @@ from pyTooling.Sphinx              import __version__, LATEX_PACKAGE, NODES, REP
                                           LaTeX, Resources
 from pyTooling.Sphinx.Abbreviation import ROLES as ABBREVIATION_ROLES, AbbreviationDomain
 from pyTooling.Sphinx.Node         import Landscape
-from pyTooling.Sphinx.Roles        import BREAK_ROLES, PYTHON_CODE_ROLE, STYLE_ROLES
+from pyTooling.Sphinx.Roles        import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -172,8 +173,8 @@ class Registration(Project):
 		The extension's setup() registers every role and directive it brings.
 
 		Calls setup() with a mocked application and compares the names passed to 'add_role' and 'add_directive' with the
-		style, break, code, abbreviation and unit test roles and the seven directives, and checks the abbreviation domain
-		is added.
+		style, break, code, DOI, abbreviation and unit test roles and the seven directives, and checks the abbreviation
+		domain is added.
 		"""
 		app = MagicMock()
 		metadata = setup(app)
@@ -181,7 +182,8 @@ class Registration(Project):
 		roles = {call.args[0] for call in app.add_role.call_args_list}
 		directives = {call.args[0] for call in app.add_directive.call_args_list}
 		self.assertEqual(
-			set(STYLE_ROLES) | set(BREAK_ROLES) | {PYTHON_CODE_ROLE} | set(ABBREVIATION_ROLES) | set(REPORT_ROLES), roles
+			set(STYLE_ROLES) | set(BREAK_ROLES) | {PYTHON_CODE_ROLE, DOI_ROLE} | set(ABBREVIATION_ROLES) | set(REPORT_ROLES),
+			roles
 		)
 		self.assertEqual(
 			{
@@ -297,6 +299,44 @@ class Rendering(Project):
 		self.assertIn('class="colorred"', html)
 		self.assertIn("added", html)
 		self.assertIn("print", html)
+
+	@testcase("DOI role")
+	def DOIRole(self) -> None:
+		"""
+		A DOI becomes a link to its resolver, ``doi:`` and the identifier as text; an explicit title replaces the text.
+		"""
+		self._build("Index\n#####\n\n:doi:`10.1016/0020-0190(93)90079-O` and :doi:`Gansner et al. <10.1109/32.221135>`\n")
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("index")
+		self.assertIn('href="https://doi.org/10.1016/0020-0190(93)90079-O"', html)
+		self.assertIn(">doi:10.1016/0020-0190(93)90079-O<", html)
+		self.assertIn('href="https://doi.org/10.1109/32.221135"', html)
+		self.assertIn(">Gansner et al.<", html)
+		self.assertIn("doi", search(r'<a class="([^"]*)" href="https://doi.org/10.1109', html).group(1).split())
+
+	@testcase("DOI role, not a DOI")
+	def DOIRole_Invalid(self) -> None:
+		"""
+		An identifier not of a DOI's form is reported as a warning and written as text, without a link.
+		"""
+		self._build("Index\n#####\n\n:doi:`doi:10.1109/32.221135`\n")
+
+		warnings = self._warningLines()
+		self.assertEqual(1, len(warnings))
+		self.assertIn("'doi:10.1109/32.221135' is not a DOI: expected '10.<registrant>/<suffix>'", warnings[0])
+		self.assertNotIn("https://doi.org/", self._html("index"))
+
+	@testcase("DOI role in LaTeX")
+	def DOIRole_LaTeX(self) -> None:
+		"""
+		The LaTeX builder writes the link as ``\\sphinxhref``, Sphinx' wrapper of ``\\href``.
+		"""
+		self._build("Index\n#####\n\n:doi:`10.1109/32.221135`\n", builder="latex")
+
+		self.assertEqual([], self._warningLines())
+		tex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+		self.assertIn(r"\sphinxhref{https://doi.org/10.1109/32.221135}{doi:10.1109/32.221135}", tex)
 
 	@testcase("Parallel build")
 	def Parallel(self) -> None:

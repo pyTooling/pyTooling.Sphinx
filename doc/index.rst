@@ -200,6 +200,7 @@ License
    Roles/Style
    Roles/PythonCode
    Roles/Breaks
+   Roles/DOI
 
 .. toctree::
    :caption: Directives

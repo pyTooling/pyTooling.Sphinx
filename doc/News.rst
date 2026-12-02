@@ -17,6 +17,8 @@ Version 1.x (2026)
    * Directive :rst:dir:`class-tree` draws a part of a class hierarchy as a tree: the path from a root class down to a
      class and the classes derived from it, read from the classes themselves; options choose where the path starts, the
      depth, the modules searched, excluded classes, further roots and the mixin-classes as descriptions.
+   * Role ``:doi:`` links a Digital Object Identifier to ``https://doi.org/``, with ``doi:`` and the identifier or an
+     explicit title as link text; an identifier not of a DOI's form is reported as a warning.
 
 .. topic:: :gh:`v1.1.0 - 18.11.2026 <pyTooling/pyTooling.Sphinx/releases/v1.1.0>`
 
