@@ -68,10 +68,14 @@ report. Nothing reports a documentation's license, so ``:documentation-license:`
 first. Both are parsed with :meth:`~pyTooling.Licensing.LicenseExpression.Parse`, so a license outside the SPDX list
 is written as ``LicenseRef-<name>``.
 
-.. rubric:: HTML and LaTeX
+.. rubric:: Image formats
 
-Both variants are emitted, each wrapped in an :rst:dir:`only` node: HTML embeds the SVG from ``img.shields.io``,
-LaTeX the PNG from ``raster.shields.io``, because a PDF cannot embed an SVG.
+``:format:`` chooses the image format, read as a :class:`ShieldFormat`. By default, ``auto``, both variants are
+emitted, each wrapped in an :rst:dir:`only` node: HTML embeds the SVG from ``img.shields.io``, LaTeX the PNG from
+``raster.shields.io``, because a PDF cannot embed an SVG. Any other value emits one variant for every builder:
+``raster`` or ``vector`` is the format of that category the badge's :class:`BadgeSource` picks, ``png`` or ``svg``
+exactly that file format. LaTeX includes a vector format only through a converter extension
+(:data:`VECTOR_CONVERTERS`); without one, :func:`checkVectorBadges` warns.
 
 .. seealso::
 
@@ -80,20 +84,22 @@ LaTeX the PNG from ``raster.shields.io``, because a PDF cannot embed an SVG.
    :mod:`pyTooling.Sphinx`
       |rarr| The extension this belongs to, and what else it brings.
 """
-from typing                import Any, Iterable, Optional as Nullable
+from typing                import Any, Iterable, Mapping, Optional as Nullable, Self
 from urllib.parse          import quote
 
 from docutils              import nodes
 from sphinx.addnodes       import only
+from sphinx.application    import Sphinx
+from sphinx.util.logging   import getLogger
 
-from pyTooling.Common      import getFullyQualifiedName
+from pyTooling.Common      import StringEnum, getFullyQualifiedName
 from pyTooling.Decorators  import export, readonly
 from pyTooling.Licensing   import BaseLicense, LicenseExpression, LicenseExpressionError
 from pyTooling.MetaClasses import ExtendedType
 from pyTooling.Sphinx      import BaseDirective, SphinxExtensionError, strip
 
 
-__all__ = ["SHIELDS_SERVICE_SVG", "SHIELDS_SERVICE_PNG", "BADGE_HEIGHT", "SHIELDS"]
+__all__ = ["SHIELDS_SERVICE_SVG", "SHIELDS_SERVICE_PNG", "BADGE_HEIGHT", "VECTOR_CONVERTERS", "SHIELDS_IO", "SHIELDS"]
 
 SHIELDS_SERVICE_SVG = "https://img.shields.io"
 """Host serving a badge as SVG, which is what an HTML build embeds."""
@@ -104,6 +110,201 @@ SHIELDS_SERVICE_PNG = "https://raster.shields.io"
 BADGE_HEIGHT = 22
 """Height every badge is scaled to, in pixels."""
 
+VECTOR_CONVERTERS = ("sphinx.ext.imgconverter", "sphinxcontrib.rsvgconverter", "sphinxcontrib.inkscapeconverter")
+"""Sphinx extensions converting an SVG image for LaTeX, which can't include one; see :func:`checkVectorBadges`."""
+
+
+@export
+class ImageCategory(StringEnum):
+	"""How an image format stores the picture."""
+
+	Raster = "raster"  #: As pixels.
+	Vector = "vector"  #: As shapes, which scale without loss.
+
+
+@export
+class ImageFormat(StringEnum):
+	"""
+	A file format a badge source serves a badge in, with its category.
+
+	The category is a property of the file format, not of the source serving it: PNG is a raster format wherever it
+	comes from. A new format is one more member, written as its value and its category.
+	"""
+
+	_category: ImageCategory  #: The format's category.
+
+	def __new__(cls, value: str, category: ImageCategory) -> Self:
+		"""
+		Create a member from its value and its category.
+
+		:param value:    The format's name, as option ``:format:`` writes it.
+		:param category: The format's category.
+		:returns:        The member, which compares equal to its value.
+		"""
+		member =           str.__new__(cls, value)
+		member._value_ =   value
+		member._category = category
+
+		return member
+
+	PNG = "png", ImageCategory.Raster  #: Portable Network Graphics.
+	SVG = "svg", ImageCategory.Vector  #: Scalable Vector Graphics.
+
+	@readonly
+	def Category(self) -> ImageCategory:
+		"""
+		Read-only property to access the format's category (:attr:`_category`).
+
+		:returns: Whether the format is a raster or a vector format.
+		"""
+		return self._category
+
+
+@export
+class ShieldFormat(StringEnum):
+	"""
+	The image format of the badges, as the directive's option ``:format:`` states it.
+
+	``raster`` and ``vector`` name an :class:`ImageCategory`: each badge's source picks its format of that category.
+	``png`` and ``svg`` name an :class:`ImageFormat` exactly. Their values are the values of those members.
+	"""
+
+	Auto =   "auto"    #: The vector format for HTML, the raster format for LaTeX.
+	Raster = "raster"  #: The raster format the badge's source picks, for every builder.
+	Vector = "vector"  #: The vector format the badge's source picks, for every builder.
+	PNG =    "png"     #: PNG, for every builder.
+	SVG =    "svg"     #: SVG, for every builder.
+
+	DEFAULT = Auto     #: An option without a value picks the format per builder.
+
+
+@export
+class BadgeSource(metaclass=ExtendedType, slots=True):
+	"""
+	A service drawing badges, and the file formats it serves them in.
+
+	The source declares each format with the URL prefix serving it, and which of its formats the categories raster and
+	vector pick. A :class:`Shield` names its source, and states its image as the part of the URL after the prefix.
+	"""
+
+	_name:  str                                #: The service's name, as a message names it.
+	_hosts: dict[ImageFormat, str]             #: URL prefix serving each format, without a trailing slash.
+	_picks: dict[ImageCategory, ImageFormat]   #: The format each category picks.
+
+	def __init__(self, name: str, hosts: Mapping[ImageFormat, str], picks: Mapping[ImageCategory, ImageFormat]) -> None:
+		"""
+		Describe a badge source.
+
+		A category without a format picked is allowed: option ``:format:`` naming that category is then reported for
+		the source's badges.
+
+		:param name:        The service's name, as a message names it.
+		:param hosts:       URL prefix serving each format, without a trailing slash.
+		:param picks:       The format each category picks, one of those in ``hosts``.
+		:raises ValueError: If parameter 'name' is None.
+		:raises TypeError:  If parameter 'name' is not a string.
+		:raises ValueError: If parameter 'hosts' is None.
+		:raises TypeError:  If parameter 'hosts' is not a mapping.
+		:raises ValueError: If parameter 'hosts' is empty.
+		:raises TypeError:  If a key of parameter 'hosts' is not of type :class:`ImageFormat`.
+		:raises TypeError:  If a value of parameter 'hosts' is not a string.
+		:raises ValueError: If parameter 'picks' is None.
+		:raises TypeError:  If parameter 'picks' is not a mapping.
+		:raises TypeError:  If a key of parameter 'picks' is not of type :class:`ImageCategory`.
+		:raises TypeError:  If a value of parameter 'picks' is not of type :class:`ImageFormat`.
+		:raises ValueError: If a value of parameter 'picks' is not in parameter 'hosts'.
+		:raises ValueError: If a value of parameter 'picks' is not of the category it is picked for.
+		"""
+		if name is None:
+			raise ValueError("Parameter 'name' is None.")
+		elif not isinstance(name, str):
+			ex = TypeError("Parameter 'name' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(name)}'.")
+			raise ex
+
+		if hosts is None:
+			raise ValueError("Parameter 'hosts' is None.")
+		elif not isinstance(hosts, Mapping):
+			ex = TypeError("Parameter 'hosts' is not a mapping.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(hosts)}'.")
+			raise ex
+		elif len(hosts) == 0:
+			raise ValueError("Parameter 'hosts' is empty.")
+
+		for imageFormat, host in hosts.items():
+			if not isinstance(imageFormat, ImageFormat):
+				ex = TypeError("Key of parameter 'hosts' is not of type 'ImageFormat'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(imageFormat)}'.")
+				raise ex
+			elif not isinstance(host, str):
+				ex = TypeError(f"Value of parameter 'hosts' for '{imageFormat}' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(host)}'.")
+				raise ex
+
+		if picks is None:
+			raise ValueError("Parameter 'picks' is None.")
+		elif not isinstance(picks, Mapping):
+			ex = TypeError("Parameter 'picks' is not a mapping.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(picks)}'.")
+			raise ex
+
+		for category, imageFormat in picks.items():
+			if not isinstance(category, ImageCategory):
+				ex = TypeError("Key of parameter 'picks' is not of type 'ImageCategory'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(category)}'.")
+				raise ex
+			elif not isinstance(imageFormat, ImageFormat):
+				ex = TypeError(f"Value of parameter 'picks' for '{category}' is not of type 'ImageFormat'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(imageFormat)}'.")
+				raise ex
+			elif imageFormat not in hosts:
+				ex = ValueError(f"Value of parameter 'picks' for '{category}' is not in parameter 'hosts'.")
+				ex.add_note(f"Got value '{imageFormat}'.")
+				raise ex
+			elif imageFormat.Category is not category:
+				ex = ValueError(f"Value of parameter 'picks' for '{category}' is not a {category} format.")
+				ex.add_note(f"Got value '{imageFormat}', a {imageFormat.Category} format.")
+				raise ex
+
+		self._name =  name
+		self._hosts = dict(hosts)
+		self._picks = dict(picks)
+
+	@readonly
+	def Name(self) -> str:
+		"""
+		Read-only property to access the service's name (:attr:`_name`).
+
+		:returns: The name, as a message names it.
+		"""
+		return self._name
+
+	@readonly
+	def Hosts(self) -> dict[ImageFormat, str]:
+		"""
+		Read-only property to access the URL prefix serving each format (:attr:`_hosts`).
+
+		:returns: The formats the source serves, each with its URL prefix.
+		"""
+		return self._hosts
+
+	@readonly
+	def Picks(self) -> dict[ImageCategory, ImageFormat]:
+		"""
+		Read-only property to access the format each category picks (:attr:`_picks`).
+
+		:returns: The categories the source has a format of, each with that format.
+		"""
+		return self._picks
+
+
+SHIELDS_IO = BadgeSource(
+	"shields.io",
+	{ImageFormat.SVG: SHIELDS_SERVICE_SVG, ImageFormat.PNG: SHIELDS_SERVICE_PNG},
+	{ImageCategory.Vector: ImageFormat.SVG, ImageCategory.Raster: ImageFormat.PNG}
+)
+"""`shields.io <https://shields.io/>`__, the source of every badge in :data:`SHIELDS`: SVG and PNG, from two hosts."""
+
 
 @export
 class Shield(metaclass=ExtendedType, slots=True):
@@ -111,35 +312,41 @@ class Shield(metaclass=ExtendedType, slots=True):
 	One badge: where its image comes from, what it links to, what a screen reader is told, and which of the
 	directive's options it is made of.
 
-	The image is stated as the part of the URL **after** the host, because the host is the only difference between
-	the SVG an HTML build embeds and the PNG a LaTeX build needs. Image and target are formatted from the settings the
-	directive derives from its options, so a placeholder such as ``{GitHubOrganization}`` is filled per page.
+	The image is stated as the part of the URL **after** the URL prefix, because the prefix is the only difference
+	between the formats its :class:`BadgeSource` serves it in, e.g. the SVG an HTML build embeds and the PNG a LaTeX
+	build needs. Image and target are formatted from the settings the directive derives from its options, so a
+	placeholder such as ``{GitHubOrganization}`` is filled per page.
 	"""
 
 	_alternativeText: str              #: What the image says when it can't be shown.
-	_path:            str              #: Path and query on the badge host, with placeholders to format.
+	_path:            str              #: Path and query after the source's URL prefix, with placeholders to format.
 	_target:          Nullable[str]    #: What the badge links to; ``None`` for a badge that links nowhere.
 	_options:         tuple[str, ...]  #: Names of the directive's options the badge is made of.
+	_source:          BadgeSource      #: The service drawing the badge.
 
 	def __init__(
 		self,
 		alternativeText: str,
 		path: str,
 		target: Nullable[str] = None,
-		options: Nullable[Iterable[str]] = None
+		options: Nullable[Iterable[str]] = None,
+		source: BadgeSource = SHIELDS_IO
 	) -> None:
 		"""
 		Describe a badge.
 
 		:param alternativeText: What the image says when it can't be shown.
-		:param path:            Path and query on the badge host, with placeholders to format.
+		:param path:            Path and query after the source's URL prefix, with placeholders to format.
 		:param target:          Optional, what the badge links to.
 		:param options:         Optional, names of the directive's options the badge is made of.
+		:param source:          Optional, the service drawing the badge. Default: :data:`SHIELDS_IO`.
 		:raises ValueError:     If parameter 'alternativeText' is None.
 		:raises TypeError:      If parameter 'alternativeText' is not a string.
 		:raises ValueError:     If parameter 'path' is None.
 		:raises TypeError:      If parameter 'path' is not a string.
 		:raises TypeError:      If parameter 'target' is not a string.
+		:raises ValueError:     If parameter 'source' is None.
+		:raises TypeError:      If parameter 'source' is not of type :class:`BadgeSource`.
 		"""
 		if alternativeText is None:
 			raise ValueError("Parameter 'alternativeText' is None.")
@@ -160,10 +367,18 @@ class Shield(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(target)}'.")
 			raise ex
 
+		if source is None:
+			raise ValueError("Parameter 'source' is None.")
+		elif not isinstance(source, BadgeSource):
+			ex = TypeError("Parameter 'source' is not of type 'BadgeSource'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(source)}'.")
+			raise ex
+
 		self._alternativeText = alternativeText
 		self._path =            path
 		self._target =          target
 		self._options =         () if options is None else tuple(options)
+		self._source =          source
 
 	@readonly
 	def AlternativeText(self) -> str:
@@ -183,17 +398,38 @@ class Shield(metaclass=ExtendedType, slots=True):
 		"""
 		return self._options
 
-	def ImageURL(self, settings: dict[str, str], latex: bool) -> str:
+	@readonly
+	def Source(self) -> BadgeSource:
+		"""
+		Read-only property to access the service drawing the badge (:attr:`_source`).
+
+		:returns: The badge's source.
+		"""
+		return self._source
+
+	def ImageURL(self, settings: dict[str, str], imageFormat: ImageFormat) -> str:
 		"""
 		Format the badge's image URL.
 
-		:param settings: The settings derived from the directive's options, which the path's placeholders name.
-		:param latex:    Whether the URL is for a LaTeX build, which needs the rasterized badge.
-		:returns:        The complete URL of the badge image.
+		:param settings:    The settings derived from the directive's options, which the path's placeholders name.
+		:param imageFormat: The file format of the image, one the badge's source serves.
+		:returns:           The complete URL of the badge image.
+		:raises ValueError: If parameter 'imageFormat' is None.
+		:raises TypeError:  If parameter 'imageFormat' is not of type :class:`ImageFormat`.
+		:raises ValueError: If the badge's source doesn't serve parameter 'imageFormat'.
 		"""
-		host = SHIELDS_SERVICE_PNG if latex else SHIELDS_SERVICE_SVG
+		if imageFormat is None:
+			raise ValueError("Parameter 'imageFormat' is None.")
+		elif not isinstance(imageFormat, ImageFormat):
+			ex = TypeError("Parameter 'imageFormat' is not of type 'ImageFormat'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(imageFormat)}'.")
+			raise ex
+		elif imageFormat not in self._source.Hosts:
+			ex = ValueError(f"Parameter 'imageFormat' is '{imageFormat}', which {self._source.Name} doesn't serve.")
+			ex.add_note(f"Served: {', '.join(self._source.Hosts)}.")
+			raise ex
 
-		return f"{host}/{self._path.format_map(settings)}"
+		return f"{self._source.Hosts[imageFormat]}/{self._path.format_map(settings)}"
 
 	def TargetURL(self, settings: dict[str, str]) -> Nullable[str]:
 		"""
@@ -323,8 +559,8 @@ class Shields(BaseDirective):
 	The ``shields`` directive: a project's badges, in rows.
 
 	The options state the project's coordinates, the content names the badges - one line per row, identifiers
-	separated by commas - and :data:`SHIELDS` is what the identifiers name. ``:class:`` puts additional CSS classes on
-	the rows.
+	separated by commas - and :data:`SHIELDS` is what the identifiers name. ``:format:`` chooses the image format, a
+	:class:`ShieldFormat`. ``:class:`` puts additional CSS classes on the rows.
 	"""
 
 	directiveName: str = "shields"  #: Name the directive is invoked by.
@@ -345,25 +581,39 @@ class Shields(BaseDirective):
 		"documentation-license": strip,
 		"github-action":         strip,
 		"documentation":         strip,
+		"format":                ShieldFormat.Parse,
 		"class":                 strip,
 	}
 
 	def run(self) -> list[nodes.Node]:
 		"""
-		Render the badges named in the content, once for HTML and once for LaTeX.
+		Render the badges named in the content, in the image format ``:format:`` chooses.
 
-		:returns: Two ``only`` nodes, or the message of whatever the options or the content got wrong.
+		:returns: Two ``only`` nodes for format ``auto``, one for HTML and one for LaTeX, one block of badges for every
+		          builder for any other format, or the message of whatever the options or the content got wrong.
 		"""
+		shieldFormat = self.options.get("format", ShieldFormat.DEFAULT)
 		try:
 			rows = self._ParseRows(self.content)
 			self._CheckOptions(rows, self.options)
 			settings = self._Settings(self.options)
+			if shieldFormat is ShieldFormat.Auto:
+				vectorFormats = self._ImageFormats(rows, ShieldFormat.Vector)
+				rasterFormats = self._ImageFormats(rows, ShieldFormat.Raster)
+			else:
+				imageFormats = self._ImageFormats(rows, shieldFormat)
 		except SphinxExtensionError as ex:
 			return [self.state.document.reporter.error(f"{self.directiveName}: {ex}", line=self.lineno)]
 
 		classes = ["shields"] + self.options.get("class", "").split()
 
-		return [self._Only("html", rows, settings, classes), self._Only("latex", rows, settings, classes)]
+		if shieldFormat is not ShieldFormat.Auto:
+			return [self._Badges(rows, settings, classes, imageFormats)]
+
+		return [
+			self._Only("html", rows, settings, classes, vectorFormats),
+			self._Only("latex", rows, settings, classes, rasterFormats)
+		]
 
 	@staticmethod
 	def _ParseRows(content: Iterable[str]) -> list[list[str]]:
@@ -405,6 +655,42 @@ class Shields(BaseDirective):
 				for option in SHIELDS[identifier].Options:
 					if option not in options:
 						raise SphinxExtensionError(f"Badge '{identifier}' needs option ':{option}:'.")
+
+	@staticmethod
+	def _ImageFormats(rows: list[list[str]], shieldFormat: ShieldFormat) -> dict[str, ImageFormat]:
+		"""
+		Choose each badge's file format: the one its source picks for a category, or the one named.
+
+		:param rows:                  The identifiers, grouped into rows.
+		:param shieldFormat:          The format asked for, any but ``auto``.
+		:returns:                     The file format of each badge, keyed by its identifier.
+		:raises SphinxExtensionError: If a badge's source has no format of the category asked for.
+		:raises SphinxExtensionError: If a badge's source doesn't serve the file format asked for.
+		"""
+		imageFormats = {}
+		for row in rows:
+			for identifier in row:
+				source = SHIELDS[identifier].Source
+				if shieldFormat is ShieldFormat.Raster or shieldFormat is ShieldFormat.Vector:
+					category = ImageCategory(shieldFormat)
+					if category not in source.Picks:
+						served = ", ".join(f"{item} ({item.Category})" for item in source.Hosts)
+						raise SphinxExtensionError(
+							f"Badge '{identifier}' has no {category} format: {source.Name} serves {served}."
+						)
+
+					imageFormats[identifier] = source.Picks[category]
+				else:
+					imageFormat = ImageFormat(shieldFormat)
+					if imageFormat not in source.Hosts:
+						served = ", ".join(f"{item} ({item.Category})" for item in source.Hosts)
+						raise SphinxExtensionError(
+							f"Badge '{identifier}' isn't served as '{imageFormat}': {source.Name} serves {served}."
+						)
+
+					imageFormats[identifier] = imageFormat
+
+		return imageFormats
 
 	@classmethod
 	def _Settings(cls, options: dict[str, str]) -> dict[str, str]:
@@ -556,43 +842,76 @@ class Shields(BaseDirective):
 		"""
 		return quote(text.replace("-", "--").replace("_", "__"), safe="")
 
-	def _Only(self, expression: str, rows: list[list[str]], settings: dict[str, str], classes: list[str]) -> only:
+	def _Only(
+		self,
+		expression: str,
+		rows: list[list[str]],
+		settings: dict[str, str],
+		classes: list[str],
+		imageFormats: dict[str, ImageFormat]
+	) -> only:
 		"""
 		Build one builder-specific variant of the badges.
 
-		:param expression: The ``only`` expression selecting the builder, ``html`` or ``latex``.
-		:param rows:       The identifiers, grouped into rows.
-		:param settings:   The settings derived from the directive's options, filling the URLs.
-		:param classes:    CSS classes to put on the block.
-		:returns:          An ``only`` node holding a line per row.
+		:param expression:   The ``only`` expression selecting the builder, ``html`` or ``latex``.
+		:param rows:         The identifiers, grouped into rows.
+		:param settings:     The settings derived from the directive's options, filling the URLs.
+		:param classes:      CSS classes to put on the block.
+		:param imageFormats: The file format of each badge, keyed by its identifier.
+		:returns:            An ``only`` node holding the block of badges.
 		"""
-		latex = expression == "latex"
 		node = only("", expr=expression)
-		node += (block := nodes.line_block(classes=classes))
+		node += self._Badges(rows, settings, classes, imageFormats)
+
+		return node
+
+	def _Badges(
+		self,
+		rows: list[list[str]],
+		settings: dict[str, str],
+		classes: list[str],
+		imageFormats: dict[str, ImageFormat]
+	) -> nodes.line_block:
+		"""
+		Build the block of badges, a line per row.
+
+		The block carries the directive's location, which :func:`checkVectorBadges` reports.
+
+		:param rows:         The identifiers, grouped into rows.
+		:param settings:     The settings derived from the directive's options, filling the URLs.
+		:param classes:      CSS classes to put on the block.
+		:param imageFormats: The file format of each badge, keyed by its identifier.
+		:returns:            A line block holding a line per row.
+		"""
+		block = nodes.line_block(classes=classes)
+		self.set_source_info(block)
 
 		for row in rows:
 			block += (line := nodes.line())
 			for identifier in row:
-				line += self._Badge(SHIELDS[identifier], settings, latex)
+				line += self._Badge(SHIELDS[identifier], settings, imageFormats[identifier])
 
-		return node
+		return block
 
 	@staticmethod
-	def _Badge(shield: Shield, settings: dict[str, str], latex: bool) -> nodes.Node:
+	def _Badge(shield: Shield, settings: dict[str, str], imageFormat: ImageFormat) -> nodes.Node:
 		"""
 		Build one badge: an image, wrapped in a reference when it links somewhere.
 
-		:param shield:   The badge to build.
-		:param settings: The settings derived from the directive's options, filling the URLs.
-		:param latex:    Whether this is the LaTeX variant.
-		:returns:        The image, or the reference holding it.
+		The image carries its file format as attribute ``badge-format``, which :func:`checkVectorBadges` reads.
+
+		:param shield:      The badge to build.
+		:param settings:    The settings derived from the directive's options, filling the URLs.
+		:param imageFormat: The file format of the image.
+		:returns:           The image, or the reference holding it.
 		"""
 		image = nodes.image(
 			"",
-			uri=shield.ImageURL(settings, latex),
+			uri=shield.ImageURL(settings, imageFormat),
 			alt=shield.AlternativeText,
 			height=str(BADGE_HEIGHT)
 		)
+		image["badge-format"] = imageFormat
 
 		if (target := shield.TargetURL(settings)) is None:
 			return image
@@ -601,3 +920,37 @@ class Shields(BaseDirective):
 		reference += image
 
 		return reference
+
+
+@export
+def checkVectorBadges(sphinx: Sphinx, document: nodes.document, docName: str) -> None:
+	"""
+	Call-back for Sphinx' ``doctree-resolved`` event, warning about vector badges in LaTeX without a converter.
+
+	LaTeX can't include an SVG image; one of the extensions in :data:`VECTOR_CONVERTERS` converts it. The warning names
+	the location of each ``shields`` directive with such badges, has type ``pyTooling`` and subtype ``shields``, and
+	doesn't stop the build.
+
+	:param sphinx:   The Sphinx application.
+	:param document: The resolved document.
+	:param docName:  The document's name.
+	"""
+	if sphinx.builder.format != "latex" or any(extension in sphinx.extensions for extension in VECTOR_CONVERTERS):
+		return
+
+	for block in document.findall(nodes.line_block):
+		if "shields" not in block["classes"]:
+			continue
+
+		vectorFormats = sorted({
+			image["badge-format"] for image in block.findall(nodes.image)
+			if "badge-format" in image and image["badge-format"].Category is ImageCategory.Vector
+		})
+		if len(vectorFormats) > 0:
+			getLogger(__name__).warning(
+				f"{Shields.directiveName}: LaTeX includes badges in format {', '.join(vectorFormats)} only through a "
+				f"converter extension: {', '.join(VECTOR_CONVERTERS)}.",
+				location=block,
+				type="pyTooling",
+				subtype="shields"
+			)
