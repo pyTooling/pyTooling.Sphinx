@@ -19,6 +19,12 @@ Version 1.x (2026)
      depth, the modules searched, excluded classes, further roots and the mixin-classes as descriptions.
    * Role ``:doi:`` links a Digital Object Identifier to ``https://doi.org/``, with ``doi:`` and the identifier or an
      explicit title as link text; an identifier not of a DOI's form is reported as a warning.
+   * :ref:`dependency-table <DIR/DependencyTable>` uses the license overrides shared by every repository, fetched once
+     per build from pyTooling, or the copy shipped with pyTooling if the fetch fails, reported as a warning of type
+     ``pyTooling.package_overrides``. ``pyTooling_Dependency_PackageOverrides`` names a file of the project's own, read
+     after the shared overrides, or a list of sources in order, ``"pyTooling"`` naming the shared overrides; a later
+     source wins per package key (:ref:`License Overrides <DIR/DependencyTable/overrides>`).
+   * pyTooling 10.4 is required, for the shared license overrides.
 
 .. topic:: :gh:`v1.1.0 - 18.11.2026 <pyTooling/pyTooling.Sphinx/releases/v1.1.0>`
 
