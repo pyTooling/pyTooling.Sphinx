@@ -63,6 +63,8 @@ pip install pyTooling.Sphinx[reports]
 * [xmlschema-graph][Directives/XMLSchemaGraph] - An XML schema as a Graphviz graph, drawn from the schema file.
 * [shields][Directives/Shields] - A project's badges from shields.io, in rows.
 * [tree][Directives/Tree] - A hierarchy, written as an indented list, drawn as a tree with foldable nodes.
+* [class-tree][Directives/ClassTree] - A part of a class hierarchy - the path to a class and the classes derived from
+  it -, read from the classes and drawn as a tree.
 * [abbreviations][Directives/Abbreviations] - A list of abbreviations, referred to by `:acs:`, `:acl:`, `:acf:` and
   their plurals; in HTML, a short form explains itself on hover.
 
@@ -85,6 +87,7 @@ pip install pyTooling.Sphinx[reports]
 [Directives/XMLSchemaGraph]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/XMLSchemaGraph.html
 [Directives/Shields]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/Shields.html
 [Directives/Tree]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/Tree.html
+[Directives/ClassTree]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/ClassTree.html
 [Directives/Abbreviations]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/Abbreviations.html
 [Directives/UnittestSummary]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/UnittestSummary.html
 [Directives/CodeCoverage]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/CodeCoverage.html
