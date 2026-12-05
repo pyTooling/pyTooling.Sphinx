@@ -1036,8 +1036,8 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                               MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
 	                                               AddDownloadSizes, checkExternalLinkConfiguration
 	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
-	from pyTooling.Sphinx.Roles             import BREAK_ROLES, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
-	                                               pythonCodeRole, styleRole
+	from pyTooling.Sphinx.Roles             import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
+	                                               doiRole, pythonCodeRole, styleRole
 	from pyTooling.Sphinx.Shields           import Shields
 	from pyTooling.Sphinx.Tree              import RemoveTreeLegends, Tree
 	from pyTooling.Sphinx.UnicodeTable      import RemoveUnicodeGlyphs, UnicodeTable
@@ -1053,6 +1053,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.add_role(roleName, breakRole)
 
 	sphinx.add_role(PYTHON_CODE_ROLE, pythonCodeRole)
+	sphinx.add_role(DOI_ROLE, doiRole)
 
 	# the abbreviation roles outside their domain too, as LaTeX' 'acro' names them: ':acs:', not ':abbreviation:acs:'
 	sphinx.add_domain(AbbreviationDomain)
