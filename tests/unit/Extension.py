@@ -184,7 +184,10 @@ class Registration(Project):
 			set(STYLE_ROLES) | set(BREAK_ROLES) | {PYTHON_CODE_ROLE} | set(ABBREVIATION_ROLES) | set(REPORT_ROLES), roles
 		)
 		self.assertEqual(
-			{"condensed-class", "dependency-table", "xmlschema-graph", "shields", "tree", "unicode-table", "abbreviations"},
+			{
+				"condensed-class", "dependency-table", "xmlschema-graph", "shields", "tree", "class-tree", "unicode-table",
+				"abbreviations"
+			},
 			directives
 		)
 		app.add_domain.assert_any_call(AbbreviationDomain)

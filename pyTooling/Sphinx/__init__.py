@@ -73,6 +73,7 @@ document of every project. This extension declares them once:
   * :rst:dir:`shields` - renders a project's badges from shields.io, in rows, from the coordinates its options
     state: the GitHub repository, the PyPI package, the licenses, the workflow and the documentation's URL.
   * :rst:dir:`tree` - draws a hierarchy written as an indented list as a tree, each node foldable in HTML.
+  * :rst:dir:`class-tree` - draws a part of a class hierarchy as a tree: the path to a class and its derived classes.
   * :rst:dir:`unicode-table` - lists icons with their Unicode names and code points, which HTML copies into the
     clipboard on a click; the script doing so is linked like the stylesheet.
   * :rst:dir:`abbreviations` - lists abbreviations, which the abbreviation roles refer to.
@@ -1024,6 +1025,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	"""
 	from pyTooling.Sphinx.Abbreviation      import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
 	                                               AbbreviationDomain, AbbreviationRole, Abbreviations
+	from pyTooling.Sphinx.ClassTree         import ClassTree
 	from pyTooling.Sphinx.CodeCoverage      import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
 	                                               CodeCoverageBase, CodeCoverageLegend, FileCoverage
 	from pyTooling.Sphinx.CodeCoveragePages import CodeCoverageReportPages
@@ -1068,6 +1070,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_directive("xmlschema-graph", XMLSchemaGraph)
 	sphinx.add_directive("shields", Shields)
 	sphinx.add_directive("tree", Tree)
+	sphinx.add_directive("class-tree", ClassTree)
 	sphinx.add_directive("unicode-table", UnicodeTable)
 	sphinx.add_directive("abbreviations", Abbreviations)
 
