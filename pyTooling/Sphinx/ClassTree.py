@@ -133,7 +133,7 @@ class ClassTree(Tree):
 		"""
 		try:
 			cls =      self._Import(self.arguments[0])
-			roots =    [self._Import(name) for name in self.options.get("roots", [])]
+			roots =    [self._ImportRoot(entry) for entry in self.options.get("roots", [])]
 			excluded = {self._Import(name) for name in self.options.get("exclude", [])}
 			ancestor = self.options.get("ancestors", "")
 			if ancestor == "":
@@ -143,7 +143,7 @@ class ClassTree(Tree):
 			else:
 				stop = self._Import(ancestor)
 
-			moduleNames = self.options.get("modules", [cls.__module__, *(root.__module__ for root in roots)])
+			moduleNames = self.options.get("modules", [cls.__module__, *(root.__module__ for root, _ in roots)])
 			modules =     [self._ImportModule(name) for name in moduleNames]
 			lines =       self._Lines(
 				cls, stop, roots, self.options.get("descendants", None), {module.__name__ for module in modules}, excluded,
@@ -199,6 +199,25 @@ class ClassTree(Tree):
 
 		raise SphinxExtensionError(f"'{dottedName}' names no module, which can be imported.")
 
+	@classmethod
+	def _ImportRoot(cls, entry: str) -> tuple[type, Nullable[int]]:
+		"""
+		Import a further root, written as its dotted name, optionally followed by ``:`` and how many levels of derived
+		classes are drawn below it.
+
+		:param entry:                 The root as written, e.g. ``pyTooling.Cartesian2D.Line2D:0``.
+		:returns:                     The class and its depth; ``None``, if the entry has none.
+		:raises SphinxExtensionError: If the depth isn't a non-negative number.
+		:raises SphinxExtensionError: If the name doesn't name a class.
+		"""
+		dottedName, separator, depth = entry.partition(":")
+		if separator == "":
+			return cls._Import(dottedName), None
+		elif not depth.isdigit():
+			raise SphinxExtensionError(f"Root '{entry}' has a depth, which isn't a non-negative number.")
+
+		return cls._Import(dottedName), int(depth)
+
 	@staticmethod
 	def _ImportModule(moduleName: str) -> ModuleType:
 		"""
@@ -243,7 +262,7 @@ class ClassTree(Tree):
 		cls,
 		target: type,
 		stop: Nullable[type],
-		roots: Iterable[type],
+		roots: Iterable[tuple[type, Nullable[int]]],
 		depth: Nullable[int],
 		moduleNames: set[str],
 		excluded: set[type],
@@ -258,7 +277,8 @@ class ClassTree(Tree):
 		:param target:                The class the tree is about.
 		:param stop:                  The class the path starts at; ``None`` starts at the root, the class itself draws
 		                              no path.
-		:param roots:                 Further classes drawn as roots of their own.
+		:param roots:                 Further classes drawn as roots of their own, each with its depth; ``None`` takes
+		                              ``depth``.
 		:param depth:                 How many levels of derived classes are drawn; ``None`` draws all.
 		:param moduleNames:           The modules, whose classes are drawn as derived classes.
 		:param excluded:              Classes left out as derived classes, with the classes derived from them.
@@ -317,8 +337,8 @@ class ClassTree(Tree):
 
 		descendants(target, len(path), depth)
 
-		for root in roots:
+		for root, rootDepth in roots:
 			lines.append(entry(root, 0))
-			descendants(root, 1, depth)
+			descendants(root, 1, depth if rootDepth is None else rootDepth)
 
 		return lines

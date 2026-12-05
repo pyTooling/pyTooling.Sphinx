@@ -102,10 +102,11 @@ Options
 
       Classes left out as derived classes, together with the classes derived from them.
 
-   .. rst:directive:option:: roots: <dotted name>[, <dotted name> ...]
+   .. rst:directive:option:: roots: <dotted name>[:<levels>][, <dotted name>[:<levels>] ...]
 
       Further classes, each drawn as a root of its own with its derived classes - e.g. the classes of a module, which
-      don't share a base-class with the class.
+      don't share a base-class with the class. A root's own depth follows a colon, e.g. ``:0`` for the class alone;
+      without it, :rst:dir:`class-tree:descendants` applies.
 
    .. rst:directive:option:: mixins
 

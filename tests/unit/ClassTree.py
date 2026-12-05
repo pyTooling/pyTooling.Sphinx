@@ -176,9 +176,25 @@ class Lines(Testcase):
 	@testcase("Further roots")
 	def Roots(self) -> None:
 		"""A further root is a tree of its own, with its derived classes."""
-		lines = ClassTree._Lines(Child, Child, [Mixin], 1, {MODULE}, set(), False)
+		lines = ClassTree._Lines(Child, Child, [(Mixin, None)], 1, {MODULE}, set(), False)
 
 		self.assertListEqual([f"- {role(Child)}", f"  - {role(GrandChild)}", f"- {role(Mixin)}"], lines)
+
+	@testcase("Depth of a further root")
+	def Roots_Depth(self) -> None:
+		"""A further root's own depth replaces the one of the tree."""
+		lines = ClassTree._Lines(GrandChild, GrandChild, [(Root, 0), (Child, 1)], None, {MODULE}, set(), False)
+
+		self.assertListEqual(
+			[
+				f"- {role(GrandChild)}",
+				f"  - {role(GreatGrandChild)}",
+				f"- {role(Root)}",
+				f"- {role(Child)}",
+				f"  - {role(GrandChild)}"
+			],
+			lines
+		)
 
 
 @testsuite("Class tree names")
@@ -211,6 +227,21 @@ class Names(Testcase):
 			ClassTree._Import(f"{MODULE}.MODULE")
 
 		self.assertEqual(f"'{MODULE}.MODULE' is not a class.", str(context.exception))
+
+	@testcase("A further root")
+	def ImportRoot(self) -> None:
+		"""A further root is a dotted name, optionally with a depth after a colon."""
+		self.assertTupleEqual((Child, None), ClassTree._ImportRoot(f"{MODULE}.Child"))
+		self.assertTupleEqual((Child, 2), ClassTree._ImportRoot(f"{MODULE}.Child:2"))
+
+	@testcase("A further root with a wrong depth")
+	def ImportRoot_Depth(self) -> None:
+		with self.assertRaises(SphinxExtensionError) as context:
+			ClassTree._ImportRoot(f"{MODULE}.Child:-1")
+
+		self.assertEqual(
+			f"Root '{MODULE}.Child:-1' has a depth, which isn't a non-negative number.", str(context.exception)
+		)
 
 	@testcase("No module")
 	def Import_NoModule(self) -> None:
