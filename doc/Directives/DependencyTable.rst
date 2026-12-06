@@ -121,6 +121,53 @@ differ from those of ``pyTooling``. When several statements of an entrypoint req
 file it includes with ``-r`` -, the last statement's constraint is used with the extras of all of them, as ``pip``
 installs every extra any statement names.
 
+.. _DIR/DependencyTable/warnings:
+
+.. rubric:: Warnings
+
+Every warning a dependency table reports is a Sphinx warning of type ``pyTooling`` with a subtype naming what went
+wrong. Sphinx appends both to the message, e.g. ``[pyTooling.unsupported_version]``. ``suppress_warnings`` hides all of
+them with ``"pyTooling"``, or one kind with ``"pyTooling.<subtype>"``:
+
+.. code-block:: Python
+
+   # doc/conf.py
+   suppress_warnings = ["pyTooling.unsupported_version"]
+
+.. list-table:: Subtypes of the warnings of type ``pyTooling``
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Subtype
+     - Reported when
+   * - ``unparsable_requirement``
+     - A line of a requirements file or a build requirement of a :file:`pyproject.toml` file can't be parsed; the
+       other requirements are read.
+   * - ``undeclared_extra``
+     - A requirement names an extra the selected release doesn't declare.
+   * - ``broken_requirement``
+     - Any other broken requirement.
+   * - ``undeclared_extra_marker``
+     - A release has requirements whose marker matches no extra it declares.
+   * - ``unresolved_requirement``
+     - The package index doesn't know a package, or can't describe a release.
+   * - ``package_index_failure``
+     - The package index failed to answer for a package or a release.
+   * - ``resolution_timeout``
+     - The resolution's timeout expired before every requirement was resolved.
+   * - ``release_details``
+     - A release was dropped, as its details couldn't be downloaded.
+   * - ``unsupported_version``
+     - A release was skipped, as its version format isn't supported.
+   * - ``unparsable_url``
+     - A URL a release publishes isn't a URL.
+   * - ``unknown_license``
+     - At the end of the build: the packages whose license the index couldn't answer for, which need an override.
+   * - ``package_overrides``
+     - The shared license overrides couldn't be fetched; the copy shipped with pyTooling is used.
+   * - ``dependency_table``
+     - Any other warning of :mod:`pyTooling.Dependency`.
+
 .. rst:directive:: .. dependency-table:: <entrypoint>
 
    Renders the dependencies of the entrypoint the argument names.

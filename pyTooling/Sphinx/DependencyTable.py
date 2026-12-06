@@ -81,7 +81,12 @@ from typing                            import TYPE_CHECKING, Any, ClassVar, Iter
 
 from pyTooling.Common                  import StringEnum, getFullyQualifiedName
 from pyTooling.Decorators              import export, readonly
-from pyTooling.Dependency              import DependencyError, UnknownLicenseWarning
+from pyTooling.Dependency              import DependencyError, BrokenRequirementWarning, PackageIndexFailureWarning, \
+                                              PackageOverridesFetchWarning, ReleaseDetailsWarning, \
+                                              ResolutionTimeoutWarning, UndeclaredExtraMarkerWarning, \
+                                              UndeclaredExtraWarning, UnknownLicenseWarning, \
+                                              UnparsableRequirementWarning, UnparsableURLWarning, \
+                                              UnresolvedRequirementWarning, UnsupportedVersionWarning
 from pyTooling.Exceptions              import ConfigurationError, MissingDependencyError
 from pyTooling.Licensing               import SPDXLicense, UnknownLicense
 from pyTooling.MetaClasses             import ExtendedType
@@ -236,12 +241,36 @@ They are fetched by :meth:`~pyTooling.Dependency.Python.LicenseOverrides.FromSha
 naming a file of this name is written ``"./pyTooling"``.
 """
 
+WARNING_SUBTYPES: dict[type[BaseException], str] = {
+	UnparsableRequirementWarning: "unparsable_requirement",
+	UndeclaredExtraWarning:       "undeclared_extra",
+	BrokenRequirementWarning:     "broken_requirement",
+	UndeclaredExtraMarkerWarning: "undeclared_extra_marker",
+	UnresolvedRequirementWarning: "unresolved_requirement",
+	PackageIndexFailureWarning:   "package_index_failure",
+	ResolutionTimeoutWarning:     "resolution_timeout",
+	ReleaseDetailsWarning:        "release_details",
+	UnsupportedVersionWarning:    "unsupported_version",
+	UnparsableURLWarning:         "unparsable_url",
+	UnknownLicenseWarning:        "unknown_license",
+	PackageOverridesFetchWarning: "package_overrides",
+	BaseException:                "dependency_table",
+}
+"""
+Subtype of the Sphinx warning reporting a warning of :mod:`pyTooling.Dependency`, by the warning's class.
+
+Every warning a dependency table reports is of type ``pyTooling``, so ``suppress_warnings`` hides all of them with
+``"pyTooling"``, or one kind with ``"pyTooling.<subtype>"``. A warning class not listed has the subtype of its nearest
+listed base class - ``dependency_table`` for one of no listed base class.
+"""
+
 _ConfigRebuild = Literal["env"]
 """What Sphinx accepts as the rebuild condition of a configuration value - the one this extension uses."""
 
 __all__ = [
 	"DEFAULT_INDEX_URL", "DEFAULT_API_URL", "DEFAULT_DEPTH", "DEFAULT_SIMPLIFIED_VERSIONS", "OPERATOR_SYMBOLS",
-	"TABLE_COLUMNS", "ENTRYPOINT_FIELDS", "CONFIG_PREFIX", "PROJECT_ROOT_CONFIG", "SHARED_OVERRIDES_SOURCE"
+	"TABLE_COLUMNS", "ENTRYPOINT_FIELDS", "CONFIG_PREFIX", "PROJECT_ROOT_CONFIG", "SHARED_OVERRIDES_SOURCE",
+	"WARNING_SUBTYPES"
 ]
 
 _logger = logging.getLogger(__name__)
@@ -263,26 +292,32 @@ def _SelectedRelease(resolved: ResolvedRequirement) -> Nullable[Release]:
 	return resolved.Release if resolved.Status is ResolutionStatus.Resolved else None
 
 
-def _ReportWarning(prefix: str, warning: BaseException, *, subtype: Nullable[str] = None) -> None:
+def _WarningSubtype(warning: BaseException) -> str:
 	"""
-	Report a warning collected from :mod:`pyTooling.Dependency` as a Sphinx warning.
+	Return the subtype of the Sphinx warning reporting a warning of :mod:`pyTooling.Dependency`.
+
+	:param warning: The collected warning.
+	:returns:       The subtype :data:`WARNING_SUBTYPES` states for the warning's class or its nearest listed base class.
+	"""
+	return next(WARNING_SUBTYPES[cls] for cls in type(warning).__mro__ if cls in WARNING_SUBTYPES)
+
+
+def _ReportWarning(prefix: str, warning: BaseException, *, subtype: str) -> None:
+	"""
+	Report a warning collected from :mod:`pyTooling.Dependency` as a Sphinx warning of type ``pyTooling``.
 
 	Each of the warning's notes follows the message on a line of its own, then the exception it was caused by.
 
 	:param prefix:  Text the message starts with, naming what the warning is about.
 	:param warning: The collected warning.
-	:param subtype: Optional, subtype of the Sphinx warning, which is then of type ``pyTooling`` and can be listed in
-	                ``suppress_warnings``. Default: no type.
+	:param subtype: Subtype of the Sphinx warning, which ``suppress_warnings`` names as ``pyTooling.<subtype>``.
 	"""
 	lines = [f"{prefix} {warning}"]
 	lines.extend(f"  {note}" for note in getattr(warning, "__notes__", ()))
 	if (cause := warning.__cause__) is not None:
 		lines.append(f"  Caused by: {cause}")
 
-	if subtype is None:
-		_logger.warning("\n".join(lines))
-	else:
-		_logger.warning("\n".join(lines), type="pyTooling", subtype=subtype)
+	_logger.warning("\n".join(lines), type="pyTooling", subtype=subtype)
 
 
 _COLLECTORS: dict[int, "DependencyCollector"] = {}
@@ -578,7 +613,7 @@ class DependencyCollector(metaclass=ExtendedType, slots=True):
 				# canonical name, which is the override file's spelling, so two spellings of one package are one entry
 				self._unresolved[canonicalize_name(warning.ProjectName)] = warning.Notes
 			else:
-				_ReportWarning("[dependency-table]", warning)
+				_ReportWarning("[dependency-table]", warning, subtype=_WarningSubtype(warning))
 
 
 @export
@@ -714,7 +749,7 @@ def _FileEntrypoint(
 			raise SphinxExtensionError(f"{location}: Requirements file '{path}' can't be read: {cause}") from cause
 
 		for warning in warnings:
-			_ReportWarning(f"{location}:", warning)
+			_ReportWarning(f"{location}:", warning, subtype=_WarningSubtype(warning))
 
 		# the tree knows every file it was read from; walking it here would be a second answer to one question
 		readFiles.extend(requirementsFile.AnalyzedRequirementFiles)
@@ -762,7 +797,7 @@ def _PyProjectEntrypoint(identifier: str, location: str, file: Nullable[bool | s
 		raise SphinxExtensionError(f"{location}: Project file '{path}' can't be read: {cause}") from cause
 
 	for warning in warnings:
-		_ReportWarning(f"{location}:", warning)
+		_ReportWarning(f"{location}:", warning, subtype=_WarningSubtype(warning))
 
 	requirements = _MergeRequirements(pyProjectFile.BuildRequirements)
 
@@ -891,7 +926,7 @@ def prepareEntrypoints(sphinx: Sphinx, config: Config) -> None:
 					raise SphinxExtensionError(f"{location}: Shared overrides can't be read: {cause}") from cause
 
 				for warning in warnings:
-					_ReportWarning(f"{location}:", warning, subtype="package_overrides")
+					_ReportWarning(f"{location}:", warning, subtype=_WarningSubtype(warning))
 
 			overridesList.append(shared)
 		elif not isinstance(source, (str, Path)):
@@ -1740,4 +1775,6 @@ def reportBuildTime(app: Sphinx, exception: Nullable[Exception]) -> None:
 	)
 
 	if len(unresolved := collector.UnresolvedLicenses) > 0:
-		_logger.warning(formatUnresolvedLicenses(unresolved))
+		_logger.warning(
+			formatUnresolvedLicenses(unresolved), type="pyTooling", subtype=WARNING_SUBTYPES[UnknownLicenseWarning]
+		)

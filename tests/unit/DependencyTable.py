@@ -52,11 +52,13 @@ from pyTooling.Dependency.Python      import SHARED_PACKAGE_OVERRIDES_URL, Licen
 from pyTooling.Dependency.Resolver    import ResolutionStatus
 from pyTooling.Exceptions             import MissingDependencyError
 from pyTooling.Versioning             import SemanticVersion
+from pyTooling.Warning                import Warning
 from pyTooling.Sphinx                 import SphinxExtensionError
 from pyTooling.Sphinx.DependencyTable import DependencyFormat, DependencyTable, VersionFormat, \
                                              formatUnresolvedLicenses, DependencyCollector, prepareEntrypoints, \
                                              readEntrypoints, DuplicateFormat, DuplicateMatch, \
-                                             ReplaceFoldedDependencies, _COLLECTORS, _MergeRequirements
+                                             ReplaceFoldedDependencies, reportBuildTime, _COLLECTORS, \
+                                             _MergeRequirements, _WarningSubtype
 from pyTooling.Sphinx.Node            import FoldedDependencies
 from pyTooling.Testing                import Testcase, testsuite, testcase
 
@@ -471,9 +473,12 @@ class Entrypoints(Testcase):
 				entrypoints = readEntrypoints({"unittest": {"file": "requirements.txt"}}, root, root)
 
 		self.assertEqual(1, len(logCapture.records))
-		message = logCapture.records[0].getMessage()
+		record =  logCapture.records[0]
+		message = record.getMessage()
 		self.assertIn("[unittest].file:", message)
 		self.assertIn(f"Requirement 'not a requirement' in '{root / 'requirements.txt'}' line 2", message)
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("unparsable_requirement", record.subtype)
 		self.assertEqual({"colorama", "pytest"}, set(entrypoints["unittest"].Requirements))
 
 	@testcase("Broken requirement line in an included file")
@@ -671,9 +676,12 @@ class Entrypoints(Testcase):
 				entrypoints = readEntrypoints({"packaging": {"pyproject": "pyproject.toml"}}, root, root)
 
 		self.assertEqual(1, len(logCapture.records))
-		message = logCapture.records[0].getMessage()
+		record =  logCapture.records[0]
+		message = record.getMessage()
 		self.assertIn("[packaging].pyproject:", message)
 		self.assertIn(f"Build requirement 'not a requirement' in '{root / 'pyproject.toml'}' can't be parsed.", message)
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("unparsable_requirement", record.subtype)
 		self.assertEqual({"pytooling", "setuptools"}, set(entrypoints["packaging"].Requirements))
 
 	@testcase("Missing pyproject.toml file")
@@ -1681,9 +1689,12 @@ class WarningReport(Testcase):
 			collector._ReportWarnings([warning])
 
 		self.assertEqual(1, len(logCapture.records))
-		message = logCapture.records[0].getMessage()
+		record =  logCapture.records[0]
+		message = record.getMessage()
 		self.assertIn("[dependency-table] Requirement 'pyTooling[terminal]' names extra 'terminal'", message)
 		self.assertIn("\n  Known extras: yaml", message)
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("broken_requirement", record.subtype)
 		self.assertEqual({}, collector.UnresolvedLicenses)
 
 	@testcase("Critical warning")
@@ -1705,10 +1716,84 @@ class WarningReport(Testcase):
 			])
 
 		self.assertEqual(1, len(logCapture.records))
-		self.assertEqual(
-			"[dependency-table] Skipping release '2004d' of package 'pytz'.",
-			logCapture.records[0].getMessage()
+		record = logCapture.records[0]
+		self.assertEqual("[dependency-table] Skipping release '2004d' of package 'pytz'.", record.getMessage())
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("unsupported_version", record.subtype)
+
+	@testcase("Caused warning")
+	def Cause(self) -> None:
+		"""
+		A warning with a cause names the cause on a line of its own.
+
+		Reports a warning caused by a ConnectionError and checks the last line of the message.
+		"""
+		collector = DependencyCollector({}, "https://pypi.org", "https://pypi.org/pypi", None)
+		warning =   UnsupportedVersionWarning(
+			"Skipping release '2004d' of package 'pytz'.",
+			projectName="pytz",
+			version="2004d"
 		)
+		warning.__cause__ = ConnectionError("No route to host.")
+
+		with self.assertLogs(LOGGER_NAME, level="WARNING") as logCapture:
+			collector._ReportWarnings([warning])
+
+		self.assertEqual("  Caused by: No route to host.", logCapture.records[0].getMessage().split("\n")[-1])
+
+	@testcase("Subtype of a derived warning class")
+	def Subtype_Derived(self) -> None:
+		"""
+		A warning class not listed in WARNING_SUBTYPES has the subtype of its nearest listed base class.
+
+		Derives a warning class from UnsupportedVersionWarning and checks its subtype.
+		"""
+		class DerivedWarning(UnsupportedVersionWarning):
+			pass
+
+		warning = DerivedWarning("Skipping release '2004d' of package 'pytz'.", projectName="pytz", version="2004d")
+
+		self.assertEqual("unsupported_version", _WarningSubtype(warning))
+
+	@testcase("Subtype of an unlisted warning class")
+	def Subtype_Unlisted(self) -> None:
+		"""
+		A warning without a listed base class is reported with subtype 'dependency_table', not dropped.
+
+		Reports a plain pyTooling warning and checks its type and subtype.
+		"""
+		collector = DependencyCollector({}, "https://pypi.org", "https://pypi.org/pypi", None)
+
+		with self.assertLogs(LOGGER_NAME, level="WARNING") as logCapture:
+			collector._ReportWarnings([Warning("Something else.")])
+
+		record = logCapture.records[0]
+		self.assertEqual("[dependency-table] Something else.", record.getMessage())
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("dependency_table", record.subtype)
+
+	@testcase("Unknown licenses at the end of the build")
+	def UnknownLicenses(self) -> None:
+		"""
+		The packages needing a license override are reported at the end of the build with subtype 'unknown_license'.
+
+		Records an unresolved license on a collector which resolved once, ends the build, and checks the warning.
+		"""
+		app =       SimpleNamespace()
+		collector = DependencyCollector({}, "https://pypi.org", "https://pypi.org/pypi", None)
+		collector._ReportWarnings([_licenseWarning("colorama")])
+		with collector._stopwatch:
+			pass
+
+		_COLLECTORS[id(app)] = collector
+		with self.assertLogs(LOGGER_NAME, level="WARNING") as logCapture:
+			reportBuildTime(app, None)
+
+		self.assertEqual(1, len(logCapture.records))
+		record = logCapture.records[0]
+		self.assertIn("1 package(s) need a license override", record.getMessage())
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("unknown_license", record.subtype)
 
 
 class UnresolvedLicenseReport(Testcase):
