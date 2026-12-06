@@ -75,7 +75,7 @@ emitted, each wrapped in an :rst:dir:`only` node: HTML embeds the SVG from ``img
 ``raster.shields.io``, because a PDF cannot embed an SVG. Any other value emits one variant for every builder:
 ``raster`` or ``vector`` is the format of that category the badge's :class:`BadgeSource` picks, ``png`` or ``svg``
 exactly that file format. LaTeX includes a vector format only through a converter extension
-(:data:`VECTOR_CONVERTERS`); without one, :func:`checkVectorBadges` warns.
+(:data:`SVG_CONVERTERS`, :data:`SVG_LIBRARY_CONVERTERS`); if none can convert, :func:`checkVectorBadges` warns.
 
 .. seealso::
 
@@ -84,6 +84,7 @@ exactly that file format. LaTeX includes a vector format only through a converte
    :mod:`pyTooling.Sphinx`
       |rarr| The extension this belongs to, and what else it brings.
 """
+from shutil                import which
 from typing                import Any, Iterable, Mapping, Optional as Nullable, Self
 from urllib.parse          import quote
 
@@ -99,7 +100,8 @@ from pyTooling.MetaClasses import ExtendedType
 from pyTooling.Sphinx      import BaseDirective, SphinxExtensionError, strip
 
 
-__all__ = ["SHIELDS_SERVICE_SVG", "SHIELDS_SERVICE_PNG", "BADGE_HEIGHT", "VECTOR_CONVERTERS", "SHIELDS_IO", "SHIELDS"]
+__all__ = ["SHIELDS_SERVICE_SVG", "SHIELDS_SERVICE_PNG", "BADGE_HEIGHT", "SVG_CONVERTERS", "SVG_LIBRARY_CONVERTERS",
+           "SHIELDS_IO", "SHIELDS"]
 
 SHIELDS_SERVICE_SVG = "https://img.shields.io"
 """Host serving a badge as SVG, which is what an HTML build embeds."""
@@ -110,8 +112,18 @@ SHIELDS_SERVICE_PNG = "https://raster.shields.io"
 BADGE_HEIGHT = 22
 """Height every badge is scaled to, in pixels."""
 
-VECTOR_CONVERTERS = ("sphinx.ext.imgconverter", "sphinxcontrib.rsvgconverter", "sphinxcontrib.inkscapeconverter")
-"""Sphinx extensions converting an SVG image for LaTeX, which can't include one; see :func:`checkVectorBadges`."""
+SVG_CONVERTERS = {
+	"sphinx.ext.imgconverter":         "image_converter",
+	"sphinxcontrib.rsvgconverter":     "rsvg_converter_bin",
+	"sphinxcontrib.inkscapeconverter": "inkscape_converter_bin",
+}
+"""
+Sphinx extensions converting an SVG image for LaTeX, which can't include one, each with the configuration value naming
+the program it runs; see :func:`checkVectorBadges`.
+"""
+
+SVG_LIBRARY_CONVERTERS = ("sphinxcontrib.cairosvgconverter", )
+"""Sphinx extensions converting an SVG image for LaTeX with a Python library, without a program to find."""
 
 
 @export
@@ -407,19 +419,43 @@ class Shield(metaclass=ExtendedType, slots=True):
 		"""
 		return self._source
 
-	def ImageURL(self, settings: dict[str, str], imageFormat: ImageFormat) -> str:
+	def ImageURL(
+		self,
+		settings: dict[str, str],
+		latex: bool = False,
+		*,
+		imageFormat: Nullable[ImageFormat] = None
+	) -> str:
 		"""
 		Format the badge's image URL.
 
+		Without parameter ``imageFormat``, the format is the one the badge's source picks for the builder: raster for
+		LaTeX, vector otherwise. Parameter ``latex`` is kept for compatibility with version 1.0.
+
 		:param settings:    The settings derived from the directive's options, which the path's placeholders name.
-		:param imageFormat: The file format of the image, one the badge's source serves.
+		:param latex:       Optional, whether the URL is for a LaTeX build, which needs a raster format. Default:
+		                    ``False``.
+		:param imageFormat: Optional, the file format of the image, one the badge's source serves; it wins over
+		                    parameter ``latex``.
 		:returns:           The complete URL of the badge image.
-		:raises ValueError: If parameter 'imageFormat' is None.
+		:raises TypeError:  If parameter 'latex' is not of type :class:`bool`.
+		:raises ValueError: If the badge's source has no format of the category parameter 'latex' asks for.
 		:raises TypeError:  If parameter 'imageFormat' is not of type :class:`ImageFormat`.
 		:raises ValueError: If the badge's source doesn't serve parameter 'imageFormat'.
 		"""
+		if not isinstance(latex, bool):
+			ex = TypeError("Parameter 'latex' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(latex)}'.")
+			raise ex
+
 		if imageFormat is None:
-			raise ValueError("Parameter 'imageFormat' is None.")
+			category = ImageCategory.Raster if latex else ImageCategory.Vector
+			if category not in self._source.Picks:
+				ex = ValueError(f"Parameter 'latex' asks for a {category} format, which {self._source.Name} doesn't have.")
+				ex.add_note(f"Served: {', '.join(self._source.Hosts)}.")
+				raise ex
+
+			imageFormat = self._source.Picks[category]
 		elif not isinstance(imageFormat, ImageFormat):
 			ex = TypeError("Parameter 'imageFormat' is not of type 'ImageFormat'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(imageFormat)}'.")
@@ -907,7 +943,7 @@ class Shields(BaseDirective):
 		"""
 		image = nodes.image(
 			"",
-			uri=shield.ImageURL(settings, imageFormat),
+			uri=shield.ImageURL(settings, imageFormat=imageFormat),
 			alt=shield.AlternativeText,
 			height=str(BADGE_HEIGHT)
 		)
@@ -925,18 +961,34 @@ class Shields(BaseDirective):
 @export
 def checkVectorBadges(sphinx: Sphinx, document: nodes.document, docName: str) -> None:
 	"""
-	Call-back for Sphinx' ``doctree-resolved`` event, warning about vector badges in LaTeX without a converter.
+	Call-back for Sphinx' ``doctree-resolved`` event, warning about vector badges in LaTeX without a converter program.
 
-	LaTeX can't include an SVG image; one of the extensions in :data:`VECTOR_CONVERTERS` converts it. The warning names
-	the location of each ``shields`` directive with such badges, has type ``pyTooling`` and subtype ``shields``, and
-	doesn't stop the build.
+	LaTeX can't include an SVG image; an extension in :data:`SVG_CONVERTERS` converts it, by running a program the
+	extension's configuration value names. Every loaded converter extension tries in turn, so the badges are converted,
+	if one of their programs is found on ``PATH``. Otherwise, the warning names each program with its configuration
+	value, at the location of each ``shields`` directive with such badges. It has type ``pyTooling`` and subtype
+	``shields``, and doesn't stop the build.
+
+	A converter extension in :data:`SVG_LIBRARY_CONVERTERS` needs no program and counts as found, as does one whose
+	configuration value isn't registered, which can't be checked.
 
 	:param sphinx:   The Sphinx application.
 	:param document: The resolved document.
 	:param docName:  The document's name.
 	"""
-	if sphinx.builder.format != "latex" or any(extension in sphinx.extensions for extension in VECTOR_CONVERTERS):
+	if sphinx.builder.format != "latex" or any(extension in sphinx.extensions for extension in SVG_LIBRARY_CONVERTERS):
 		return
+
+	missing = []
+	for extension, configName in SVG_CONVERTERS.items():
+		if extension not in sphinx.extensions:
+			continue
+
+		program = getattr(sphinx.config, configName, None)
+		if program is None or which(program) is not None:
+			return
+
+		missing.append(f"'{program}' (configuration value '{configName}')")
 
 	for block in document.findall(nodes.line_block):
 		if "shields" not in block["classes"]:
@@ -946,11 +998,17 @@ def checkVectorBadges(sphinx: Sphinx, document: nodes.document, docName: str) ->
 			image["badge-format"] for image in block.findall(nodes.image)
 			if "badge-format" in image and image["badge-format"].Category is ImageCategory.Vector
 		})
-		if len(vectorFormats) > 0:
-			getLogger(__name__).warning(
-				f"{Shields.directiveName}: LaTeX includes badges in format {', '.join(vectorFormats)} only through a "
-				f"converter extension: {', '.join(VECTOR_CONVERTERS)}.",
-				location=block,
-				type="pyTooling",
-				subtype="shields"
-			)
+		if len(vectorFormats) == 0:
+			continue
+		elif len(missing) == 0:
+			message = f"no converter extension is loaded: {', '.join((*SVG_CONVERTERS, *SVG_LIBRARY_CONVERTERS))}"
+		else:
+			message = f"no converter program is found on PATH: {', '.join(missing)}"
+
+		getLogger(__name__).warning(
+			f"{Shields.directiveName}: LaTeX needs a converter for badges in format {', '.join(vectorFormats)}, but "
+			f"{message}.",
+			location=block,
+			type="pyTooling",
+			subtype="shields"
+		)

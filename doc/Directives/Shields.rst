@@ -214,11 +214,33 @@ through the category without a new value.
 
 .. rubric:: SVG in LaTeX
 
-LaTeX includes an SVG image only through a converter extension: ``sphinx.ext.imgconverter`` (ImageMagick),
-``sphinxcontrib.rsvgconverter`` or ``sphinxcontrib.inkscapeconverter``. pyTooling.Sphinx loads
-``sphinx.ext.imgconverter``, which needs ImageMagick with SVG support at build time. If none of the three is loaded,
-a LaTeX build of badges in a vector format warns at the directive, with type ``pyTooling`` and subtype ``shields``,
-and continues.
+LaTeX includes an SVG image only through a converter extension, which runs a program. pyTooling.Sphinx loads
+``sphinx.ext.imgconverter``; another converter extension may be loaded in addition:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 30 30
+
+   * - Extension
+     - Configuration value
+     - Default program
+   * - ``sphinx.ext.imgconverter``
+     - ``image_converter``
+     - ``convert`` (ImageMagick 6), ``magick`` on Windows (ImageMagick 7)
+   * - ``sphinxcontrib.rsvgconverter``
+     - ``rsvg_converter_bin``
+     - ``rsvg-convert``
+   * - ``sphinxcontrib.inkscapeconverter``
+     - ``inkscape_converter_bin``
+     - ``inkscape``
+   * - ``sphinxcontrib.cairosvgconverter``
+     - none
+     - none, the Python library CairoSVG converts
+
+Each loaded converter extension tries in turn, so one program found on ``PATH`` is enough; with
+``sphinxcontrib.cairosvgconverter`` loaded, no program is needed. If none is found, a LaTeX
+build of badges in a vector format warns at the directive, naming each program and its configuration value, with type
+``pyTooling`` and subtype ``shields``, and continues.
 
 
 .. _DIR/Shields/Errors:

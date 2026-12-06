@@ -22,7 +22,7 @@ Version 1.x (2026)
    * Directive :ref:`shields <DIR/Shields>` chooses the badges' image format with ``:format:``: ``auto`` (default) is
      SVG for HTML and PNG for LaTeX as before; ``raster``, ``vector``, ``png`` and ``svg`` give every builder the same
      image, other builders too. A badge names its :class:`~pyTooling.Sphinx.Shields.BadgeSource`, which declares the
-     formats it serves; a LaTeX build of SVG badges without a converter extension warns.
+     formats it serves; a LaTeX build of SVG badges warns, if no converter program is found on ``PATH``.
 
 .. topic:: :gh:`v1.1.0 - 18.11.2026 <pyTooling/pyTooling.Sphinx/releases/v1.1.0>`
 

@@ -32,6 +32,8 @@
 Unit tests for :mod:`pyTooling.Sphinx.Shields`: the directive's options and content, the badge table, and the image
 formats.
 """
+from sys                                      import platform
+from typing                                   import Any, Iterable, Optional as Nullable
 from unittest.mock                            import patch
 
 from docutils                                 import nodes
@@ -51,6 +53,9 @@ if __name__ == "__main__":  # pragma: no cover
 	print("Use: 'python -m unittest <testcase module>'")
 	exit(1)
 
+
+IMAGEMAGICK = "magick" if platform == "win32" else "convert"
+"""The program 'sphinx.ext.imgconverter' runs by default."""
 
 VECTOR_ONLY = BadgeSource(
 	"vector.example",
@@ -87,7 +92,7 @@ class ShieldOptions(Testcase):
 		settings = Shields._Settings({"github": "edaa-org/my_repo"})
 
 		self.assertEqual("edaa-org", settings["GitHubOrganization"])
-		self.assertIn("/badge/edaa--org-my__repo-63bf7f?", SHIELDS["github"].ImageURL(settings, ImageFormat.SVG))
+		self.assertIn("/badge/edaa--org-my__repo-63bf7f?", SHIELDS["github"].ImageURL(settings, False))
 		self.assertEqual("https://GitHub.com/edaa-org/my_repo", SHIELDS["github"].TargetURL(settings))
 
 	@testcase("Malformed GitHub slug")
@@ -409,7 +414,7 @@ class ShieldTable(Testcase):
 					options["github"] = self._OPTIONS["github"]     # 'github:' links name the repository
 				settings = Shields._Settings(options)
 
-				self.assertTrue(shield.ImageURL(settings, ImageFormat.SVG).startswith("https://img.shields.io/"))
+				self.assertTrue(shield.ImageURL(settings, False).startswith("https://img.shields.io/"))
 				shield.TargetURL(settings)
 
 	@testcase("Raster badge for LaTeX")
@@ -417,14 +422,14 @@ class ShieldTable(Testcase):
 		"""
 		The PNG, which LaTeX gets as a PDF can't embed an SVG, is the rasterized badge.
 
-		Formats the image URL of 'pypi-tag' as SVG and as PNG and checks they differ only in the host.
+		Formats the image URL of 'pypi-tag' for HTML and for LaTeX and checks they differ only in the host.
 		"""
 		shield = SHIELDS["pypi-tag"]
 		settings = Shields._Settings(self._OPTIONS)
 
 		self.assertEqual(
-			shield.ImageURL(settings, ImageFormat.SVG).replace("img.shields.io", "raster.shields.io"),
-			shield.ImageURL(settings, ImageFormat.PNG)
+			shield.ImageURL(settings, False).replace("img.shields.io", "raster.shields.io"),
+			shield.ImageURL(settings, True)
 		)
 
 	@testcase("Badge without target")
@@ -650,32 +655,63 @@ class ShieldFormats(Testcase):
 		"""
 		shield = Shield("text", "badge/{PyPI}")
 
-		self.assertEqual("https://img.shields.io/badge/pyTooling", shield.ImageURL({"PyPI": "pyTooling"}, ImageFormat.SVG))
+		self.assertEqual(
+			"https://img.shields.io/badge/pyTooling",
+			shield.ImageURL({"PyPI": "pyTooling"}, imageFormat=ImageFormat.SVG)
+		)
 		self.assertEqual(
 			"https://raster.shields.io/badge/pyTooling",
-			shield.ImageURL({"PyPI": "pyTooling"}, ImageFormat.PNG)
+			shield.ImageURL({"PyPI": "pyTooling"}, imageFormat=ImageFormat.PNG)
+		)
+
+	@testcase("Image URL per builder")
+	def ImageURL_LaTeX(self) -> None:
+		"""
+		Without a format, the image URL is the source's vector format, or its raster format for LaTeX, as in version 1.0.
+
+		Formats a badge without parameters, with 'latex' False and True, and with 'latex' True and an explicit format, and
+		checks the hosts.
+		"""
+		shield = Shield("text", "badge/{PyPI}")
+
+		self.assertEqual("https://img.shields.io/badge/pyTooling", shield.ImageURL({"PyPI": "pyTooling"}))
+		self.assertEqual("https://img.shields.io/badge/pyTooling", shield.ImageURL({"PyPI": "pyTooling"}, False))
+		self.assertEqual("https://raster.shields.io/badge/pyTooling", shield.ImageURL({"PyPI": "pyTooling"}, True))
+		self.assertEqual(
+			"https://img.shields.io/badge/pyTooling",
+			shield.ImageURL({"PyPI": "pyTooling"}, True, imageFormat=ImageFormat.SVG)
 		)
 
 	@testcase("Image URL in a format not served")
 	def ImageURL_Unserved(self) -> None:
 		"""
-		A format the badge's source doesn't serve is rejected, naming the formats it serves.
+		A format the badge's source doesn't serve is rejected, naming the formats it serves; parameters are checked.
 
-		Formats a badge of the test double as PNG, and with None and a string, and checks the errors.
+		Formats a badge of the test double as PNG and for LaTeX, and with a string for each parameter, and checks the
+		errors.
 		"""
 		shield = Shield("text", "badge", source=VECTOR_ONLY)
 
 		with self.assertRaises(ValueError) as context:
-			shield.ImageURL({}, ImageFormat.PNG)
+			shield.ImageURL({}, imageFormat=ImageFormat.PNG)
 
 		self.assertEqual("Parameter 'imageFormat' is 'png', which vector.example doesn't serve.", str(context.exception))
 		self.assertEqual(["Served: svg."], context.exception.__notes__)
 
-		with self.subTest("None"), self.assertRaises(ValueError):
-			shield.ImageURL({}, None)
+		with self.assertRaises(ValueError) as context:
+			shield.ImageURL({}, True)
 
-		with self.subTest("str"), self.assertRaises(TypeError):
-			shield.ImageURL({}, "svg")
+		self.assertEqual(
+			"Parameter 'latex' asks for a raster format, which vector.example doesn't have.",
+			str(context.exception)
+		)
+		self.assertEqual(["Served: svg."], context.exception.__notes__)
+
+		with self.subTest("latex"), self.assertRaises(TypeError):
+			shield.ImageURL({}, "latex")
+
+		with self.subTest("imageFormat"), self.assertRaises(TypeError):
+			shield.ImageURL({}, imageFormat="svg")
 
 	@testcase("Shield source")
 	def Shield_Source(self) -> None:
@@ -750,6 +786,19 @@ class ShieldDocument(Project):
 	"""What the directive puts into a built page, per value of ':format:' and per builder."""
 
 	_WITHOUT_CONVERTER = "def setup(app):\n\tapp.extensions.pop('sphinx.ext.imgconverter')\n"  #: Unloads the converter.
+	_RSVG = (
+		"def setup(app):\n"
+		"\tapp.add_config_value('rsvg_converter_bin', 'rsvg-convert', 'env')\n"
+		"\tapp.extensions['sphinxcontrib.rsvgconverter'] = app.extensions['sphinx.ext.imgconverter']\n"
+	)  #: Registers 'sphinxcontrib.rsvgconverter' with its configuration value, as the package isn't a requirement.
+	_UNCHECKED = (
+		"def setup(app):\n"
+		"\tapp.extensions['sphinxcontrib.inkscapeconverter'] = app.extensions['sphinx.ext.imgconverter']\n"
+	)  #: Registers 'sphinxcontrib.inkscapeconverter' without its configuration value.
+	_CAIROSVG = (
+		"def setup(app):\n"
+		"\tapp.extensions['sphinxcontrib.cairosvgconverter'] = app.extensions['sphinx.ext.imgconverter']\n"
+	)  #: Registers 'sphinxcontrib.cairosvgconverter', which runs no program.
 
 	@staticmethod
 	def _document(shieldFormat: str = "", badges: str = "pypi-tag") -> str:
@@ -764,15 +813,21 @@ class ShieldDocument(Project):
 
 		return f"Index\n#####\n\n.. shields::\n   :pypi: pyTooling\n{option}\n   {badges}\n"
 
-	def _latex(self, document: str, conf: str = "") -> None:
+	def _latex(self, document: str, conf: str = "", found: Nullable[Iterable[str]] = None, **config: Any) -> None:
 		"""
-		Build a document with LaTeX, without downloading the badges.
+		Build a document with LaTeX, without downloading the badges, and with the programs on ``PATH`` given.
 
 		:param document: The document.
 		:param conf:     Optional, Python code appended to :file:`conf.py`.
+		:param found:    Optional, the programs found on ``PATH``; without, none is.
+		:param config:   Configuration values overriding the defaults.
 		"""
-		with patch.object(ImageDownloader, "handle", lambda transform, node: None):
-			self._build(document, "latex", conf=conf)
+		programs = set() if found is None else set(found)
+		with (
+			patch.object(ImageDownloader, "handle", lambda transform, node: None),
+			patch("pyTooling.Sphinx.Shields.which", lambda program: f"/usr/bin/{program}" if program in programs else None)
+		):
+			self._build(document, "latex", conf=conf, **config)
 
 	@testcase("Format auto")
 	def Auto(self) -> None:
@@ -865,54 +920,144 @@ class ShieldDocument(Project):
 		)
 		self.assertNotIn("shields.io", self._html("index"))
 
-	@testcase("Vector format in LaTeX with a converter")
-	def LaTeX_Converter(self) -> None:
+	@testcase("Vector format in LaTeX with the converter program")
+	def LaTeX_Program(self) -> None:
 		"""
-		LaTeX includes an SVG badge through 'sphinx.ext.imgconverter', which pyTooling.Sphinx loads: no warning.
+		LaTeX includes an SVG badge through 'sphinx.ext.imgconverter', which pyTooling.Sphinx loads, if its program is
+		found: no warning.
 
-		Builds the page with 'svg' and 'vector' in LaTeX and checks there is no warning.
+		Builds the page with 'svg' and 'vector' in LaTeX with ImageMagick found, and checks there is no warning.
+		"""
+		for shieldFormat in ("svg", "vector"):
+			with self.subTest(shieldFormat=shieldFormat):
+				self._latex(self._document(shieldFormat), found=[IMAGEMAGICK])
+
+				self.assertEqual([], self._warningLines())
+
+	@testcase("Vector format in LaTeX without the converter program")
+	def LaTeX_NoProgram(self) -> None:
+		"""
+		Without the converter program, an SVG badge in LaTeX is warned about at the directive, naming the program and its
+		configuration value.
+
+		Builds the page with 'svg' and 'vector' in LaTeX without ImageMagick and checks the warning.
 		"""
 		for shieldFormat in ("svg", "vector"):
 			with self.subTest(shieldFormat=shieldFormat):
 				self._latex(self._document(shieldFormat))
 
-				self.assertEqual([], self._warningLines())
-
-	@testcase("Vector format in LaTeX without a converter")
-	def LaTeX_NoConverter(self) -> None:
-		"""
-		Without a converter extension, an SVG badge in LaTeX is warned about at the directive, naming the extensions.
-
-		Builds the page with 'svg' and 'vector' in LaTeX without 'sphinx.ext.imgconverter' and checks the warning.
-		"""
-		for shieldFormat in ("svg", "vector"):
-			with self.subTest(shieldFormat=shieldFormat):
-				self._latex(self._document(shieldFormat), self._WITHOUT_CONVERTER)
-
 				self.assertEqual(
 					[
-						"src/index.rst:4: WARNING: shields: LaTeX includes badges in format svg only through a converter "
-						"extension: sphinx.ext.imgconverter, sphinxcontrib.rsvgconverter, sphinxcontrib.inkscapeconverter. "
-						"[pyTooling.shields]"
+						"src/index.rst:4: WARNING: shields: LaTeX needs a converter for badges in format svg, but no converter "
+						f"program is found on PATH: '{IMAGEMAGICK}' (configuration value 'image_converter'). [pyTooling.shields]"
 					],
 					self._warningLines()
 				)
 
-	@testcase("Raster format in LaTeX without a converter")
-	def LaTeX_NoConverter_Raster(self) -> None:
+	@testcase("Configured converter program")
+	def LaTeX_ConfiguredProgram(self) -> None:
+		"""
+		The program checked is the one configuration value 'image_converter' names.
+
+		Builds the page with 'svg' in LaTeX with 'image_converter' set, once with that program found and once without,
+		and checks the warning names it.
+		"""
+		self._latex(self._document("svg"), found=["my-convert"], image_converter="my-convert")
+
+		self.assertEqual([], self._warningLines())
+
+		self._latex(self._document("svg"), found=[IMAGEMAGICK], image_converter="my-convert")
+
+		self.assertEqual(
+			[
+				"src/index.rst:4: WARNING: shields: LaTeX needs a converter for badges in format svg, but no converter "
+				"program is found on PATH: 'my-convert' (configuration value 'image_converter'). [pyTooling.shields]"
+			],
+			self._warningLines()
+		)
+
+	@testcase("Converter program of 'sphinxcontrib.rsvgconverter'")
+	def LaTeX_RSVG(self) -> None:
+		"""
+		With 'sphinxcontrib.rsvgconverter' loaded, its program converts too: one program found is enough, and the
+		warning names both.
+
+		Builds the page with 'svg' in LaTeX with the extension registered, with 'rsvg-convert' found and with no program
+		found, and checks the warnings.
+		"""
+		self._latex(self._document("svg"), self._RSVG, found=["rsvg-convert"])
+
+		self.assertEqual([], self._warningLines())
+
+		self._latex(self._document("svg"), self._RSVG)
+
+		self.assertEqual(
+			[
+				"src/index.rst:4: WARNING: shields: LaTeX needs a converter for badges in format svg, but no converter "
+				f"program is found on PATH: '{IMAGEMAGICK}' (configuration value 'image_converter'), 'rsvg-convert' "
+				"(configuration value 'rsvg_converter_bin'). [pyTooling.shields]"
+			],
+			self._warningLines()
+		)
+
+	@testcase("Converter extension without its configuration value")
+	def LaTeX_Unchecked(self) -> None:
+		"""
+		A converter extension whose configuration value isn't registered can't be checked and counts as found.
+
+		Builds the page with 'svg' in LaTeX with 'sphinxcontrib.inkscapeconverter' registered without its configuration
+		value and no program found, and checks there is no warning.
+		"""
+		self._latex(self._document("svg"), self._UNCHECKED)
+
+		self.assertEqual([], self._warningLines())
+
+	@testcase("Converter extension without a program")
+	def LaTeX_Library(self) -> None:
+		"""
+		'sphinxcontrib.cairosvgconverter' converts with a Python library, so it needs no program: no warning.
+
+		Builds the page with 'svg' in LaTeX with the extension registered and no program found, and checks there is no
+		warning.
+		"""
+		self._latex(self._document("svg"), self._CAIROSVG)
+
+		self.assertEqual([], self._warningLines())
+
+	@testcase("Vector format in LaTeX without a converter extension")
+	def LaTeX_NoConverter(self) -> None:
+		"""
+		Without a converter extension, an SVG badge in LaTeX is warned about at the directive, naming the extensions.
+
+		Builds the page with 'svg' in LaTeX without 'sphinx.ext.imgconverter' and checks the warning.
+		"""
+		self._latex(self._document("svg"), self._WITHOUT_CONVERTER)
+
+		self.assertEqual(
+			[
+				"src/index.rst:4: WARNING: shields: LaTeX needs a converter for badges in format svg, but no converter "
+				"extension is loaded: sphinx.ext.imgconverter, sphinxcontrib.rsvgconverter, "
+				"sphinxcontrib.inkscapeconverter, sphinxcontrib.cairosvgconverter. [pyTooling.shields]"
+			],
+			self._warningLines()
+		)
+
+	@testcase("Raster format in LaTeX without the converter program")
+	def LaTeX_NoProgram_Raster(self) -> None:
 		"""
 		A raster badge needs no converter, in LaTeX, and no build but LaTeX needs one: no warning.
 
-		Builds the page without 'sphinx.ext.imgconverter' with 'auto' and 'png' in LaTeX, and with 'svg' in HTML, and
-		checks there is no warning.
+		Builds the page without a converter program with 'auto' and 'png' in LaTeX, and with 'svg' in HTML, and checks
+		there is no warning.
 		"""
 		for shieldFormat in ("", "png"):
 			with self.subTest(shieldFormat=shieldFormat):
-				self._latex(self._document(shieldFormat), self._WITHOUT_CONVERTER)
+				self._latex(self._document(shieldFormat))
 
 				self.assertEqual([], self._warningLines())
 
 		with self.subTest(shieldFormat="svg", builder="html"):
-			self._build(self._document("svg"), conf=self._WITHOUT_CONVERTER)
+			with patch("pyTooling.Sphinx.Shields.which", lambda program: None):
+				self._build(self._document("svg"))
 
 			self.assertEqual([], self._warningLines())
