@@ -1040,7 +1040,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
 	from pyTooling.Sphinx.Roles             import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
 	                                               doiRole, pythonCodeRole, styleRole
-	from pyTooling.Sphinx.Shields           import Shields
+	from pyTooling.Sphinx.Shields           import Shields, checkVectorBadges
 	from pyTooling.Sphinx.Tree              import RemoveTreeLegends, Tree
 	from pyTooling.Sphinx.UnicodeTable      import RemoveUnicodeGlyphs, UnicodeTable
 	from pyTooling.Sphinx.Unittest          import CONFIG_PREFIX as UNITTEST_PREFIX, UnittestSummary
@@ -1142,6 +1142,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("build-finished", reportBuildTime)
 	sphinx.connect("builder-inited", installStaticFiles)
 	sphinx.connect("builder-inited", installLaTeXPackage)
+	sphinx.connect("doctree-resolved", checkVectorBadges)
 
 	# The extension's version is the package's, so a second number to keep in step would only ever disagree.
 	return {"version": __version__, "parallel_read_safe": True, "parallel_write_safe": True}
