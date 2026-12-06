@@ -55,6 +55,11 @@ declares its reports:
    .. dependency-table:: documentation
       :caption: Documentation dependencies
 
+A license the package index can't answer for is stated by hand. The overrides shared by every repository - the
+packages nearly every documentation build pulls in - are fetched once per build, falling back to the copy shipped with
+pyTooling; ``pyTooling_Dependency_PackageOverrides`` adds a file of the project's own, or names the sources in order,
+``"pyTooling"`` standing for the shared overrides.
+
 A requirements file is read - with its ``-r`` includes followed - while :file:`conf.py` is being processed, so a
 path that doesn't exist ends the build with one clear message instead of an error box in the middle of a page. A
 :file:`pyproject.toml` file is read at the same time; its entrypoint stands for the build requirements of the
@@ -76,7 +81,12 @@ from typing                            import TYPE_CHECKING, Any, ClassVar, Iter
 
 from pyTooling.Common                  import StringEnum, getFullyQualifiedName
 from pyTooling.Decorators              import export, readonly
-from pyTooling.Dependency              import DependencyError, UnknownLicenseWarning
+from pyTooling.Dependency              import DependencyError, BrokenRequirementWarning, PackageIndexFailureWarning, \
+                                              PackageOverridesFetchWarning, ReleaseDetailsWarning, \
+                                              ResolutionTimeoutWarning, UndeclaredExtraMarkerWarning, \
+                                              UndeclaredExtraWarning, UnknownLicenseWarning, \
+                                              UnparsableRequirementWarning, UnparsableURLWarning, \
+                                              UnresolvedRequirementWarning, UnsupportedVersionWarning
 from pyTooling.Exceptions              import ConfigurationError, MissingDependencyError
 from pyTooling.Licensing               import SPDXLicense, UnknownLicense
 from pyTooling.MetaClasses             import ExtendedType
@@ -223,12 +233,44 @@ directory. A ``pyproject`` entrypoint's path is relative to it.
 CONFIG_PREFIX = "pyTooling_Dependency"
 """Prefix every configuration value of this extension carries in :file:`conf.py`."""
 
+SHARED_OVERRIDES_SOURCE = "pyTooling"
+"""
+Source of ``pyTooling_Dependency_PackageOverrides`` naming the package overrides shared by every repository.
+
+They are fetched by :meth:`~pyTooling.Dependency.Python.LicenseOverrides.FromSharedFile`, once per build. A path
+naming a file of this name is written ``"./pyTooling"``.
+"""
+
+WARNING_SUBTYPES: dict[type[BaseException], str] = {
+	UnparsableRequirementWarning: "unparsable_requirement",
+	UndeclaredExtraWarning:       "undeclared_extra",
+	BrokenRequirementWarning:     "broken_requirement",
+	UndeclaredExtraMarkerWarning: "undeclared_extra_marker",
+	UnresolvedRequirementWarning: "unresolved_requirement",
+	PackageIndexFailureWarning:   "package_index_failure",
+	ResolutionTimeoutWarning:     "resolution_timeout",
+	ReleaseDetailsWarning:        "release_details",
+	UnsupportedVersionWarning:    "unsupported_version",
+	UnparsableURLWarning:         "unparsable_url",
+	UnknownLicenseWarning:        "unknown_license",
+	PackageOverridesFetchWarning: "package_overrides",
+	BaseException:                "dependency_table",
+}
+"""
+Subtype of the Sphinx warning reporting a warning of :mod:`pyTooling.Dependency`, by the warning's class.
+
+Every warning a dependency table reports is of type ``pyTooling``, so ``suppress_warnings`` hides all of them with
+``"pyTooling"``, or one kind with ``"pyTooling.<subtype>"``. A warning class not listed has the subtype of its nearest
+listed base class - ``dependency_table`` for one of no listed base class.
+"""
+
 _ConfigRebuild = Literal["env"]
 """What Sphinx accepts as the rebuild condition of a configuration value - the one this extension uses."""
 
 __all__ = [
 	"DEFAULT_INDEX_URL", "DEFAULT_API_URL", "DEFAULT_DEPTH", "DEFAULT_SIMPLIFIED_VERSIONS", "OPERATOR_SYMBOLS",
-	"TABLE_COLUMNS", "ENTRYPOINT_FIELDS", "CONFIG_PREFIX", "PROJECT_ROOT_CONFIG"
+	"TABLE_COLUMNS", "ENTRYPOINT_FIELDS", "CONFIG_PREFIX", "PROJECT_ROOT_CONFIG", "SHARED_OVERRIDES_SOURCE",
+	"WARNING_SUBTYPES"
 ]
 
 _logger = logging.getLogger(__name__)
@@ -250,19 +292,32 @@ def _SelectedRelease(resolved: ResolvedRequirement) -> Nullable[Release]:
 	return resolved.Release if resolved.Status is ResolutionStatus.Resolved else None
 
 
-def _ReportWarning(prefix: str, warning: BaseException) -> None:
+def _WarningSubtype(warning: BaseException) -> str:
 	"""
-	Report a warning collected from :mod:`pyTooling.Dependency` as a Sphinx warning.
+	Return the subtype of the Sphinx warning reporting a warning of :mod:`pyTooling.Dependency`.
 
-	Each of the warning's notes follows the message on a line of its own.
+	:param warning: The collected warning.
+	:returns:       The subtype :data:`WARNING_SUBTYPES` states for the warning's class or its nearest listed base class.
+	"""
+	return next(WARNING_SUBTYPES[cls] for cls in type(warning).__mro__ if cls in WARNING_SUBTYPES)
+
+
+def _ReportWarning(prefix: str, warning: BaseException, *, subtype: str) -> None:
+	"""
+	Report a warning collected from :mod:`pyTooling.Dependency` as a Sphinx warning of type ``pyTooling``.
+
+	Each of the warning's notes follows the message on a line of its own, then the exception it was caused by.
 
 	:param prefix:  Text the message starts with, naming what the warning is about.
 	:param warning: The collected warning.
+	:param subtype: Subtype of the Sphinx warning, which ``suppress_warnings`` names as ``pyTooling.<subtype>``.
 	"""
 	lines = [f"{prefix} {warning}"]
 	lines.extend(f"  {note}" for note in getattr(warning, "__notes__", ()))
+	if (cause := warning.__cause__) is not None:
+		lines.append(f"  Caused by: {cause}")
 
-	_logger.warning("\n".join(lines))
+	_logger.warning("\n".join(lines), type="pyTooling", subtype=subtype)
 
 
 _COLLECTORS: dict[int, "DependencyCollector"] = {}
@@ -558,7 +613,7 @@ class DependencyCollector(metaclass=ExtendedType, slots=True):
 				# canonical name, which is the override file's spelling, so two spellings of one package are one entry
 				self._unresolved[canonicalize_name(warning.ProjectName)] = warning.Notes
 			else:
-				_ReportWarning("[dependency-table]", warning)
+				_ReportWarning("[dependency-table]", warning, subtype=_WarningSubtype(warning))
 
 
 @export
@@ -694,7 +749,7 @@ def _FileEntrypoint(
 			raise SphinxExtensionError(f"{location}: Requirements file '{path}' can't be read: {cause}") from cause
 
 		for warning in warnings:
-			_ReportWarning(f"{location}:", warning)
+			_ReportWarning(f"{location}:", warning, subtype=_WarningSubtype(warning))
 
 		# the tree knows every file it was read from; walking it here would be a second answer to one question
 		readFiles.extend(requirementsFile.AnalyzedRequirementFiles)
@@ -742,7 +797,7 @@ def _PyProjectEntrypoint(identifier: str, location: str, file: Nullable[bool | s
 		raise SphinxExtensionError(f"{location}: Project file '{path}' can't be read: {cause}") from cause
 
 	for warning in warnings:
-		_ReportWarning(f"{location}:", warning)
+		_ReportWarning(f"{location}:", warning, subtype=_WarningSubtype(warning))
 
 	requirements = _MergeRequirements(pyProjectFile.BuildRequirements)
 
@@ -804,15 +859,22 @@ def prepareEntrypoints(sphinx: Sphinx, config: Config) -> None:
 	A ``pyproject`` entrypoint is resolved against the project's root directory, :data:`PROJECT_ROOT_CONFIG` relative to
 	:file:`conf.py`, or the parent of :file:`conf.py`'s directory if it isn't set.
 
+	The license overrides are combined from the sources ``pyTooling_Dependency_PackageOverrides`` names, in order, a
+	later source winning per package key (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.Combine`). Unset, it
+	names the overrides shared by every repository (:data:`SHARED_OVERRIDES_SOURCE`); a single path names the shared
+	overrides and then that file. The shared overrides are fetched once per build. If the fetch fails, the copy shipped
+	with pyTooling is used and the :exc:`~pyTooling.Dependency.PackageOverridesFetchWarning` is reported as a Sphinx
+	warning of type ``pyTooling`` and subtype ``package_overrides``.
+
 	A build declaring no entrypoint does nothing here - not even import :mod:`pyTooling.Dependency.Python`, so a
 	project using only this extension's roles doesn't need the ``dependencies`` extra.
 
 	:param sphinx:                The Sphinx application.
 	:param config:                The configuration, after :file:`conf.py` was read.
 	:raises SphinxExtensionError: If the configuration is malformed, or a requirements file, :file:`pyproject.toml`
-	                              file or license override file can't be read.
-	:raises SphinxExtensionError: If a license override file is configured, but pyTooling's ``yaml`` extra isn't
-	                              installed.
+	                              file, license override file or the shipped copy of the shared overrides can't be
+	                              read.
+	:raises SphinxExtensionError: If license overrides are read, but pyTooling's ``yaml`` extra isn't installed.
 	"""
 	if len(declarations := getattr(config, f"{CONFIG_PREFIX}_Requirements", {})) == 0:
 		return
@@ -833,29 +895,63 @@ def prepareEntrypoints(sphinx: Sphinx, config: Config) -> None:
 			"pip install pyTooling[dependencies]"
 		) from cause
 
-	overrides = LicenseOverrides()
-	if (overrideFile := getattr(config, f"{CONFIG_PREFIX}_PackageOverrides", None)) is not None:
-		path = Path(overrideFile)
-		if not path.is_absolute():
-			path = confDirectory / path
+	location = f"conf.py: {CONFIG_PREFIX}_PackageOverrides"
+	sources: tuple[str | Path, ...]
+	if (overridesSetting := getattr(config, f"{CONFIG_PREFIX}_PackageOverrides", None)) is None:
+		sources = (SHARED_OVERRIDES_SOURCE,)
+	elif isinstance(overridesSetting, (str, Path)):
+		sources = (SHARED_OVERRIDES_SOURCE, overridesSetting)
+	elif isinstance(overridesSetting, (list, tuple)):
+		sources = tuple(overridesSetting)
+	else:
+		raise SphinxExtensionError(
+			f"{location}: Expected None, a string, a path or a list of them, "
+			f"got '{getFullyQualifiedName(overridesSetting)}'."
+		)
 
-		try:
-			overrides = LicenseOverrides.FromFile(path)
-		except MissingDependencyError as cause:
-			raise SphinxExtensionError(
-				f"conf.py: {CONFIG_PREFIX}_PackageOverrides: Reading the override file needs the 'yaml' extra: "
-				f"pip install pyTooling[yaml]"
-			) from cause
-		except (DependencyError, ConfigurationError, OSError) as cause:
-			raise SphinxExtensionError(
-				f"conf.py: {CONFIG_PREFIX}_PackageOverrides: Override file '{path}' can't be read: {cause}"
-			) from cause
+	shared: Nullable[LicenseOverrides] = None
+	overridesList: list[LicenseOverrides] = []
+	for source in sources:
+		if isinstance(source, str) and source == SHARED_OVERRIDES_SOURCE:
+			if shared is None:
+				warnings: list[BaseException] = []
+				try:
+					with WarningCollector(warnings):
+						shared = LicenseOverrides.FromSharedFile()
+				except MissingDependencyError as cause:
+					raise SphinxExtensionError(
+						f"{location}: Reading the shared overrides needs the 'yaml' extra: pip install pyTooling[yaml]"
+					) from cause
+				except (DependencyError, ConfigurationError, OSError) as cause:
+					raise SphinxExtensionError(f"{location}: Shared overrides can't be read: {cause}") from cause
+
+				for warning in warnings:
+					_ReportWarning(f"{location}:", warning, subtype=_WarningSubtype(warning))
+
+			overridesList.append(shared)
+		elif not isinstance(source, (str, Path)):
+			raise SphinxExtensionError(f"{location}: Expected strings or paths, got '{getFullyQualifiedName(source)}'.")
+		elif source == "":
+			raise SphinxExtensionError(f"{location}: Path is empty.")
+		else:
+			path = Path(source)
+			if not path.is_absolute():
+				path = confDirectory / path
+
+			try:
+				overridesList.append(LicenseOverrides.FromFile(path))
+			except MissingDependencyError as cause:
+				raise SphinxExtensionError(
+					f"{location}: Reading the override file needs the 'yaml' extra: pip install pyTooling[yaml]"
+				) from cause
+			except (DependencyError, ConfigurationError, OSError) as cause:
+				raise SphinxExtensionError(f"{location}: Override file '{path}' can't be read: {cause}") from cause
 
 	_COLLECTORS[id(sphinx)] = DependencyCollector(
 		readEntrypoints(declarations, confDirectory, projectRoot),
 		getattr(config, f"{CONFIG_PREFIX}_IndexURL", DEFAULT_INDEX_URL),
 		getattr(config, f"{CONFIG_PREFIX}_APIURL", DEFAULT_API_URL),
-		overrides
+		LicenseOverrides.Combine(overridesList)
 	)
 
 
@@ -877,10 +973,11 @@ class DependencyTable(BaseDirective):
 	#:
 	#: ``Requirements`` maps an identifier to what it names - a file, files, a package, packages or a
 	#: :file:`pyproject.toml` file. The other three are build-wide, because one package index is queried per build and
-	#: one override file answers for it. All four are ``"env"``-rebuilt: changing any of them changes every table.
+	#: one set of license overrides answers for it. All four are ``"env"``-rebuilt: changing any of them changes every
+	#: table.
 	configValues: ClassVar[dict[str, tuple[Any, _ConfigRebuild, Any]]] = {
 		"Requirements":     ({},                "env", dict),
-		"PackageOverrides": (None,              "env", (str, Path)),
+		"PackageOverrides": (None,              "env", (str, Path, list, tuple)),
 		"IndexURL":         (DEFAULT_INDEX_URL, "env", str),
 		"APIURL":           (DEFAULT_API_URL,   "env", str),
 	}
@@ -1678,4 +1775,6 @@ def reportBuildTime(app: Sphinx, exception: Nullable[Exception]) -> None:
 	)
 
 	if len(unresolved := collector.UnresolvedLicenses) > 0:
-		_logger.warning(formatUnresolvedLicenses(unresolved))
+		_logger.warning(
+			formatUnresolvedLicenses(unresolved), type="pyTooling", subtype=WARNING_SUBTYPES[UnknownLicenseWarning]
+		)
