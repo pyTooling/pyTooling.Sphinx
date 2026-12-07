@@ -95,6 +95,7 @@ from pyTooling.Warning                 import WarningCollector
 
 from docutils                          import nodes
 from docutils.parsers.rst              import directives
+from sphinx                            import addnodes
 from sphinx.application                import Sphinx
 from sphinx.transforms.post_transforms import SphinxPostTransform
 from sphinx.util                       import logging
@@ -111,7 +112,7 @@ if TYPE_CHECKING:  # pragma: no cover
 	from pyTooling.Dependency.Resolver   import Resolution, ResolvedRequirement
 
 from pyTooling.Sphinx                  import BaseDirective, SphinxExtensionError, strip, stripAndNormalize
-from pyTooling.Sphinx.Node             import FoldedDependencies, FoldedSummary
+from pyTooling.Sphinx.Node             import FoldedDependencies, FoldedSummary, LicenseFinding
 
 
 DEFAULT_INDEX_URL = "https://pypi.org"
@@ -208,6 +209,9 @@ OPERATOR_SYMBOLS = (("<=", "≤"), (">=", "≥"), ("!=", "≠"), ("==", "="))
 
 _DROPPED_OPERATORS = ("<", "<=", "!=")
 """Operators a simplified constraint drops: an upper bound and an exclusion say what is *not* required."""
+
+_WARNING_SIGN = "\u26a0"
+"""The sign a license finding is shown as: U+26A0 WARNING SIGN."""
 
 TABLE_COLUMNS = (("Package", 3), ("Version", 1), ("License", 2), ("Dependencies", 4))
 """The table's columns, as ``(title, relative width)``."""
@@ -1326,6 +1330,9 @@ class DependencyTable(BaseDirective):
 		is shown **as the index published it** - in italics, so it reads as a quotation rather than as an identifier.
 		The reader should see that the index said *something*, and what it was.
 
+		A finding on the license (:attr:`~pyTooling.Dependency.PackageVersion.Finding`) follows the name as a
+		:class:`~pyTooling.Sphinx.Node.LicenseFinding`: a warning sign showing the finding.
+
 		:param release: The release to render the license of, or ``None``.
 		:returns:       The table entry.
 		"""
@@ -1337,9 +1344,13 @@ class DependencyTable(BaseDirective):
 			return entry
 
 		if (url := DependencyTable._LicenseURL(release)) is not None:
-			entry += nodes.paragraph("", "", nodes.reference("", text, refuri=url))
+			entry += (paragraph := nodes.paragraph("", "", nodes.reference("", text, refuri=url)))
 		else:
-			entry += nodes.paragraph(text=text)
+			entry += (paragraph := nodes.paragraph(text=text))
+
+		if release.Finding is not None:
+			paragraph += nodes.Text(" ")
+			paragraph += LicenseFinding("", _WARNING_SIGN, finding=release.Finding)
 
 		return entry
 
@@ -1726,6 +1737,70 @@ class ReplaceFoldedDependencies(SphinxPostTransform):
 			if "dependency-duplicate" in item["classes"]:
 				for reference in list(item.findall(nodes.reference)):
 					reference.replace_self(nodes.Text(reference.astext()))
+
+
+@export
+class ReplaceLicenseFindings(SphinxPostTransform):
+	"""
+	A post-transform replacing every license finding by a footnote, in the output formats without a hover: LaTeX,
+	text, manual pages and Texinfo.
+
+	The footnote reference takes the warning sign's place, the footnote follows the table; LaTeX moves a table's
+	footnotes below it anyway.
+	"""
+
+	default_priority = 200                                  #: Priority among the post-transforms.
+	formats =          ("latex", "text", "man", "texinfo")  #: Output formats the transform runs for.
+
+	def run(self, **kwargs: Any) -> None:
+		"""
+		Replace every finding by a footnote reference, and add the footnotes after the tables holding them.
+
+		The footnotes are numbered on from the highest footnote number of the source document holding the finding. A
+		LaTeX build assembles every document into one tree, which marks each document's start, and its writer tells
+		footnotes apart by document and number.
+
+		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
+		"""
+		numbers: dict[str, int] = {}
+		for footnote in self.document.findall(nodes.footnote):
+			if (label := footnote[0].astext()).isdigit():
+				docname =          footnote.get("docname", self.env.docname)
+				numbers[docname] = max(numbers.get(docname, 0), int(label))
+
+		footnotes: dict[nodes.table, list[nodes.footnote]] = {}
+		for finding in list(self.document.findall(LicenseFinding)):
+			docname =  self.env.docname
+			ancestor = finding.parent
+			while ancestor is not None:
+				if isinstance(ancestor, addnodes.start_of_file):
+					docname = ancestor["docname"]
+					break
+
+				ancestor = ancestor.parent
+
+			numbers[docname] = numbers.get(docname, 0) + 1
+			number =           str(numbers[docname])
+
+			footnote = nodes.footnote(
+				"", nodes.label(text=number), nodes.paragraph(text=finding["finding"]), docname=docname
+			)
+			self.document.set_id(footnote)
+			reference = nodes.footnote_reference(text=number, refid=footnote["ids"][0], docname=docname)
+			self.document.set_id(reference)
+			footnote["backrefs"].append(reference["ids"][0])
+
+			table = finding.parent
+			while not isinstance(table, nodes.table):
+				table = table.parent
+
+			finding.replace_self(reference)
+			footnotes.setdefault(table, []).append(footnote)
+
+		for table, tableFootnotes in footnotes.items():
+			index = table.parent.index(table)
+			for offset, footnote in enumerate(tableFootnotes, start=1):
+				table.parent.insert(index + offset, footnote)
 
 
 @export

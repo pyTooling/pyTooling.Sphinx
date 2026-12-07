@@ -49,6 +49,8 @@
   --pyTooling-abbreviation-shadow:     0 2px 6px rgba(0, 0, 0, 0.2);
   --pyTooling-abbreviation-max-width:  30em;
 
+  --pyTooling-finding-color: #c60;
+
   --pyTooling-coverage-covered:          rgba(46, 160, 88, 0.14);
   --pyTooling-coverage-covered-marker:   #2e9e58;
   --pyTooling-coverage-partial:          rgba(218, 160, 24, 0.24);
@@ -430,6 +432,41 @@ abbr.pytooling-abbreviation span.pytooling-abbreviation-summary {
   display: block;
   margin-top: 0.3em;
   font-size: 0.9em;
+}
+
+/* Styles for the license findings of a dependency table.
+
+   A finding is a warning sign holding a box with the finding, styled like an abbreviation's box, hidden until the
+   sign is hovered or has the keyboard focus. */
+span.pytooling-finding {
+  position: relative;
+  color: var(--pyTooling-finding-color);
+  cursor: help;
+}
+
+span.pytooling-finding > span.pytooling-finding-box {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 100%;
+  z-index: 100;
+  width: max-content;
+  max-width: var(--pyTooling-abbreviation-max-width);
+  padding: 0.3em 0.6em;
+  background: var(--pyTooling-abbreviation-background);
+  border: var(--pyTooling-abbreviation-border);
+  box-shadow: var(--pyTooling-abbreviation-shadow);
+  color: initial;
+  font-weight: normal;
+  font-style: normal;
+  white-space: normal;
+  text-align: left;
+  cursor: auto;
+}
+
+span.pytooling-finding:hover > span.pytooling-finding-box,
+span.pytooling-finding:focus > span.pytooling-finding-box {
+  display: block;
 }
 
 /* The long form opens an abbreviation's definition in the list, like a glossary's first line. */

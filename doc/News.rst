@@ -28,6 +28,8 @@ Version 1.x (2026)
      ``pyTooling_Dependency_PackageOverrides`` names a file of the project's own, read after the shared overrides, or
      a list of sources in order, ``"pyTooling"`` naming the shared overrides; a later source wins per package key
      (:ref:`License Overrides <DIR/DependencyTable/overrides>`).
+   * A license's finding - a caveat stated beside its override - is shown as a warning sign after the license; HTML
+     opens a box with the finding on hover or keyboard focus, LaTeX and text print it as a footnote.
    * Every warning a :ref:`dependency-table <DIR/DependencyTable>` reports is of type ``pyTooling`` with a subtype per
      kind, e.g. ``pyTooling.package_overrides`` or ``pyTooling.unsupported_version``, so ``suppress_warnings`` hides all
      of them or one kind (:ref:`Warnings <DIR/DependencyTable/warnings>`). A warning names its cause too.
