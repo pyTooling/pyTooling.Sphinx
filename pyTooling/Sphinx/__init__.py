@@ -73,6 +73,7 @@ document of every project. This extension declares them once:
   * :rst:dir:`shields` - renders a project's badges from shields.io, in rows, from the coordinates its options
     state: the GitHub repository, the PyPI package, the licenses, the workflow and the documentation's URL.
   * :rst:dir:`tree` - draws a hierarchy written as an indented list as a tree, each node foldable in HTML.
+  * :rst:dir:`class-tree` - draws a part of a class hierarchy as a tree: the path to a class and its derived classes.
   * :rst:dir:`unicode-table` - lists icons with their Unicode names and code points, which HTML copies into the
     clipboard on a click; the script doing so is linked like the stylesheet.
   * :rst:dir:`abbreviations` - lists abbreviations, which the abbreviation roles refer to.
@@ -117,7 +118,7 @@ __author__ =            "Patrick Lehmann"
 __email__ =             "Paebbels@gmail.com"
 __copyright__ =         "2026-2026, Patrick Lehmann"
 __license__ =           "Apache License, Version 2.0"
-__version__ =           "1.1.0"
+__version__ =           "1.2.0"
 __keywords__ =          ["Sphinx", "Sphinx Extension", "Documentation", "Directive", "Role", "Domain", "docutils"]
 __project_url__ =       "https://github.com/pyTooling/pyTooling.Sphinx"
 __documentation_url__ = "https://pyTooling.github.io/pyTooling.Sphinx"
@@ -1024,6 +1025,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	"""
 	from pyTooling.Sphinx.Abbreviation      import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
 	                                               AbbreviationDomain, AbbreviationRole, Abbreviations
+	from pyTooling.Sphinx.ClassTree         import ClassTree
 	from pyTooling.Sphinx.CodeCoverage      import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
 	                                               CodeCoverageBase, CodeCoverageLegend, FileCoverage
 	from pyTooling.Sphinx.CodeCoveragePages import CodeCoverageReportPages
@@ -1036,9 +1038,9 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                               MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
 	                                               AddDownloadSizes, checkExternalLinkConfiguration
 	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
-	from pyTooling.Sphinx.Roles             import BREAK_ROLES, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
-	                                               pythonCodeRole, styleRole
-	from pyTooling.Sphinx.Shields           import Shields
+	from pyTooling.Sphinx.Roles             import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
+	                                               doiRole, pythonCodeRole, styleRole
+	from pyTooling.Sphinx.Shields           import Shields, checkVectorBadges
 	from pyTooling.Sphinx.Tree              import RemoveTreeLegends, Tree
 	from pyTooling.Sphinx.UnicodeTable      import RemoveUnicodeGlyphs, UnicodeTable
 	from pyTooling.Sphinx.Unittest          import CONFIG_PREFIX as UNITTEST_PREFIX, UnittestSummary
@@ -1053,6 +1055,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.add_role(roleName, breakRole)
 
 	sphinx.add_role(PYTHON_CODE_ROLE, pythonCodeRole)
+	sphinx.add_role(DOI_ROLE, doiRole)
 
 	# the abbreviation roles outside their domain too, as LaTeX' 'acro' names them: ':acs:', not ':abbreviation:acs:'
 	sphinx.add_domain(AbbreviationDomain)
@@ -1068,6 +1071,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_directive("xmlschema-graph", XMLSchemaGraph)
 	sphinx.add_directive("shields", Shields)
 	sphinx.add_directive("tree", Tree)
+	sphinx.add_directive("class-tree", ClassTree)
 	sphinx.add_directive("unicode-table", UnicodeTable)
 	sphinx.add_directive("abbreviations", Abbreviations)
 
@@ -1138,6 +1142,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("build-finished", reportBuildTime)
 	sphinx.connect("builder-inited", installStaticFiles)
 	sphinx.connect("builder-inited", installLaTeXPackage)
+	sphinx.connect("doctree-resolved", checkVectorBadges)
 
 	# The extension's version is the package's, so a second number to keep in step would only ever disagree.
 	return {"version": __version__, "parallel_read_safe": True, "parallel_write_safe": True}

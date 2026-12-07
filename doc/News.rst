@@ -10,6 +10,20 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.2.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.2.0>`
+
+   .. rubric:: New Features
+
+   * Directive :rst:dir:`class-tree` draws a part of a class hierarchy as a tree: the path from a root class down to a
+     class and the classes derived from it, read from the classes themselves; options choose where the path starts, the
+     depth, the modules searched, excluded classes, further roots and the mixin-classes as descriptions.
+   * Role ``:doi:`` links a Digital Object Identifier to ``https://doi.org/``, with ``doi:`` and the identifier or an
+     explicit title as link text; an identifier not of a DOI's form is reported as a warning.
+   * Directive :ref:`shields <DIR/Shields>` chooses the badges' image format with ``:format:``: ``auto`` (default) is
+     SVG for HTML and PNG for LaTeX as before; ``raster``, ``vector``, ``png`` and ``svg`` give every builder the same
+     image, other builders too. A badge names its :class:`~pyTooling.Sphinx.Shields.BadgeSource`, which declares the
+     formats it serves; a LaTeX build of SVG badges warns, if no converter program is found on ``PATH``.
+
 .. topic:: :gh:`v1.1.0 - 18.11.2026 <pyTooling/pyTooling.Sphinx/releases/v1.1.0>`
 
    .. rubric:: New Features
