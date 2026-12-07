@@ -23,6 +23,17 @@ Version 1.x (2026)
      SVG for HTML and PNG for LaTeX as before; ``raster``, ``vector``, ``png`` and ``svg`` give every builder the same
      image, other builders too. A badge names its :class:`~pyTooling.Sphinx.Shields.BadgeSource`, which declares the
      formats it serves; a LaTeX build of SVG badges warns, if no converter program is found on ``PATH``.
+   * :ref:`dependency-table <DIR/DependencyTable>` uses the license overrides shared by every repository, fetched once
+     per build from pyTooling, or the copy shipped with pyTooling if the fetch fails, reported as a warning.
+     ``pyTooling_Dependency_PackageOverrides`` names a file of the project's own, read after the shared overrides, or
+     a list of sources in order, ``"pyTooling"`` naming the shared overrides; a later source wins per package key
+     (:ref:`License Overrides <DIR/DependencyTable/overrides>`).
+   * A license's finding - a caveat stated beside its override - is shown as a warning sign after the license; HTML
+     opens a box with the finding on hover or keyboard focus, LaTeX and text print it as a footnote.
+   * Every warning a :ref:`dependency-table <DIR/DependencyTable>` reports is of type ``pyTooling`` with a subtype per
+     kind, e.g. ``pyTooling.package_overrides`` or ``pyTooling.unsupported_version``, so ``suppress_warnings`` hides all
+     of them or one kind (:ref:`Warnings <DIR/DependencyTable/warnings>`). A warning names its cause too.
+   * pyTooling 10.4 is required, for the shared license overrides.
 
 .. topic:: :gh:`v1.1.0 - 18.11.2026 <pyTooling/pyTooling.Sphinx/releases/v1.1.0>`
 
