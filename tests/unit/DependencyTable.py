@@ -32,6 +32,7 @@
 Unit tests for :mod:`pyTooling.Sphinx.DependencyTable`: the entrypoints, the version constraints and formats, and the
 report of unresolved licenses.
 """
+from html                             import escape as html_escape
 from pathlib                          import Path
 from sys                              import intern as sys_intern, platform as sys_platform
 from tempfile                         import TemporaryDirectory
@@ -42,6 +43,7 @@ from unittest.mock                    import patch
 
 from docutils                         import nodes
 from docutils.utils                   import new_document
+from sphinx                           import addnodes
 from packaging.requirements           import Requirement
 from packaging.specifiers             import SpecifierSet
 from pytest                           import mark
@@ -57,9 +59,10 @@ from pyTooling.Sphinx                 import SphinxExtensionError
 from pyTooling.Sphinx.DependencyTable import DependencyFormat, DependencyTable, VersionFormat, \
                                              formatUnresolvedLicenses, DependencyCollector, prepareEntrypoints, \
                                              readEntrypoints, DuplicateFormat, DuplicateMatch, \
-                                             ReplaceFoldedDependencies, reportBuildTime, _COLLECTORS, \
-                                             _MergeRequirements, _WarningSubtype
-from pyTooling.Sphinx.Node            import FoldedDependencies
+                                             ReplaceFoldedDependencies, ReplaceLicenseFindings, reportBuildTime, \
+                                             _COLLECTORS, _MergeRequirements, _WarningSubtype
+from pyTooling.Sphinx.HTML            import depart_LicenseFinding, visit_LicenseFinding
+from pyTooling.Sphinx.Node            import FoldedDependencies, LicenseFinding
 from pyTooling.Testing                import Testcase, testsuite, testcase
 
 
@@ -1644,6 +1647,142 @@ def _licenseWarning(name: str) -> UnknownLicenseWarning:
 	warning.add_note("license: BSD")
 
 	return warning
+
+
+def _releaseWithFinding(finding: Nullable[str]) -> SimpleNamespace:
+	"""
+	Return a stand-in for a release whose license resolved, with a finding or without.
+
+	:param finding: The finding, or ``None``.
+	:returns:       The stand-in, answering what the License column reads.
+	"""
+	return SimpleNamespace(
+		Licenses=(SimpleNamespace(Name="BSD 3-Clause \"New\" or \"Revised\" License"),),
+		LicenseURL="https://github.com/tartley/colorama/blob/master/LICENSE.txt",
+		Finding=finding
+	)
+
+
+@testsuite("License findings")
+class LicenseFindings(Testcase):
+	"""A caveat on a license is a warning sign in HTML and a footnote in the formats without a hover."""
+
+	@testcase("Warning sign after the license")
+	def Sign(self) -> None:
+		"""
+		A release with a finding gets a LicenseFinding after the linked license name.
+
+		Renders the License column of a release with a finding and checks the paragraph: the link, a space, the sign
+		holding the finding.
+		"""
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding("LICENSE.txt rewords the third clause."))
+
+		paragraph = entry[0]
+		self.assertIsInstance(paragraph[0], nodes.reference)
+		self.assertIsInstance(paragraph[2], LicenseFinding)
+		self.assertEqual("\u26a0", paragraph[2].astext())
+		self.assertEqual("LICENSE.txt rewords the third clause.", paragraph[2]["finding"])
+
+	@testcase("No finding, no sign")
+	def NoFinding(self) -> None:
+		"""
+		A release without a finding gets the license alone.
+
+		Renders the License column of a release without a finding and checks no LicenseFinding is in it.
+		"""
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None))
+
+		self.assertEqual(0, len(list(entry.findall(LicenseFinding))))
+		self.assertEqual("BSD 3-Clause \"New\" or \"Revised\" License", entry.astext())
+
+	@testcase("HTML: a box on hover")
+	def HTML(self) -> None:
+		"""
+		HTML writes the sign in a focusable span, followed by the box with the escaped finding.
+
+		Writes a finding with the visit and depart functions into a stand-in translator and checks the markup.
+		"""
+		finding = LicenseFinding("", "\u26a0", finding="Clause 3 says <those>.")
+		translator = SimpleNamespace(
+			body=[],
+			encode=html_escape,
+			starttag=lambda node, tag, suffix, **attributes: (
+				f"<{tag} " + " ".join(f'{name.lower()}="{value}"' for name, value in attributes.items()) + ">"
+			)
+		)
+
+		visit_LicenseFinding(translator, finding)
+		translator.body.append(finding.astext())
+		depart_LicenseFinding(translator, finding)
+
+		self.assertEqual(
+			'<span class="pytooling-finding" tabindex="0" role="note" aria-label="Finding">\u26a0'
+			'<span class="pytooling-finding-box" role="tooltip"><strong>Finding:</strong> Clause 3 says &lt;those&gt;.'
+			'</span></span>',
+			"".join(translator.body)
+		)
+
+	@testcase("Footnotes of an assembled LaTeX document")
+	def AssembledDocument(self) -> None:
+		"""
+		In a tree assembling several documents, a finding is numbered within the document it was written in.
+
+		Builds a tree of two documents, 'index' with a footnote numbered 1 and 'usage' holding a table with a finding,
+		runs ReplaceLicenseFindings, and checks the footnote is 'usage''s number 1.
+		"""
+		document =              new_document("<test>")
+		document.settings.env = SimpleNamespace(docname="index")
+		document += nodes.footnote("", nodes.label(text="1"), nodes.paragraph(text="The page's footnote."), docname="index")
+		document += (usage := addnodes.start_of_file(docname="usage"))
+		usage += nodes.table("", nodes.tgroup("", nodes.tbody("", nodes.row("", nodes.entry(
+			"", DependencyTable._LicenseEntry(_releaseWithFinding("A finding."))[0]
+		)))))
+
+		ReplaceLicenseFindings(document).run()
+
+		reference = next(iter(document.findall(nodes.footnote_reference)))
+		self.assertEqual("1", reference.astext())
+		self.assertEqual("usage", reference["docname"])
+		self.assertEqual(["index", "usage"], [footnote["docname"] for footnote in document.findall(nodes.footnote)])
+
+	@testcase("Footnotes in the formats without a hover")
+	def Footnotes(self) -> None:
+		"""
+		LaTeX, text, manual pages and Texinfo get a footnote reference in place of each sign, the footnotes after the
+		table, numbered on from the document's footnotes.
+
+		Builds a table of two rows with a finding each after a footnote numbered 1, runs ReplaceLicenseFindings, and
+		checks references, footnotes, numbers and links.
+		"""
+		document =              new_document("<test>")
+		document.settings.env = SimpleNamespace(docname="index")
+		document += nodes.footnote("", nodes.label(text="1"), nodes.paragraph(text="The page's footnote."), docname="index")
+
+		tableBody = nodes.tbody()
+		for finding in ("First finding.", "Second finding."):
+			tableBody += nodes.row("", nodes.entry("", DependencyTable._LicenseEntry(_releaseWithFinding(finding))[0]))
+		document += nodes.table("", nodes.tgroup("", tableBody))
+		document += nodes.paragraph(text="After the table.")
+
+		ReplaceLicenseFindings(document).run()
+
+		references = list(document.findall(nodes.footnote_reference))
+		footnotes =  [node for node in document.children if isinstance(node, nodes.footnote)][1:]
+
+		self.assertEqual(0, len(list(document.findall(LicenseFinding))))
+		self.assertEqual(["2", "3"], [reference.astext() for reference in references])
+		self.assertEqual(["2", "3"], [footnote[0].astext() for footnote in footnotes])
+		self.assertEqual(["First finding.", "Second finding."], [footnote[1].astext() for footnote in footnotes])
+		self.assertEqual([footnote["ids"][0] for footnote in footnotes], [reference["refid"] for reference in references])
+		self.assertEqual(
+			[[reference["ids"][0]] for reference in references], [footnote["backrefs"] for footnote in footnotes]
+		)
+		self.assertEqual(["index", "index"], [footnote["docname"] for footnote in footnotes])
+		self.assertEqual(
+			[nodes.footnote, nodes.table, nodes.footnote, nodes.footnote, nodes.paragraph],
+			[type(node) for node in document.children]
+		)
+		self.assertEqual(("latex", "text", "man", "texinfo"), ReplaceLicenseFindings.formats)
 
 
 @testsuite("Collecting unresolved licenses")

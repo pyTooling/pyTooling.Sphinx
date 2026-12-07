@@ -41,7 +41,7 @@ from pyTooling.Decorators  import export
 from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescription, TreeItem, TreeLabel, \
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
-                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, visitFunc, \
+                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, visitFunc, \
                                   departFunc
 
 
@@ -49,7 +49,8 @@ __all__ = [
 	"translateLandscape", "translateTreeItem", "translateTreeLabel", "translateTreeSeparator", "translateTreeDescription",
 	"translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation", "translateCoverageListing",
 	"translateDocCoverageListing", "translateCopyButton", "translateEmoji", "translateTaskListCheckbox",
-	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "COPY_ICONS"
+	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateLicenseFinding",
+	"COPY_ICONS"
 ]
 
 _SVG = (
@@ -327,6 +328,37 @@ def depart_Abbreviation(translator: HTML5Translator, node: Abbreviation) -> None
 
 translateAbbreviation: tuple[visitFunc, departFunc] = (visit_Abbreviation, depart_Abbreviation)
 """Visit and depart function writing an :class:`~pyTooling.Sphinx.Node.Abbreviation` in HTML."""
+
+
+@export
+def visit_LicenseFinding(translator: HTML5Translator, node: LicenseFinding) -> None:
+	"""
+	Open a license finding in HTML: a ``<span>``, which the keyboard can focus, holding the warning sign.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The finding.
+	"""
+	translator.body.append(translator.starttag(
+		node, "span", "", CLASS="pytooling-finding", tabindex="0", role="note", **{"aria-label": "Finding"}
+	))
+
+
+@export
+def depart_LicenseFinding(translator: HTML5Translator, node: LicenseFinding) -> None:
+	"""
+	Close a license finding in HTML, behind the box the stylesheet shows on hover or keyboard focus.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The finding.
+	"""
+	translator.body.append(
+		f'<span class="pytooling-finding-box" role="tooltip"><strong>Finding:</strong> '
+		f'{translator.encode(node["finding"])}</span></span>'
+	)
+
+
+translateLicenseFinding: tuple[visitFunc, departFunc] = (visit_LicenseFinding, depart_LicenseFinding)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.LicenseFinding` in HTML."""
 
 
 @export

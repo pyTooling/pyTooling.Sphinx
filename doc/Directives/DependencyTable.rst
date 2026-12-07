@@ -113,6 +113,12 @@ A project accepting the shipped copy, e.g. in a build without network access, su
    # doc/conf.py
    suppress_warnings = ["pyTooling.package_overrides"]
 
+A statement may carry a **finding**: a caveat when the statement is right as far as it goes, but the project's license
+text deviates from what it names - colorama's :file:`LICENSE.txt` rewords the third clause of ``BSD-3-Clause``, for
+instance. The License column shows it as a warning sign after the license; in HTML, hovering the sign or giving it the
+keyboard focus opens a box with the finding. LaTeX, text, manual pages and Texinfo have no hover: the finding becomes a
+footnote of the license, which LaTeX prints below the table (:attr:`~pyTooling.Dependency.PackageVersion.Finding`).
+
 A missing or malformed file of the project, or a source that is neither a string nor a path, ends the build with a
 message naming it. Reading an override file needs ruamel.yaml, which pyTooling's ``dependencies`` extra includes.
 

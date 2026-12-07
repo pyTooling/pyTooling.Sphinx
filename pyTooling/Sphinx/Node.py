@@ -169,6 +169,17 @@ class Abbreviation(nodes.abbreviation):
 
 
 @export
+class LicenseFinding(nodes.inline):
+	"""
+	A warning sign beside a license, which HTML draws with a box showing the finding on hover or keyboard focus.
+
+	Attribute ``finding`` holds the finding's text. The node's text is the sign. LaTeX, text, manual pages and Texinfo
+	have no hover: :class:`~pyTooling.Sphinx.DependencyTable.ReplaceLicenseFindings` turns the node into a footnote
+	there.
+	"""
+
+
+@export
 class Landscape(nodes.container):
 	"""
 	A container whose content LaTeX puts on landscape pages; HTML writes the content only.
