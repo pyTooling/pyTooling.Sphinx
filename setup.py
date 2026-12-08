@@ -64,6 +64,9 @@ with WarningCollector() as warnings:
 					"markdown-it-py ~= 4.2",
 					"mdit-py-plugins ~= 0.6",
 				],
+				"canvas": [
+					"matplotlib ~= 3.11",
+				],
 			},
 			dataFiles={
 				packageName:                ["py.typed"],

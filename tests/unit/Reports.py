@@ -39,6 +39,7 @@ from textwrap                         import dedent
 from unittest.mock                    import MagicMock
 
 from pyTooling.Sphinx                 import LegendStyle, ReportDomain, ReportRole, setup
+from pyTooling.Sphinx.Canvas          import ReplaceCanvasDrawings
 from pyTooling.Sphinx.DependencyTable import ReplaceFoldedDependencies
 from pyTooling.Sphinx.ExternalLink    import AddDownloadSizes, MarkDownloadLinks, MarkExternalLinks, \
                                              MarkIntersphinxLinks
@@ -145,7 +146,8 @@ class Registration(ReportProject):
 		self.assertEqual(
 			[
 				FixLatexTableWidths, RemoveTreeLegends, ReplaceFoldedDependencies, RemoveUnicodeGlyphs,
-				RasterizeShieldsBadges, MarkExternalLinks, MarkIntersphinxLinks, MarkDownloadLinks, AddDownloadSizes
+				RasterizeShieldsBadges, ReplaceCanvasDrawings, MarkExternalLinks, MarkIntersphinxLinks, MarkDownloadLinks,
+				AddDownloadSizes
 			],
 			[call.args[0] for call in app.add_post_transform.call_args_list]
 		)

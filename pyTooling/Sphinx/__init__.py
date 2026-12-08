@@ -92,6 +92,11 @@ document of every project. This extension declares them once:
     and its coverage levels; a package declared with ``pages`` gets a page per package and module
     (:class:`~pyTooling.Sphinx.DocCoverage.DocCoverageReportPages`), which the role ``:doccov:`` refers to.
 
+* the domain ``pytooling`` - drawings made with pyTooling's data models:
+
+  * :rst:dir:`pytooling:canvas` - a drawing built with :mod:`pyTooling.Cartesian2D` by the Python code in its content;
+    HTML gets an SVG image, LaTeX a PDF document, which needs the extra ``canvas`` (matplotlib).
+
 * the **nodes** the directives emit, listed in :data:`NODES` with their visitors per output format.
 
 * the **external link icons** - in HTML, an icon behind each external link, chosen by its target, and the size behind
@@ -156,17 +161,19 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateLineBreak as translateLineBreakAsHTML, \
                                     translateReportIndentation as translateReportIndentationAsHTML, \
                                     translateTaskListCheckbox as translateTaskListCheckboxAsHTML, \
-                                    translateFoldedDependencies, translateFoldedSummary
+                                    translateFoldedDependencies, translateFoldedSummary, \
+                                    translateCanvasDrawing as translateCanvasDrawingAsHTML
 from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLaTeX, \
                                     translateCoverageListing as translateCoverageListingAsLaTeX, \
                                     translateDocCoverageListing as translateDocCoverageListingAsLaTeX, \
                                     translateLineBreak as translateLineBreakAsLaTeX, \
                                     translateReportIndentation as translateReportIndentationAsLaTeX, \
-                                    translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX
+                                    translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX, \
+                                    translateCanvasDrawing as translateCanvasDrawingAsLaTeX
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
                                     CopyButton, CoverageListing, DocCoverageListing, TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
-                                    FoldedDependencies, FoldedSummary
+                                    FoldedDependencies, FoldedSummary, CanvasDrawing
 
 
 __all__ = [
@@ -232,6 +239,8 @@ NODES: tuple[RegisteredNode, ...] = (
 	 "latex": translateReportIndentationAsLaTeX},
 	{"name": "FoldedDependencies", "node": FoldedDependencies, "html": translateFoldedDependencies},
 	{"name": "FoldedSummary",      "node": FoldedSummary,      "html": translateFoldedSummary},
+	{"name": "CanvasDrawing",      "node": CanvasDrawing,      "html": translateCanvasDrawingAsHTML,
+	 "latex": translateCanvasDrawingAsLaTeX},
 )
 """
 The nodes the extension registers, each with its visitors per output format.
@@ -964,6 +973,27 @@ class ReportDomain(Domain):
 
 
 @export
+class PyToolingDomain(Domain):
+	"""
+	The Sphinx domain ``pytooling``, holding the directives drawing with pyTooling's data models.
+
+	Its directive :rst:dir:`pytooling:canvas` (:class:`~pyTooling.Sphinx.Canvas.Canvas`) is registered by :func:`setup`.
+	The domain keeps no data: it has no objects to refer to.
+	"""
+
+	name =  "pytooling"  #: Name of the domain, the prefix of its directives.
+	label = "pyTooling"  #: Name of the domain, as displayed.
+
+	def merge_domaindata(self, docnames: Iterable[str], otherdata: dict[str, Any]) -> None:
+		"""
+		Take over the data a parallel reader collected for its documents, which is none.
+
+		:param docnames:  Names of the documents the other reader read.
+		:param otherdata: The other reader's domain data.
+		"""
+
+
+@export
 def checkReportConfiguration(sphinx: Sphinx, config: Config) -> None:
 	"""
 	Call-back for Sphinx' ``config-inited`` event, checking the reports' configuration values and loading their settings.
@@ -1015,7 +1045,7 @@ def readReports(sphinx: Sphinx) -> None:
 @export
 def setup(sphinx: Sphinx) -> dict[str, Any]:
 	"""
-	Register the roles, the nodes, the directives and the domain ``report`` with Sphinx.
+	Register the roles, the nodes, the directives and the domains ``report`` and ``pytooling`` with Sphinx.
 
 	The modules are imported here rather than with the package, and none of them imports an optional dependency at
 	module level - e.g. pyEDAA.Reports is imported only when a report is read - so the extension works without them.
@@ -1025,6 +1055,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	"""
 	from pyTooling.Sphinx.Abbreviation      import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
 	                                               AbbreviationDomain, AbbreviationRole, Abbreviations
+	from pyTooling.Sphinx.Canvas            import Canvas, ReplaceCanvasDrawings
 	from pyTooling.Sphinx.ClassTree         import ClassTree
 	from pyTooling.Sphinx.CodeCoverage      import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
 	                                               CodeCoverageBase, CodeCoverageLegend, FileCoverage
@@ -1088,6 +1119,9 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	for directiveName, directive in reportDirectives.items():
 		sphinx.add_directive_to_domain(ReportDomain.name, directiveName, directive)
 
+	sphinx.add_domain(PyToolingDomain)
+	sphinx.add_directive_to_domain(PyToolingDomain.name, "canvas", Canvas)
+
 	for registeredNode in NODES:
 		if "latex" in registeredNode:
 			sphinx.add_node(registeredNode["node"], html=registeredNode["html"], latex=registeredNode["latex"])
@@ -1103,6 +1137,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_post_transform(ReplaceFoldedDependencies)
 	sphinx.add_post_transform(RemoveUnicodeGlyphs)
 	sphinx.add_post_transform(RasterizeShieldsBadges)
+	sphinx.add_post_transform(ReplaceCanvasDrawings)
 
 	sphinx.setup_extension("sphinx.ext.graphviz")
 	sphinx.setup_extension("sphinx.ext.imgconverter")
