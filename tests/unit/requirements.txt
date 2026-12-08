@@ -14,3 +14,6 @@ pyEDAA.Reports ~= 1.0
 # GitHub Markdown: extra 'markdown'
 markdown-it-py ~= 4.3
 mdit-py-plugins ~= 0.7
+
+# Drawings of domain 'pytooling' in LaTeX: extra 'canvas'
+matplotlib ~= 3.11
