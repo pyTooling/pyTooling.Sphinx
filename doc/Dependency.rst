@@ -126,6 +126,38 @@ other projects in the repository.
      - :gh:`gemoji <github/gemoji>` ``db/emoji.json``, v4.1.0 (commit ``5476a66``)
      - MIT, Copyright (c) 2019 GitHub, Inc. - the file's header holds the license text
 
+.. _DEP/canvas:
+
+Canvas Drawings (Optional)
+**************************
+
+The directive :ref:`pytooling:canvas <DIR/Canvas>` renders a drawing for LaTeX/PDF output as a PDF document with this
+package; HTML gets an SVG image, which needs no further package. It is optional - only a project building LaTeX/PDF
+output of a drawing needs it - and installed with the extra ``canvas``:
+
+.. tab-set::
+
+   .. tab-item:: Linux/macOS
+      :sync: Linux
+
+      .. code-block:: bash
+
+         pip3 install -U pyTooling.Sphinx[canvas]
+
+   .. tab-item:: Windows
+      :sync: Windows
+
+      .. code-block:: powershell
+
+         pip install -U pyTooling.Sphinx[canvas]
+
+.. rubric:: Dependency List
+
+:pypi:`matplotlib` draws the PDF document.
+
+.. dependency-table:: canvas
+   :caption: Dependencies added by the ``canvas`` extra.
+
 .. _DEP/testing:
 
 Unit Testing / Coverage (Optional)
