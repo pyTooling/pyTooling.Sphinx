@@ -19,3 +19,6 @@ sphinx_autodoc_typehints ~= 3.17
 
 # Domain 'report': extra 'reports'
 pyEDAA.Reports ~= 1.0
+
+# Drawings of domain 'pytooling' in LaTeX: extra 'canvas'
+matplotlib ~= 3.11

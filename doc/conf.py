@@ -348,6 +348,7 @@ pyTooling_Dependency_Requirements = {
 	"package":       {"file":      "../requirements.txt"},
 	"reports":       {"package":   "pyTooling.Sphinx[reports]"},
 	"markdown":      {"package":   "pyTooling.Sphinx[markdown]"},
+	"canvas":        {"package":   "pyTooling.Sphinx[canvas]"},
 	"unittest":      {"file":      "../tests/unit/requirements.txt"},
 	"documentation": {"file":      "requirements.txt"},
 	"packaging":     {"pyproject": True},
