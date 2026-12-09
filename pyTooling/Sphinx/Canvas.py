@@ -65,7 +65,7 @@ from math                                    import isfinite
 from pathlib                                 import Path
 from posixpath                               import join as joinPosixPath
 from traceback                               import extract_tb
-from typing                                  import Any
+from typing                                  import Any, ClassVar
 
 from docutils                                import nodes
 from docutils.parsers.rst                    import directives
@@ -254,6 +254,8 @@ class Canvas(BaseDirective):
 
 	directiveName: str = "pytooling:canvas"  #: Name the directive is invoked by.
 
+	_DEFAULT_MARGIN: ClassVar[float] = 2.0  #: Space around the drawing in points, if ``:margin:`` isn't given.
+
 	has_content =               True   #: A boolean; ``True`` if content is allowed.
 	required_arguments =        0      #: Number of required directive arguments.
 	optional_arguments =        0      #: Number of optional arguments after the required ones.
@@ -311,7 +313,7 @@ class Canvas(BaseDirective):
 				"",
 				code=code,
 				filename=filename,
-				margin=self.options.get("margin", 0.0),
+				margin=self.options.get("margin", self._DEFAULT_MARGIN),
 				alt=self.options.get("alt", "Drawing" if caption is None else caption)
 			)
 			self.set_source_info(drawing)

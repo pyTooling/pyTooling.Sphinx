@@ -143,7 +143,8 @@ Options
 
    .. rst:directive:option:: margin: <number>
 
-      Space added on each side of the drawing, in points. Default: ``0``.
+      Space added on each side of the drawing, in points. Default: ``2``, so the half of an outline's stroke outside the
+      shape isn't cut off at the image's edge.
 
    .. rst:directive:option:: show-code
 
