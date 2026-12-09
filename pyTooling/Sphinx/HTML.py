@@ -41,7 +41,7 @@ from pyTooling.Decorators  import export
 from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescription, TreeItem, TreeLabel, \
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
-                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, visitFunc, \
+                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, CanvasDrawing, visitFunc, \
                                   departFunc
 
 
@@ -49,7 +49,7 @@ __all__ = [
 	"translateLandscape", "translateTreeItem", "translateTreeLabel", "translateTreeSeparator", "translateTreeDescription",
 	"translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation", "translateCoverageListing",
 	"translateDocCoverageListing", "translateCopyButton", "translateEmoji", "translateTaskListCheckbox",
-	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "COPY_ICONS"
+	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateCanvasDrawing", "COPY_ICONS"
 ]
 
 _SVG = (
@@ -668,3 +668,38 @@ translateFoldedSummary: tuple[visitFunc, departFunc] = (
 	visit_FoldedSummary, depart_FoldedSummary
 )
 """Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.FoldedSummary` in HTML."""
+
+
+@export
+def visit_CanvasDrawing(translator: HTML5Translator, node: CanvasDrawing) -> None:
+	"""
+	Write a drawing of the ``pytooling:canvas`` directive in HTML, completely: an ``<img>`` element showing the SVG image
+	:func:`~pyTooling.Sphinx.Canvas.writeImage` renders.
+
+	The image's ``id`` is the drawing's target, if it has one.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The drawing.
+	:raises SkipNode:  Always, so the node's children aren't visited.
+	"""
+	# pyTooling.Sphinx.Canvas imports the package, which imports this module
+	from pyTooling.Sphinx.Canvas import writeImage
+
+	source = writeImage(translator.builder, node, "svg")
+	translator.body.append(translator.emptytag(node, "img", "", src=source, alt=node["alt"], CLASS="pytooling-canvas"))
+
+	raise nodes.SkipNode
+
+
+@export
+def depart_CanvasDrawing(translator: HTML5Translator, node: CanvasDrawing) -> None:
+	"""
+	Close a drawing in HTML, which writes nothing: :func:`visit_CanvasDrawing` wrote it all.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The drawing.
+	"""
+
+
+translateCanvasDrawing: tuple[visitFunc, departFunc] = (visit_CanvasDrawing, depart_CanvasDrawing)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.CanvasDrawing` in HTML."""

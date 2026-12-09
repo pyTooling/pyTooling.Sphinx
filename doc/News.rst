@@ -23,6 +23,10 @@ Version 1.x (2026)
      SVG for HTML and PNG for LaTeX as before; ``raster``, ``vector``, ``png`` and ``svg`` give every builder the same
      image, other builders too. A badge names its :class:`~pyTooling.Sphinx.Shields.BadgeSource`, which declares the
      formats it serves; a LaTeX build of SVG badges warns, if no converter program is found on ``PATH``.
+   * Directive :ref:`pytooling:canvas <DIR/Canvas>` of the new domain ``pytooling`` draws what Python code builds with
+     pyTooling's :mod:`~pyTooling.Cartesian2D`: an SVG image in HTML, a PDF document in LaTeX (new extra
+     :ref:`canvas <DEP/canvas>`, matplotlib). A mistake in the code is reported at its line and shown on the page;
+     ``:show-code:`` shows the code below the drawing. pyTooling 10.4 is required.
 
 .. topic:: :gh:`v1.1.0 - 18.11.2026 <pyTooling/pyTooling.Sphinx/releases/v1.1.0>`
 

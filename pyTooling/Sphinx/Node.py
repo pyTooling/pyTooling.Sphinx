@@ -272,3 +272,14 @@ class FoldedSummary(nodes.paragraph):
 	The summary of a duplicate's folded dependencies: how many there are, and a link to the line showing them; HTML
 	draws it as the ``<summary>`` of the :class:`FoldedDependencies`'s ``<details>`` element.
 	"""
+
+
+@export
+class CanvasDrawing(nodes.General, nodes.Element):
+	"""
+	A drawing of the ``pytooling:canvas`` directive: the Python code drawing it, which a format's visitor runs and renders
+	into an image file - HTML into an SVG image, LaTeX into a PDF document.
+
+	Attribute ``code`` holds the code, ``filename`` the file name the code is compiled with, ``margin`` the space around
+	the drawing, and ``alt`` the alternative text.
+	"""

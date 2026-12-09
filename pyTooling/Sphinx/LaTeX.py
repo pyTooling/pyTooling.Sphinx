@@ -42,13 +42,14 @@ from sphinx.writers.latex      import LaTeXTranslator
 
 from pyTooling.Decorators      import export
 from pyTooling.Sphinx.Node     import COVERAGE_STATES, DOCUMENTATION_STATES, CoverageListing, DocCoverageListing, \
-                                      Landscape, LineBreak, ReportIndentation, TaskListCheckbox, visitFunc, \
-                                      departFunc
+                                      Landscape, LineBreak, ReportIndentation, TaskListCheckbox, CanvasDrawing, \
+                                      visitFunc, departFunc
 
 
 __all__ = [
 	"translateLandscape", "translateCoverageListing", "translateDocCoverageListing",
-	"translateTaskListCheckbox", "translateLineBreak", "COVERAGE_MARKERS", "DOCUMENTATION_MARKERS", "TAB_WIDTH"
+	"translateTaskListCheckbox", "translateLineBreak", "translateCanvasDrawing", "COVERAGE_MARKERS",
+	"DOCUMENTATION_MARKERS", "TAB_WIDTH"
 ]
 
 COVERAGE_MARKERS = {
@@ -322,3 +323,39 @@ def depart_ReportIndentation(translator: LaTeXTranslator, node: ReportIndentatio
 
 translateReportIndentation: tuple[visitFunc, departFunc] = (visit_ReportIndentation, depart_ReportIndentation)
 """Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.ReportIndentation` in LaTeX."""
+
+
+@export
+def visit_CanvasDrawing(translator: LaTeXTranslator, node: CanvasDrawing) -> None:
+	"""
+	Write a drawing of the ``pytooling:canvas`` directive in LaTeX, completely: ``\\sphinxincludegraphics`` including the
+	PDF document :func:`~pyTooling.Sphinx.Canvas.writeImage` renders.
+
+	A label before the image is the drawing's target, if it has one.
+
+	:param translator: The LaTeX translator writing the document.
+	:param node:       The drawing.
+	:raises SkipNode:  Always, so the node's children aren't visited.
+	"""
+	# pyTooling.Sphinx.Canvas imports the package, which imports this module
+	from pyTooling.Sphinx.Canvas import writeImage
+
+	source = writeImage(translator.builder, node, "pdf")
+	target = translator.hypertarget_to(node, anchor=True) if len(node["ids"]) > 0 else ""
+	translator.body.append(f"\n\\noindent{target}\\sphinxincludegraphics{{{source}}}\n")
+
+	raise nodes.SkipNode
+
+
+@export
+def depart_CanvasDrawing(translator: LaTeXTranslator, node: CanvasDrawing) -> None:
+	"""
+	Close a drawing in LaTeX, which writes nothing: :func:`visit_CanvasDrawing` wrote it all.
+
+	:param translator: The LaTeX translator writing the document.
+	:param node:       The drawing.
+	"""
+
+
+translateCanvasDrawing: tuple[visitFunc, departFunc] = (visit_CanvasDrawing, depart_CanvasDrawing)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.CanvasDrawing` in LaTeX."""

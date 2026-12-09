@@ -129,6 +129,12 @@ Roles and Directives
 :ref:`report:doc-coverage <DIR/DocCoverage>`
   |rarr| A package's documentation coverage, per package and module, and a legend of its coverage levels.
 
+.. rubric:: Directives of domain ``pytooling``
+
+:ref:`pytooling:canvas <DIR/Canvas>`
+  |rarr| A drawing built by Python code with pyTooling's 2D drawing model: an SVG image in HTML, a PDF document in
+  LaTeX (extra ``canvas``).
+
 .. rubric:: Links
 
 :ref:`External link icons <LINK/External>`
@@ -215,6 +221,7 @@ License
    Directives/ClassTree
    Directives/UnicodeTable
    Directives/Abbreviations
+   Directives/Canvas
 
 .. toctree::
    :caption: Reports
