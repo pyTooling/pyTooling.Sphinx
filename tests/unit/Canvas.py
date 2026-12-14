@@ -41,8 +41,7 @@ from pyTooling.Exceptions          import MissingDependencyError
 from pyTooling.Testing             import Testcase, testsuite, testcase
 
 from pyTooling.Sphinx              import PyToolingDomain, setup
-from pyTooling.Sphinx.Canvas       import RENDERERS, Canvas, CanvasError, ReplaceCanvasDrawings, createNamespace, \
-                                          executeCode, nonNegativeFloat
+from pyTooling.Sphinx.Canvas       import RENDERERS, Canvas, CanvasError, ReplaceCanvasDrawings, nonNegativeFloat
 
 from tests.unit.Extension          import Project
 
@@ -69,7 +68,7 @@ class Code(Testcase):
 		Creates two namespaces and checks 'canvas' is a new, empty canvas with the y-axis up in each, names of
 		'pyTooling.Cartesian2D', 'Groups' and 'Drawing' are there, and 'Shapes' is the module.
 		"""
-		namespace = createNamespace()
+		namespace = Canvas._CreateNamespace()
 
 		self.assertIsInstance(namespace["canvas"], Canvas2D)
 		self.assertIs(YAxisDirection.Up, namespace["canvas"].Direction)
@@ -78,7 +77,7 @@ class Code(Testcase):
 		self.assertIs(Group2D, namespace["Group2D"])
 		self.assertIs(Drawing.Circle, namespace["Circle"])
 		self.assertIs(Shapes, namespace["Shapes"])
-		self.assertIsNot(namespace["canvas"], createNamespace()["canvas"])
+		self.assertIsNot(namespace["canvas"], Canvas._CreateNamespace()["canvas"])
 
 	@testcase("Drawable names win")
 	def Namespace_Shadowed(self) -> None:
@@ -88,7 +87,7 @@ class Code(Testcase):
 		Checks 'LineSegment2D' and 'ArcSegment2D', which 'pyTooling.Cartesian2D' and 'Drawing' both have, are the drawable
 		classes.
 		"""
-		namespace = createNamespace()
+		namespace = Canvas._CreateNamespace()
 
 		self.assertIs(Drawing.LineSegment2D, namespace["LineSegment2D"])
 		self.assertIs(Drawing.ArcSegment2D, namespace["ArcSegment2D"])
@@ -100,7 +99,7 @@ class Code(Testcase):
 
 		Runs code adding a circle, and checks the returned canvas holds it.
 		"""
-		canvas = executeCode(CIRCLE, "<test>")
+		canvas = Canvas._ExecuteCode(CIRCLE, "<test>")
 
 		self.assertIsInstance(canvas, Canvas2D)
 		self.assertEqual(1, len(canvas.Children))
@@ -119,7 +118,7 @@ class Code(Testcase):
 		):
 			with self.subTest(code=code):
 				with self.assertRaises(CanvasError) as context:
-					executeCode(code, "<test>")
+					Canvas._ExecuteCode(code, "<test>")
 
 				self.assertEqual("Name 'canvas' isn't bound to a 'Canvas2D'.", str(context.exception))
 				self.assertEqual([f"Got type '{typeName}'."], context.exception.__notes__)
@@ -133,10 +132,10 @@ class Code(Testcase):
 		the syntax error.
 		"""
 		with self.assertRaises(ZeroDivisionError):
-			executeCode("x = 1 / 0", "<test>")
+			Canvas._ExecuteCode("x = 1 / 0", "<test>")
 
 		with self.assertRaises(SyntaxError) as context:
-			executeCode("x = (", "<test>")
+			Canvas._ExecuteCode("x = (", "<test>")
 
 		self.assertEqual("<test>", context.exception.filename)
 
@@ -145,7 +144,8 @@ class Code(Testcase):
 		"""
 		A missing or non-string code or file name is rejected.
 
-		Calls 'executeCode' with None and with an integer for each parameter, and checks the exceptions and messages.
+		Calls 'Canvas._ExecuteCode' with None and with an integer for each parameter, and checks the exceptions and
+		messages.
 		"""
 		for code, filename, exceptionType, message in (
 			(None,   "<test>", ValueError, "Parameter 'code' is None."),
@@ -155,7 +155,7 @@ class Code(Testcase):
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
-					executeCode(code, filename)
+					Canvas._ExecuteCode(code, filename)
 
 				self.assertEqual(message, str(context.exception))
 

@@ -32,8 +32,8 @@
 A Sphinx directive drawing with :mod:`pyTooling.Cartesian2D`: its content is Python code, which builds the drawing.
 
 The directive ``pytooling:canvas`` of domain ``pytooling`` runs its content in a new namespace, which offers the
-drawing model's names and a canvas named ``canvas`` (:func:`createNamespace`). What the code puts on ``canvas`` is
-drawn:
+drawing model's names and a canvas named ``canvas`` (:meth:`Canvas._CreateNamespace`). What the code puts on
+``canvas`` is drawn:
 
 .. code-block:: ReST
 
@@ -48,8 +48,8 @@ drawn:
       LineSegment2D(altitude.Start, altitude.End, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
 
 The code runs when the document is read, so a mistake in it is reported at the code's line in the document. Each output
-format renders the drawing when it writes the page (:func:`writeImage`): HTML as an SVG image, LaTeX with matplotlib
-as a PDF document, which needs the extra ``canvas``.
+format renders the drawing when it writes the page (:meth:`Canvas.WriteImage`): HTML as an SVG image, LaTeX with
+matplotlib as a PDF document, which needs the extra ``canvas``.
 
 .. seealso::
 
@@ -130,121 +130,11 @@ def nonNegativeFloat(option: str) -> float:
 
 
 @export
-def createNamespace() -> dict[str, Any]:
-	"""
-	Create the namespace the code of a ``pytooling:canvas`` directive runs in.
-
-	It holds ``canvas``, a new :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` with the y-axis pointing up, the public
-	names of :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian2D.Groups` and :mod:`pyTooling.Cartesian2D.Drawing`,
-	and the module :mod:`pyTooling.Cartesian2D.Shapes` as ``Shapes``. A name of :mod:`~pyTooling.Cartesian2D.Drawing`
-	shadows the same name of :mod:`pyTooling.Cartesian2D`, so e.g. ``LineSegment2D`` is the drawable line segment; the
-	geometric shapes of the same names are reached through ``Shapes``.
-
-	:returns: A new namespace.
-	"""
-	namespace: dict[str, Any] = {}
-	for module in (Cartesian2D, Groups, Drawing):
-		for name in module.__all__:
-			namespace[name] = getattr(module, name)
-
-	namespace["Shapes"] = Shapes
-	namespace["canvas"] = Canvas2D(YAxisDirection.Up)
-
-	return namespace
-
-
-@export
-def executeCode(code: str, filename: str) -> Canvas2D:
-	"""
-	Run the code of a ``pytooling:canvas`` directive in a new namespace (:func:`createNamespace`), and return the canvas
-	it leaves in ``canvas``.
-
-	An exception the code raises is passed on.
-
-	:param code:         The Python code.
-	:param filename:     The file name the code is compiled with, which a traceback names.
-	:returns:            The canvas holding the drawing.
-	:raises ValueError:  If parameter 'code' is None.
-	:raises TypeError:   If parameter 'code' is not of type :class:`str`.
-	:raises ValueError:  If parameter 'filename' is None.
-	:raises TypeError:   If parameter 'filename' is not of type :class:`str`.
-	:raises SyntaxError: If the code isn't valid Python.
-	:raises CanvasError: If the code bound ``canvas`` to something else than a
-	                     :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, or deleted it.
-	"""
-	if code is None:
-		raise ValueError("Parameter 'code' is None.")
-	elif not isinstance(code, str):
-		ex = TypeError("Parameter 'code' is not of type 'str'.")
-		ex.add_note(f"Got type '{getFullyQualifiedName(code)}'.")
-		raise ex
-
-	if filename is None:
-		raise ValueError("Parameter 'filename' is None.")
-	elif not isinstance(filename, str):
-		ex = TypeError("Parameter 'filename' is not of type 'str'.")
-		ex.add_note(f"Got type '{getFullyQualifiedName(filename)}'.")
-		raise ex
-
-	namespace = createNamespace()
-	exec(compile(code, filename, "exec"), namespace)  # nosec B102 - the documentation's own code, as in conf.py
-
-	if not isinstance(canvas := namespace.get("canvas", None), Canvas2D):
-		ex = CanvasError("Name 'canvas' isn't bound to a 'Canvas2D'.")
-		ex.add_note(f"Got type '{getFullyQualifiedName(canvas)}'.")
-		raise ex
-
-	return canvas
-
-
-@export
-def writeImage(builder: Builder, node: CanvasDrawing, suffix: str) -> str:
-	"""
-	Render a drawing into an image file in the builder's image directory, unless the file exists already.
-
-	The file is named by a hash of the code, the margin, the suffix and pyTooling's version, so a drawing is rendered
-	again only when one of them changed. To render it, the code runs again (:func:`executeCode`), and the renderer of
-	:data:`RENDERERS` writes the file.
-
-	If the drawing can't be rendered, the error is logged at the drawing's location, and the drawing is skipped.
-
-	:param builder:   The builder writing the document.
-	:param node:      The drawing.
-	:param suffix:    The image file's suffix, a key of :data:`RENDERERS`.
-	:returns:         The image file's path relative to the page, with ``/`` as separator.
-	:raises SkipNode: If the drawing couldn't be rendered.
-	"""
-	hashKey =   "\n".join((node["code"], str(node["margin"]), suffix, pyToolingVersion))
-	fileName =  f"canvas-{sha1(hashKey.encode('utf-8'), usedforsecurity=False).hexdigest()}.{suffix}"
-	imageFile = Path(builder.outdir) / builder.imagedir / fileName
-
-	if not imageFile.exists():
-		try:
-			RENDERERS[suffix](executeCode(node["code"], node["filename"]), margin=node["margin"]).Write(imageFile)
-		except MissingDependencyError as ex:
-			getLogger(__name__).error(
-				f"{Canvas.directiveName}: Rendering a drawing as {suffix.upper()} needs 'matplotlib', which isn't installed."
-				"\n  Install it with: pip install pyTooling.Sphinx[canvas]",
-				location=node
-			)
-			raise nodes.SkipNode from ex
-		except Exception as ex:
-			notes = "".join(f"\n  {note}" for note in getattr(ex, "__notes__", ()))
-			getLogger(__name__).error(
-				f"{Canvas.directiveName}: Couldn't render the drawing as {suffix.upper()}: {getTypeName(ex)}: {ex}{notes}",
-				location=node
-			)
-			raise nodes.SkipNode from ex
-
-	return joinPosixPath(builder.imgpath, fileName)
-
-
-@export
 class Canvas(BaseDirective):
 	"""
 	The ``pytooling:canvas`` directive: a drawing built by the Python code in its content.
 
-	The code runs in the namespace of :func:`createNamespace` and draws on ``canvas``. A mistake in the code - an
+	The code runs in the namespace of :meth:`_CreateNamespace` and draws on ``canvas``. A mistake in the code - an
 	exception, a syntax error, or ``canvas`` bound to something else - is logged as an error naming the code's line, and
 	its message replaces the drawing in the document. A canvas without elements is warned about and not drawn.
 
@@ -282,7 +172,7 @@ class Canvas(BaseDirective):
 		filename = f"<{self.directiveName} in {self.env.docname}>"
 
 		try:
-			canvas = executeCode(code, filename)
+			canvas = self._ExecuteCode(code, filename)
 		except CanvasError as ex:
 			return self._Error(f"{self.directiveName}: {ex}", self.lineno, ex)
 		except Exception as ex:
@@ -352,6 +242,113 @@ class Canvas(BaseDirective):
 		getLogger(__name__).error(f"{message}{notes}", location=paragraph)
 
 		return [nodes.container("", paragraph)]
+
+	@classmethod
+	def WriteImage(cls, builder: Builder, node: CanvasDrawing, suffix: str) -> str:
+		"""
+		Render a drawing into an image file in the builder's image directory, unless the file exists already.
+
+		The file is named by a hash of the code, the margin, the suffix and pyTooling's version, so a drawing is rendered
+		again only when one of them changed. To render it, the code runs again (:meth:`_ExecuteCode`), and the renderer of
+		:data:`RENDERERS` writes the file.
+
+		If the drawing can't be rendered, the error is logged at the drawing's location, and the drawing is skipped.
+
+		:param builder:   The builder writing the document.
+		:param node:      The drawing.
+		:param suffix:    The image file's suffix, a key of :data:`RENDERERS`.
+		:returns:         The image file's path relative to the page, with ``/`` as separator.
+		:raises SkipNode: If the drawing couldn't be rendered.
+		"""
+		hashKey =   "\n".join((node["code"], str(node["margin"]), suffix, pyToolingVersion))
+		fileName =  f"canvas-{sha1(hashKey.encode('utf-8'), usedforsecurity=False).hexdigest()}.{suffix}"
+		imageFile = Path(builder.outdir) / builder.imagedir / fileName
+
+		if not imageFile.exists():
+			try:
+				RENDERERS[suffix](cls._ExecuteCode(node["code"], node["filename"]), margin=node["margin"]).Write(imageFile)
+			except MissingDependencyError as ex:
+				getLogger(__name__).error(
+					f"{cls.directiveName}: Rendering a drawing as {suffix.upper()} needs 'matplotlib', which isn't installed."
+					"\n  Install it with: pip install pyTooling.Sphinx[canvas]",
+					location=node
+				)
+				raise nodes.SkipNode from ex
+			except Exception as ex:
+				notes = "".join(f"\n  {note}" for note in getattr(ex, "__notes__", ()))
+				getLogger(__name__).error(
+					f"{cls.directiveName}: Couldn't render the drawing as {suffix.upper()}: {getTypeName(ex)}: {ex}{notes}",
+					location=node
+				)
+				raise nodes.SkipNode from ex
+
+		return joinPosixPath(builder.imgpath, fileName)
+
+	@classmethod
+	def _ExecuteCode(cls, code: str, filename: str) -> Canvas2D:
+		"""
+		Run the code of a ``pytooling:canvas`` directive in a new namespace (:meth:`_CreateNamespace`), and return the
+		canvas it leaves in ``canvas``.
+
+		An exception the code raises is passed on.
+
+		:param code:         The Python code.
+		:param filename:     The file name the code is compiled with, which a traceback names.
+		:returns:            The canvas holding the drawing.
+		:raises ValueError:  If parameter 'code' is None.
+		:raises TypeError:   If parameter 'code' is not of type :class:`str`.
+		:raises ValueError:  If parameter 'filename' is None.
+		:raises TypeError:   If parameter 'filename' is not of type :class:`str`.
+		:raises SyntaxError: If the code isn't valid Python.
+		:raises CanvasError: If the code bound ``canvas`` to something else than a
+		                     :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, or deleted it.
+		"""
+		if code is None:
+			raise ValueError("Parameter 'code' is None.")
+		elif not isinstance(code, str):
+			ex = TypeError("Parameter 'code' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(code)}'.")
+			raise ex
+
+		if filename is None:
+			raise ValueError("Parameter 'filename' is None.")
+		elif not isinstance(filename, str):
+			ex = TypeError("Parameter 'filename' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(filename)}'.")
+			raise ex
+
+		namespace = cls._CreateNamespace()
+		exec(compile(code, filename, "exec"), namespace)  # nosec B102 - the documentation's own code, as in conf.py
+
+		if not isinstance(canvas := namespace.get("canvas", None), Canvas2D):
+			ex = CanvasError("Name 'canvas' isn't bound to a 'Canvas2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(canvas)}'.")
+			raise ex
+
+		return canvas
+
+	@staticmethod
+	def _CreateNamespace() -> dict[str, Any]:
+		"""
+		Create the namespace the code of a ``pytooling:canvas`` directive runs in.
+
+		It holds ``canvas``, a new :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` with the y-axis pointing up, the public
+		names of :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian2D.Groups` and :mod:`pyTooling.Cartesian2D.Drawing`,
+		and the module :mod:`pyTooling.Cartesian2D.Shapes` as ``Shapes``. A name of :mod:`~pyTooling.Cartesian2D.Drawing`
+		shadows the same name of :mod:`pyTooling.Cartesian2D`, so e.g. ``LineSegment2D`` is the drawable line segment; the
+		geometric shapes of the same names are reached through ``Shapes``.
+
+		:returns: A new namespace.
+		"""
+		namespace: dict[str, Any] = {}
+		for module in (Cartesian2D, Groups, Drawing):
+			for name in module.__all__:
+				namespace[name] = getattr(module, name)
+
+		namespace["Shapes"] = Shapes
+		namespace["canvas"] = Canvas2D(YAxisDirection.Up)
+
+		return namespace
 
 
 @export

@@ -329,7 +329,7 @@ translateReportIndentation: tuple[visitFunc, departFunc] = (visit_ReportIndentat
 def visit_CanvasDrawing(translator: LaTeXTranslator, node: CanvasDrawing) -> None:
 	"""
 	Write a drawing of the ``pytooling:canvas`` directive in LaTeX, completely: ``\\sphinxincludegraphics`` including the
-	PDF document :func:`~pyTooling.Sphinx.Canvas.writeImage` renders.
+	PDF document :meth:`Canvas.WriteImage <pyTooling.Sphinx.Canvas.Canvas.WriteImage>` renders.
 
 	A label before the image is the drawing's target, if it has one.
 
@@ -338,9 +338,9 @@ def visit_CanvasDrawing(translator: LaTeXTranslator, node: CanvasDrawing) -> Non
 	:raises SkipNode:  Always, so the node's children aren't visited.
 	"""
 	# pyTooling.Sphinx.Canvas imports the package, which imports this module
-	from pyTooling.Sphinx.Canvas import writeImage
+	from pyTooling.Sphinx.Canvas import Canvas
 
-	source = writeImage(translator.builder, node, "pdf")
+	source = Canvas.WriteImage(translator.builder, node, "pdf")
 	target = translator.hypertarget_to(node, anchor=True) if len(node["ids"]) > 0 else ""
 	translator.body.append(f"\n\\noindent{target}\\sphinxincludegraphics{{{source}}}\n")
 

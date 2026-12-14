@@ -706,7 +706,7 @@ translateFoldedSummary: tuple[visitFunc, departFunc] = (
 def visit_CanvasDrawing(translator: HTML5Translator, node: CanvasDrawing) -> None:
 	"""
 	Write a drawing of the ``pytooling:canvas`` directive in HTML, completely: an ``<img>`` element showing the SVG image
-	:func:`~pyTooling.Sphinx.Canvas.writeImage` renders.
+	:meth:`Canvas.WriteImage <pyTooling.Sphinx.Canvas.Canvas.WriteImage>` renders.
 
 	The image's ``id`` is the drawing's target, if it has one.
 
@@ -715,9 +715,9 @@ def visit_CanvasDrawing(translator: HTML5Translator, node: CanvasDrawing) -> Non
 	:raises SkipNode:  Always, so the node's children aren't visited.
 	"""
 	# pyTooling.Sphinx.Canvas imports the package, which imports this module
-	from pyTooling.Sphinx.Canvas import writeImage
+	from pyTooling.Sphinx.Canvas import Canvas
 
-	source = writeImage(translator.builder, node, "svg")
+	source = Canvas.WriteImage(translator.builder, node, "svg")
 	translator.body.append(translator.emptytag(node, "img", "", src=source, alt=node["alt"], CLASS="pytooling-canvas"))
 
 	raise nodes.SkipNode
