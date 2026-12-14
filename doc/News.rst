@@ -10,24 +10,6 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
-.. topic:: :gh:`v1.3.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
-
-   .. rubric:: New Features
-
-   * A :ref:`dependency-table <DIR/DependencyTable>` marks a license or repository link stated by a license override
-     with a pencil (U+270E) showing the override's justification, like a finding: a box in HTML, a footnote in LaTeX
-     and text; a license's justification and finding share one footnote (:ref:`Markers <DIR/DependencyTable/markers>`).
-   * pyTooling 10.5 is required, for the justifications of the license overrides.
-
-   .. rubric:: Changes
-
-   * The post-transform ``ReplaceLicenseFindings`` is renamed to
-     :class:`~pyTooling.Sphinx.DependencyTable.ReplaceOverrideNotes` and replaces every
-     :class:`~pyTooling.Sphinx.Node.OverrideNote` - a finding or a justification - by a footnote. The old name stays
-     as a deprecated alias until v2.0; using it emits a :exc:`DeprecationWarning`.
-   * ⚠️ Node :class:`~pyTooling.Sphinx.Node.LicenseFinding` holds the finding in attribute ``note`` instead of
-     ``finding``.
-
 .. topic:: :gh:`v1.2.0 - 14.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.2.0>`
 
    .. rubric:: New Features
@@ -48,10 +30,13 @@ Version 1.x (2026)
      (:ref:`License Overrides <DIR/DependencyTable/overrides>`).
    * A license's finding - a caveat stated beside its override - is shown as a warning sign after the license; HTML
      opens a box with the finding on hover or keyboard focus, LaTeX and text print it as a footnote.
+   * A license or repository link stated by a license override is marked with a pencil (U+270E) showing the override's
+     justification, like a finding: a box in HTML, a footnote in LaTeX and text; a license's justification and finding
+     share one footnote (:ref:`Markers <DIR/DependencyTable/markers>`).
    * Every warning a :ref:`dependency-table <DIR/DependencyTable>` reports is of type ``pyTooling`` with a subtype per
      kind, e.g. ``pyTooling.package_overrides`` or ``pyTooling.unsupported_version``, so ``suppress_warnings`` hides all
      of them or one kind (:ref:`Warnings <DIR/DependencyTable/warnings>`). A warning names its cause too.
-   * pyTooling 10.4 is required, for the shared license overrides.
+   * pyTooling 10.5 is required, for the shared license overrides and their justifications.
    * Directive :ref:`pytooling:canvas <DIR/Canvas>` of the new domain ``pytooling`` draws what Python code builds with
      pyTooling's :mod:`~pyTooling.Cartesian2D`: an SVG image in HTML, a PDF document in LaTeX (new extra
      :ref:`canvas <DEP/canvas>`, matplotlib). A mistake in the code is reported at its line and shown on the page;
