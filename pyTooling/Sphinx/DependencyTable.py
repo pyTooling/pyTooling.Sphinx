@@ -80,7 +80,7 @@ from typing                            import TYPE_CHECKING, Any, ClassVar, Iter
                                               Optional as Nullable, cast
 
 from pyTooling.Common                  import StringEnum, getFullyQualifiedName
-from pyTooling.Decorators              import deprecated, export, readonly
+from pyTooling.Decorators              import export, readonly
 from pyTooling.Dependency              import DependencyError, BrokenRequirementWarning, PackageIndexFailureWarning, \
                                               PackageOverridesFetchWarning, ReleaseDetailsWarning, \
                                               ResolutionTimeoutWarning, UndeclaredExtraMarkerWarning, \
@@ -1834,22 +1834,6 @@ class ReplaceOverrideNotes(SphinxPostTransform):
 			index = table.parent.index(table)
 			for offset, footnote in enumerate(tableFootnotes, start=1):
 				table.parent.insert(index + offset, footnote)
-
-
-@export
-@deprecated(
-	"Post-transform 'ReplaceLicenseFindings' is deprecated since pyTooling.Sphinx v1.3.0, use 'ReplaceOverrideNotes'. "
-	"It's removed in pyTooling.Sphinx v2."
-)
-class ReplaceLicenseFindings(ReplaceOverrideNotes):
-	"""
-	Deprecated name of :class:`ReplaceOverrideNotes`.
-
-	.. deprecated:: 1.3.0
-
-	   Use :class:`ReplaceOverrideNotes`, which replaces the justifications of a license override too; removed in v2.0.
-	   Instantiating this class, or deriving a class from it, emits a :exc:`DeprecationWarning`.
-	"""
 
 
 @export
