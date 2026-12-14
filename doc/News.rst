@@ -14,7 +14,17 @@ Version 1.x (2026)
 
    .. rubric:: New Features
 
+   * A :ref:`dependency-table <DIR/DependencyTable>` marks a license or repository link stated by a license override
+     with a pencil (U+270E) showing the override's justification, like a finding: a box in HTML, a footnote in LaTeX
+     and text; a license's justification and finding share one footnote (:ref:`Markers <DIR/DependencyTable/markers>`).
    * pyTooling 10.5 is required, for the justifications of the license overrides.
+
+   .. rubric:: Changes
+
+   * ⚠️ The post-transform ``ReplaceLicenseFindings`` is renamed to
+     :class:`~pyTooling.Sphinx.DependencyTable.ReplaceOverrideNotes` and replaces every
+     :class:`~pyTooling.Sphinx.Node.OverrideNote` - a finding or a justification - by a footnote. Node
+     :class:`~pyTooling.Sphinx.Node.LicenseFinding` holds the finding in attribute ``note`` instead of ``finding``.
 
 .. topic:: :gh:`v1.2.0 - 14.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.2.0>`
 

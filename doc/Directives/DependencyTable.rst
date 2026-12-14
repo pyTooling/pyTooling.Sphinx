@@ -113,11 +113,11 @@ A project accepting the shipped copy, e.g. in a build without network access, su
    # doc/conf.py
    suppress_warnings = ["pyTooling.package_overrides"]
 
-A statement may carry a **finding**: a caveat when the statement is right as far as it goes, but the project's license
-text deviates from what it names - colorama's :file:`LICENSE.txt` rewords the third clause of ``BSD-3-Clause``, for
-instance. The License column shows it as a warning sign after the license; in HTML, hovering the sign or giving it the
-keyboard focus opens a box with the finding. LaTeX, text, manual pages and Texinfo have no hover: the finding becomes a
-footnote of the license, which LaTeX prints below the table (:attr:`~pyTooling.Dependency.PackageVersion.Finding`).
+A statement carries a **justification**: why it is stated by hand - what the index publishes, and what the project's
+license text says; the shared overrides state one for every entry. It may carry a **finding**: a caveat when the
+statement is right as far as it goes, but the project's license text deviates from what it names - colorama's
+:file:`LICENSE.txt` rewords the third clause of ``BSD-3-Clause``, for instance. The table marks both
+(:ref:`Markers <DIR/DependencyTable/markers>`).
 
 A missing or malformed file of the project, or a source that is neither a string nor a path, ends the build with a
 message naming it. Reading an override file needs ruamel.yaml, which pyTooling's ``dependencies`` extra includes.
@@ -126,6 +126,55 @@ A package is shown with the extras its requirement names, sorted: ``pyTooling[de
 differ from those of ``pyTooling``. When several statements of an entrypoint require a package - e.g. a file and the
 file it includes with ``-r`` -, the last statement's constraint is used with the extras of all of them, as ``pip``
 installs every extra any statement names.
+
+.. _DIR/DependencyTable/markers:
+
+.. rubric:: Markers
+
+A sign marks what the package index didn't say: a license or a repository link stated by a license override, and a
+caveat on a license. In HTML, hovering the sign or giving it the keyboard focus opens a box with its note. LaTeX, text,
+manual pages and Texinfo have no hover: the sign becomes a footnote reference, and the note a footnote opening with the
+label the box shows, which LaTeX prints below the table.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 44 44
+
+   * - Sign
+     - Follows
+     - Box and footnote
+   * - ✎ (U+270E)
+     - a license stated by an override, in the License column; the package's name, in the Package column, where it
+       links to a repository stated by an override
+     - **Stated by hand:** the override's justification
+       (:attr:`~pyTooling.Dependency.PackageVersion.LicenseJustification`,
+       :attr:`~pyTooling.Dependency.Package.RepositoryJustification`)
+   * - ⚠ (U+26A0)
+     - a license, in the License column
+     - **Finding:** the caveat stated beside the override (:attr:`~pyTooling.Dependency.PackageVersion.Finding`)
+
+A license stated by hand with a caveat carries both signs, the pencil first; without a hover, both notes are one
+footnote, as LaTeX prints adjacent footnote marks as one number. A name links to its repository only if the project
+names no documentation. An override without a justification gets no pencil, and the lines of the Dependencies column
+get no signs.
+
+The stylesheet colors the signs from CSS custom properties, so a project changes them without replacing the
+stylesheet - in a stylesheet of its own, listed in ``html_css_files``; the box is the abbreviations' box
+(:ref:`DIR/Abbreviations/Styling`):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 25 35
+
+   * - Property
+     - Default
+     - Sets
+   * - ``--pyTooling-justification-color``
+     - ``#666``
+     - the color of the pencil
+   * - ``--pyTooling-finding-color``
+     - ``#c60``
+     - the color of the warning sign
 
 .. _DIR/DependencyTable/warnings:
 

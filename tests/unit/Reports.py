@@ -40,7 +40,7 @@ from unittest.mock                    import MagicMock
 
 from pyTooling.Sphinx                 import LegendStyle, ReportDomain, ReportRole, setup
 from pyTooling.Sphinx.Canvas          import ReplaceCanvasDrawings
-from pyTooling.Sphinx.DependencyTable import ReplaceFoldedDependencies, ReplaceLicenseFindings
+from pyTooling.Sphinx.DependencyTable import ReplaceFoldedDependencies, ReplaceOverrideNotes
 from pyTooling.Sphinx.ExternalLink    import AddDownloadSizes, MarkDownloadLinks, MarkExternalLinks, \
                                              MarkIntersphinxLinks
 from pyTooling.Sphinx.GitHubMarkdown  import RasterizeShieldsBadges
@@ -145,7 +145,7 @@ class Registration(ReportProject):
 		)
 		self.assertEqual(
 			[
-				FixLatexTableWidths, RemoveTreeLegends, ReplaceFoldedDependencies, ReplaceLicenseFindings,
+				FixLatexTableWidths, RemoveTreeLegends, ReplaceFoldedDependencies, ReplaceOverrideNotes,
 				RemoveUnicodeGlyphs, RasterizeShieldsBadges, ReplaceCanvasDrawings, MarkExternalLinks, MarkIntersphinxLinks,
 				MarkDownloadLinks,
 				AddDownloadSizes

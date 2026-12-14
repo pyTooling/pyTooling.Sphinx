@@ -41,8 +41,8 @@ from pyTooling.Decorators  import export
 from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescription, TreeItem, TreeLabel, \
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
-                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, CanvasDrawing, \
-                                  visitFunc, departFunc
+                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, \
+                                  OverrideJustification, CanvasDrawing, visitFunc, departFunc
 
 
 __all__ = [
@@ -50,7 +50,7 @@ __all__ = [
 	"translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation", "translateCoverageListing",
 	"translateDocCoverageListing", "translateCopyButton", "translateEmoji", "translateTaskListCheckbox",
 	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateLicenseFinding",
-	"translateCanvasDrawing", "COPY_ICONS"
+	"translateOverrideJustification", "translateCanvasDrawing", "COPY_ICONS"
 ]
 
 _SVG = (
@@ -339,7 +339,7 @@ def visit_LicenseFinding(translator: HTML5Translator, node: LicenseFinding) -> N
 	:param node:       The finding.
 	"""
 	translator.body.append(translator.starttag(
-		node, "span", "", CLASS="pytooling-finding", tabindex="0", role="note", **{"aria-label": "Finding"}
+		node, "span", "", CLASS="pytooling-finding", tabindex="0", role="note", **{"aria-label": node._LABEL}
 	))
 
 
@@ -352,13 +352,46 @@ def depart_LicenseFinding(translator: HTML5Translator, node: LicenseFinding) -> 
 	:param node:       The finding.
 	"""
 	translator.body.append(
-		f'<span class="pytooling-finding-box" role="tooltip"><strong>Finding:</strong> '
-		f'{translator.encode(node["finding"])}</span></span>'
+		f'<span class="pytooling-finding-box" role="tooltip"><strong>{node._LABEL}:</strong> '
+		f'{translator.encode(node["note"])}</span></span>'
 	)
 
 
 translateLicenseFinding: tuple[visitFunc, departFunc] = (visit_LicenseFinding, depart_LicenseFinding)
 """Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.LicenseFinding` in HTML."""
+
+
+@export
+def visit_OverrideJustification(translator: HTML5Translator, node: OverrideJustification) -> None:
+	"""
+	Open an override's justification in HTML: a ``<span>``, which the keyboard can focus, holding the pencil.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The justification.
+	"""
+	translator.body.append(translator.starttag(
+		node, "span", "", CLASS="pytooling-justification", tabindex="0", role="note", **{"aria-label": node._LABEL}
+	))
+
+
+@export
+def depart_OverrideJustification(translator: HTML5Translator, node: OverrideJustification) -> None:
+	"""
+	Close an override's justification in HTML, behind the box the stylesheet shows on hover or keyboard focus.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The justification.
+	"""
+	translator.body.append(
+		f'<span class="pytooling-justification-box" role="tooltip"><strong>{node._LABEL}:</strong> '
+		f'{translator.encode(node["note"])}</span></span>'
+	)
+
+
+translateOverrideJustification: tuple[visitFunc, departFunc] = (
+	visit_OverrideJustification, depart_OverrideJustification
+)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.OverrideJustification` in HTML."""
 
 
 @export

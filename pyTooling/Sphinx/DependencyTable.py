@@ -112,7 +112,8 @@ if TYPE_CHECKING:  # pragma: no cover
 	from pyTooling.Dependency.Resolver   import Resolution, ResolvedRequirement
 
 from pyTooling.Sphinx                  import BaseDirective, SphinxExtensionError, strip, stripAndNormalize
-from pyTooling.Sphinx.Node             import FoldedDependencies, FoldedSummary, LicenseFinding
+from pyTooling.Sphinx.Node             import FoldedDependencies, FoldedSummary, LicenseFinding, \
+                                              OverrideJustification, OverrideNote
 
 
 DEFAULT_INDEX_URL = "https://pypi.org"
@@ -212,6 +213,9 @@ _DROPPED_OPERATORS = ("<", "<=", "!=")
 
 _WARNING_SIGN = "\u26a0"
 """The sign a license finding is shown as: U+26A0 WARNING SIGN."""
+
+_LOWER_RIGHT_PENCIL = "\u270e"
+"""The sign a license or repository link stated by a license override is shown as: U+270E LOWER RIGHT PENCIL."""
 
 TABLE_COLUMNS = (("Package", 3), ("Version", 1), ("License", 2), ("Dependencies", 4))
 """The table's columns, as ``(title, relative width)``."""
@@ -1273,6 +1277,10 @@ class DependencyTable(BaseDirective):
 		"""
 		Render the package's name, linked to where a reader can find out about it.
 
+		A name linked to a repository stated by a license override
+		(:attr:`~pyTooling.Dependency.Package.RepositoryJustification`) is followed by an
+		:class:`~pyTooling.Sphinx.Node.OverrideJustification`: a pencil showing the override's justification.
+
 		:param requirement: The requirement naming the package.
 		:param project:     The project, or ``None`` if the index doesn't know it.
 		:returns:           The table entry.
@@ -1288,6 +1296,13 @@ class DependencyTable(BaseDirective):
 
 		if (extras := cls._ExtrasText(requirement)) != "":
 			paragraph += nodes.Text(extras)
+
+		if (
+			url is not None and url == str(project.RepositoryURL) and
+			(justification := project.RepositoryJustification) is not None
+		):
+			paragraph += nodes.Text(" ")
+			paragraph += OverrideJustification("", _LOWER_RIGHT_PENCIL, note=justification)
 
 		return entry
 
@@ -1330,7 +1345,9 @@ class DependencyTable(BaseDirective):
 		is shown **as the index published it** - in italics, so it reads as a quotation rather than as an identifier.
 		The reader should see that the index said *something*, and what it was.
 
-		A finding on the license (:attr:`~pyTooling.Dependency.PackageVersion.Finding`) follows the name as a
+		A license stated by a license override (:attr:`~pyTooling.Dependency.PackageVersion.LicenseJustification`)
+		is followed by an :class:`~pyTooling.Sphinx.Node.OverrideJustification`: a pencil showing the override's
+		justification. A finding on the license (:attr:`~pyTooling.Dependency.PackageVersion.Finding`) follows as a
 		:class:`~pyTooling.Sphinx.Node.LicenseFinding`: a warning sign showing the finding.
 
 		:param release: The release to render the license of, or ``None``.
@@ -1348,9 +1365,13 @@ class DependencyTable(BaseDirective):
 		else:
 			entry += (paragraph := nodes.paragraph(text=text))
 
+		if release.LicenseJustification is not None:
+			paragraph += nodes.Text(" ")
+			paragraph += OverrideJustification("", _LOWER_RIGHT_PENCIL, note=release.LicenseJustification)
+
 		if release.Finding is not None:
 			paragraph += nodes.Text(" ")
-			paragraph += LicenseFinding("", _WARNING_SIGN, finding=release.Finding)
+			paragraph += LicenseFinding("", _WARNING_SIGN, note=release.Finding)
 
 		return entry
 
@@ -1740,13 +1761,15 @@ class ReplaceFoldedDependencies(SphinxPostTransform):
 
 
 @export
-class ReplaceLicenseFindings(SphinxPostTransform):
+class ReplaceOverrideNotes(SphinxPostTransform):
 	"""
-	A post-transform replacing every license finding by a footnote, in the output formats without a hover: LaTeX,
-	text, manual pages and Texinfo.
+	A post-transform replacing every note of a license override - a license's finding, the justification of a license
+	or repository link stated by hand - by a footnote, in the output formats without a hover: LaTeX, text, manual pages
+	and Texinfo.
 
-	The footnote reference takes the warning sign's place, the footnote follows the table; LaTeX moves a table's
-	footnotes below it anyway.
+	The footnote reference takes the sign's place, the footnote follows the table; LaTeX moves a table's footnotes below
+	it anyway. A note opens with the label of its kind, as the box in HTML does. A sign following another sign - the
+	warning sign after the pencil of a license - adds its note as a paragraph to that sign's footnote.
 	"""
 
 	default_priority = 200                                  #: Priority among the post-transforms.
@@ -1754,9 +1777,9 @@ class ReplaceLicenseFindings(SphinxPostTransform):
 
 	def run(self, **kwargs: Any) -> None:
 		"""
-		Replace every finding by a footnote reference, and add the footnotes after the tables holding them.
+		Replace every note by a footnote reference, and add the footnotes after the tables holding them.
 
-		The footnotes are numbered on from the highest footnote number of the source document holding the finding. A
+		The footnotes are numbered on from the highest footnote number of the source document holding the note. A
 		LaTeX build assembles every document into one tree, which marks each document's start, and its writer tells
 		footnotes apart by document and number.
 
@@ -1768,10 +1791,21 @@ class ReplaceLicenseFindings(SphinxPostTransform):
 				docname =          footnote.get("docname", self.env.docname)
 				numbers[docname] = max(numbers.get(docname, 0), int(label))
 
-		footnotes: dict[nodes.table, list[nodes.footnote]] = {}
-		for finding in list(self.document.findall(LicenseFinding)):
+		footnotes:  dict[nodes.table, list[nodes.footnote]]        = {}
+		references: dict[nodes.footnote_reference, nodes.footnote] = {}
+		for note in list(self.document.findall(OverrideNote)):
+			paragraph = nodes.paragraph("", "", nodes.strong(text=f"{note._LABEL}:"), nodes.Text(f" {note['note']}"))
+
+			# a sign right after another sign's footnote reference and a space joins that footnote
+			parent =   note.parent
+			position = parent.index(note)
+			if position >= 2 and (footnote := references.get(parent[position - 2])) is not None:
+				footnote += paragraph
+				del parent[position - 1:position + 1]
+				continue
+
 			docname =  self.env.docname
-			ancestor = finding.parent
+			ancestor = note.parent
 			while ancestor is not None:
 				if isinstance(ancestor, addnodes.start_of_file):
 					docname = ancestor["docname"]
@@ -1782,20 +1816,19 @@ class ReplaceLicenseFindings(SphinxPostTransform):
 			numbers[docname] = numbers.get(docname, 0) + 1
 			number =           str(numbers[docname])
 
-			footnote = nodes.footnote(
-				"", nodes.label(text=number), nodes.paragraph(text=finding["finding"]), docname=docname
-			)
+			footnote = nodes.footnote("", nodes.label(text=number), paragraph, docname=docname)
 			self.document.set_id(footnote)
 			reference = nodes.footnote_reference(text=number, refid=footnote["ids"][0], docname=docname)
 			self.document.set_id(reference)
 			footnote["backrefs"].append(reference["ids"][0])
 
-			table = finding.parent
+			table = note.parent
 			while not isinstance(table, nodes.table):
 				table = table.parent
 
-			finding.replace_self(reference)
+			note.replace_self(reference)
 			footnotes.setdefault(table, []).append(footnote)
+			references[reference] = footnote
 
 		for table, tableFootnotes in footnotes.items():
 			index = table.parent.index(table)
