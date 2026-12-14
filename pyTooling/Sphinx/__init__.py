@@ -156,7 +156,7 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateLineBreak as translateLineBreakAsHTML, \
                                     translateReportIndentation as translateReportIndentationAsHTML, \
                                     translateTaskListCheckbox as translateTaskListCheckboxAsHTML, \
-                                    translateFoldedDependencies, translateFoldedSummary
+                                    translateFoldedDependencies, translateFoldedSummary, translateLicenseFinding
 from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLaTeX, \
                                     translateCoverageListing as translateCoverageListingAsLaTeX, \
                                     translateDocCoverageListing as translateDocCoverageListingAsLaTeX, \
@@ -166,7 +166,7 @@ from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLa
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
                                     CopyButton, CoverageListing, DocCoverageListing, TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
-                                    FoldedDependencies, FoldedSummary
+                                    FoldedDependencies, FoldedSummary, LicenseFinding
 
 
 __all__ = [
@@ -232,6 +232,7 @@ NODES: tuple[RegisteredNode, ...] = (
 	 "latex": translateReportIndentationAsLaTeX},
 	{"name": "FoldedDependencies", "node": FoldedDependencies, "html": translateFoldedDependencies},
 	{"name": "FoldedSummary",      "node": FoldedSummary,      "html": translateFoldedSummary},
+	{"name": "LicenseFinding",     "node": LicenseFinding,     "html": translateLicenseFinding},
 )
 """
 The nodes the extension registers, each with its visitors per output format.
@@ -1031,7 +1032,8 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	from pyTooling.Sphinx.CodeCoveragePages import CodeCoverageReportPages
 	from pyTooling.Sphinx.CondensedClass    import CondensedClass
 	from pyTooling.Sphinx.DependencyTable   import CONFIG_PREFIX, PROJECT_ROOT_CONFIG, DependencyTable, \
-	                                               ReplaceFoldedDependencies, prepareEntrypoints, reportBuildTime
+	                                               ReplaceFoldedDependencies, ReplaceLicenseFindings, \
+	                                               prepareEntrypoints, reportBuildTime
 	from pyTooling.Sphinx.DocCoverage       import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
 	                                               DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
 	from pyTooling.Sphinx.ExternalLink      import CONFIG_PREFIX as EXTERNAL_LINK_PREFIX, BaseExternalLinkTransform, \
@@ -1101,6 +1103,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_post_transform(FixLatexTableWidths)
 	sphinx.add_post_transform(RemoveTreeLegends)
 	sphinx.add_post_transform(ReplaceFoldedDependencies)
+	sphinx.add_post_transform(ReplaceLicenseFindings)
 	sphinx.add_post_transform(RemoveUnicodeGlyphs)
 	sphinx.add_post_transform(RasterizeShieldsBadges)
 

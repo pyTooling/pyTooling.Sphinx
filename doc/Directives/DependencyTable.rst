@@ -53,8 +53,9 @@ Each entrypoint states exactly one of:
      - Optional, the project's root directory, relative to :file:`conf.py`; a ``pyproject`` path is relative to it.
        Default: the parent of the directory :file:`conf.py` is in, e.g. ``"../.."`` for :file:`docs/sphinx/conf.py`.
    * - ``pyTooling_Dependency_PackageOverrides``
-     - Optional, a YAML file stating the license of a package the index can't answer for, relative to
-       :file:`conf.py`. Reading it needs pyTooling's ``yaml`` extra.
+     - Optional, the license overrides: a YAML file stating the license of a package the index can't answer for,
+       relative to :file:`conf.py`, or a list of sources (see :ref:`DIR/DependencyTable/overrides`). Default: the
+       shared overrides.
    * - ``pyTooling_Dependency_IndexURL``
      - Optional, the package index. Default: ``https://pypi.org``.
    * - ``pyTooling_Dependency_APIURL``
@@ -70,10 +71,108 @@ The tables of a build share one view of the index, so a package several tables r
 table logs what it cost, and the build ends with the total and the packages whose license couldn't be resolved -
 the list the override file answers.
 
+.. _DIR/DependencyTable/overrides:
+
+.. rubric:: License Overrides
+
+A package index can't answer for every license: a package may publish only a classifier naming several licenses, or a
+license's title instead of its SPDX identifier. Such a license is stated by hand, in a YAML file read by pyTooling's
+:class:`~pyTooling.Dependency.Python.LicenseOverrides`.
+
+The packages nearly every documentation build pulls in - Sphinx, its themes and extensions - are stated once, in the
+**shared overrides** maintained in pyTooling. They are fetched once per build
+(:meth:`~pyTooling.Dependency.Python.LicenseOverrides.FromSharedFile`), so a correction reaches every project once it is
+released. A project's own file states only what is specific to it.
+
+``pyTooling_Dependency_PackageOverrides`` names the sources, in order. When two sources state the same package key, the
+later source wins the whole entry (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.Combine`).
+
+Unset or ``None``
+  |rarr| the shared overrides only.
+A string or :class:`~pathlib.Path`
+  |rarr| the shared overrides, then the project's file, relative to :file:`conf.py`.
+A list or tuple
+  |rarr| exactly these sources: a path relative to :file:`conf.py`, or ``"pyTooling"`` for the shared overrides. A
+  list without ``"pyTooling"`` uses no shared overrides; an empty list states no overrides at all. A file named
+  :file:`pyTooling` is written ``"./pyTooling"``.
+
+.. code-block:: Python
+
+   # doc/conf.py
+   pyTooling_Dependency_PackageOverrides = "Dependency.PackageOverrides.yaml"                 # shared, then own file
+   pyTooling_Dependency_PackageOverrides = ["Dependency.PackageOverrides.yaml", "pyTooling"]  # own file, then shared
+   pyTooling_Dependency_PackageOverrides = ["Dependency.PackageOverrides.yaml"]               # own file only
+
+If the shared overrides can't be fetched - no network, no response in time, an HTTP error, content that isn't an
+override file -, the copy shipped with the installed pyTooling release is read instead, and a warning names the URL, the
+copy and the reason. The build goes on with the shipped copy; built with ``-W``, it then ends with a non-zero exit code.
+A project accepting the shipped copy, e.g. in a build without network access, suppresses the warning in :file:`conf.py`:
+
+.. code-block:: Python
+
+   # doc/conf.py
+   suppress_warnings = ["pyTooling.package_overrides"]
+
+A statement may carry a **finding**: a caveat when the statement is right as far as it goes, but the project's license
+text deviates from what it names - colorama's :file:`LICENSE.txt` rewords the third clause of ``BSD-3-Clause``, for
+instance. The License column shows it as a warning sign after the license; in HTML, hovering the sign or giving it the
+keyboard focus opens a box with the finding. LaTeX, text, manual pages and Texinfo have no hover: the finding becomes a
+footnote of the license, which LaTeX prints below the table (:attr:`~pyTooling.Dependency.PackageVersion.Finding`).
+
+A missing or malformed file of the project, or a source that is neither a string nor a path, ends the build with a
+message naming it. Reading an override file needs ruamel.yaml, which pyTooling's ``dependencies`` extra includes.
+
 A package is shown with the extras its requirement names, sorted: ``pyTooling[dependencies]``, as its dependencies
 differ from those of ``pyTooling``. When several statements of an entrypoint require a package - e.g. a file and the
 file it includes with ``-r`` -, the last statement's constraint is used with the extras of all of them, as ``pip``
 installs every extra any statement names.
+
+.. _DIR/DependencyTable/warnings:
+
+.. rubric:: Warnings
+
+Every warning a dependency table reports is a Sphinx warning of type ``pyTooling`` with a subtype naming what went
+wrong. Sphinx appends both to the message, e.g. ``[pyTooling.unsupported_version]``. ``suppress_warnings`` hides all of
+them with ``"pyTooling"``, or one kind with ``"pyTooling.<subtype>"``:
+
+.. code-block:: Python
+
+   # doc/conf.py
+   suppress_warnings = ["pyTooling.unsupported_version"]
+
+.. list-table:: Subtypes of the warnings of type ``pyTooling``
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Subtype
+     - Reported when
+   * - ``unparsable_requirement``
+     - A line of a requirements file or a build requirement of a :file:`pyproject.toml` file can't be parsed; the
+       other requirements are read.
+   * - ``undeclared_extra``
+     - A requirement names an extra the selected release doesn't declare.
+   * - ``broken_requirement``
+     - Any other broken requirement.
+   * - ``undeclared_extra_marker``
+     - A release has requirements whose marker matches no extra it declares.
+   * - ``unresolved_requirement``
+     - The package index doesn't know a package, or can't describe a release.
+   * - ``package_index_failure``
+     - The package index failed to answer for a package or a release.
+   * - ``resolution_timeout``
+     - The resolution's timeout expired before every requirement was resolved.
+   * - ``release_details``
+     - A release was dropped, as its details couldn't be downloaded.
+   * - ``unsupported_version``
+     - A release was skipped, as its version format isn't supported.
+   * - ``unparsable_url``
+     - A URL a release publishes isn't a URL.
+   * - ``unknown_license``
+     - At the end of the build: the packages whose license the index couldn't answer for, which need an override.
+   * - ``package_overrides``
+     - The shared license overrides couldn't be fetched; the copy shipped with pyTooling is used.
+   * - ``dependency_table``
+     - Any other warning of :mod:`pyTooling.Dependency`.
 
 .. rst:directive:: .. dependency-table:: <entrypoint>
 
