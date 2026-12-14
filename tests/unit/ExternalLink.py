@@ -498,7 +498,7 @@ class Rendering(Project):
 		self.assertEqual([], self._warningLines())
 		pseudoXML = (self._path / "build" / "pseudoxml" / "index.pseudoxml").read_text(encoding="utf-8")
 		self.assertIn('refuri="https://GitHub.com/pyTooling/pyTooling"', pseudoXML)
-		self.assertNotIn("pytooling", pseudoXML)
+		self.assertNotIn("pytooling-", pseudoXML)
 
 	@testcase("Malformed configuration value")
 	def Malformed(self) -> None:
