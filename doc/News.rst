@@ -10,6 +10,38 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.2.0 - 14.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.2.0>`
+
+   .. rubric:: New Features
+
+   * Directive :rst:dir:`class-tree` draws a part of a class hierarchy as a tree: the path from a root class down to a
+     class and the classes derived from it, read from the classes themselves; options choose where the path starts, the
+     depth, the modules searched, excluded classes, further roots and the mixin-classes as descriptions.
+   * Role ``:doi:`` links a Digital Object Identifier to ``https://doi.org/``, with ``doi:`` and the identifier or an
+     explicit title as link text; an identifier not of a DOI's form is reported as a warning.
+   * Directive :ref:`shields <DIR/Shields>` chooses the badges' image format with ``:format:``: ``auto`` (default) is
+     SVG for HTML and PNG for LaTeX as before; ``raster``, ``vector``, ``png`` and ``svg`` give every builder the same
+     image, other builders too. A badge names its :class:`~pyTooling.Sphinx.Shields.BadgeSource`, which declares the
+     formats it serves; a LaTeX build of SVG badges warns, if no converter program is found on ``PATH``.
+   * :ref:`dependency-table <DIR/DependencyTable>` uses the license overrides shared by every repository, fetched once
+     per build from pyTooling, or the copy shipped with pyTooling if the fetch fails, reported as a warning.
+     ``pyTooling_Dependency_PackageOverrides`` names a file of the project's own, read after the shared overrides, or
+     a list of sources in order, ``"pyTooling"`` naming the shared overrides; a later source wins per package key
+     (:ref:`License Overrides <DIR/DependencyTable/overrides>`).
+   * A license's finding - a caveat stated beside its override - is shown as a warning sign after the license; HTML
+     opens a box with the finding on hover or keyboard focus, LaTeX and text print it as a footnote.
+   * A license or repository link stated by a license override is marked with a pencil (U+270E) showing the override's
+     justification, like a finding: a box in HTML, a footnote in LaTeX and text; a license's justification and finding
+     share one footnote (:ref:`Markers <DIR/DependencyTable/markers>`).
+   * Every warning a :ref:`dependency-table <DIR/DependencyTable>` reports is of type ``pyTooling`` with a subtype per
+     kind, e.g. ``pyTooling.package_overrides`` or ``pyTooling.unsupported_version``, so ``suppress_warnings`` hides all
+     of them or one kind (:ref:`Warnings <DIR/DependencyTable/warnings>`). A warning names its cause too.
+   * pyTooling 10.5 is required, for the shared license overrides and their justifications.
+   * Directive :ref:`pytooling:canvas <DIR/Canvas>` of the new domain ``pytooling`` draws what Python code builds with
+     pyTooling's :mod:`~pyTooling.Cartesian2D`: an SVG image in HTML, a PDF document in LaTeX (new extra
+     :ref:`canvas <DEP/canvas>`, matplotlib). A mistake in the code is reported at its line and shown on the page;
+     ``:show-code:`` shows the code below the drawing.
+
 .. topic:: :gh:`v1.1.0 - 18.11.2026 <pyTooling/pyTooling.Sphinx/releases/v1.1.0>`
 
    .. rubric:: New Features

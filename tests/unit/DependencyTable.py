@@ -32,31 +32,38 @@
 Unit tests for :mod:`pyTooling.Sphinx.DependencyTable`: the entrypoints, the version constraints and formats, and the
 report of unresolved licenses.
 """
+from html                             import escape as html_escape
 from pathlib                          import Path
 from sys                              import intern as sys_intern, platform as sys_platform
 from tempfile                         import TemporaryDirectory
 from textwrap                         import dedent
 from types                            import SimpleNamespace
-from typing                           import Optional as Nullable
+from typing                           import Any, Optional as Nullable
 from unittest.mock                    import patch
 
 from docutils                         import nodes
 from docutils.utils                   import new_document
+from sphinx                           import addnodes
 from packaging.requirements           import Requirement
 from packaging.specifiers             import SpecifierSet
 from pytest                           import mark
 
-from pyTooling.Dependency             import BrokenRequirementWarning, UnknownLicenseWarning, UnsupportedVersionWarning
-from pyTooling.Dependency.Python      import LicenseOverrides
+from pyTooling.Dependency             import BrokenRequirementWarning, DependencyError, UnknownLicenseWarning, \
+                                             UnsupportedVersionWarning
+from pyTooling.Dependency.Python      import SHARED_PACKAGE_OVERRIDES_URL, LicenseOverrides
 from pyTooling.Dependency.Resolver    import ResolutionStatus
 from pyTooling.Exceptions             import MissingDependencyError
 from pyTooling.Versioning             import SemanticVersion
+from pyTooling.Warning                import Warning
 from pyTooling.Sphinx                 import SphinxExtensionError
 from pyTooling.Sphinx.DependencyTable import DependencyFormat, DependencyTable, VersionFormat, \
                                              formatUnresolvedLicenses, DependencyCollector, prepareEntrypoints, \
                                              readEntrypoints, DuplicateFormat, DuplicateMatch, \
-                                             ReplaceFoldedDependencies, _COLLECTORS, _MergeRequirements
-from pyTooling.Sphinx.Node            import FoldedDependencies
+                                             ReplaceFoldedDependencies, ReplaceOverrideNotes, \
+                                             reportBuildTime, _COLLECTORS, _MergeRequirements, _WarningSubtype
+from pyTooling.Sphinx.HTML            import depart_LicenseFinding, depart_OverrideJustification, \
+                                             visit_LicenseFinding, visit_OverrideJustification
+from pyTooling.Sphinx.Node            import FoldedDependencies, LicenseFinding, OverrideJustification
 from pyTooling.Testing                import Testcase, testsuite, testcase
 
 
@@ -70,9 +77,259 @@ if __name__ == "__main__":  # pragma: no cover
 	exit(1)
 
 
-@testsuite("License override file")
+@testsuite("License overrides")
 class PackageOverrides(Testcase):
-	"""``pyTooling_Dependency_PackageOverrides`` is read while :file:`conf.py` is processed; its errors end the build."""
+	"""
+	``pyTooling_Dependency_PackageOverrides`` is read while :file:`conf.py` is processed; its errors end the build.
+
+	No testcase reaches the network: the shared overrides are replaced, or the HTTP session fails.
+	"""
+
+	@staticmethod
+	def _Shared() -> LicenseOverrides:
+		return LicenseOverrides.FromDictionary({
+			"alabaster": {"license": "BSD-3-Clause"},
+			"colorama":  {"license": "BSD-3-Clause"}
+		})
+
+	@staticmethod
+	def _WriteOwnFile(directory: Path) -> None:
+		(directory / "Dependency.PackageOverrides.yaml").write_text(dedent("""\
+			version: "0.1"
+			analysedAt: 2026-12-05T12:00:00+00:00
+			packages:
+			  colorama:
+			    license: MIT
+			  lxml:
+			    license: BSD-3-Clause
+		"""), encoding="utf-8")
+
+	@staticmethod
+	def _Overrides(confDirectory: Path, setting: Any, shared: LicenseOverrides) -> tuple[LicenseOverrides, int]:
+		sphinx = SimpleNamespace(confdir=str(confDirectory))
+		config = SimpleNamespace(pyTooling_Dependency_Requirements={"package": {"package": "pyTooling"}})
+		if setting is not None:
+			config.pyTooling_Dependency_PackageOverrides = setting
+
+		with patch.object(LicenseOverrides, "FromSharedFile", return_value=shared) as fetch:
+			prepareEntrypoints(sphinx, config)
+
+		return _COLLECTORS.pop(id(sphinx))._overrides, fetch.call_count
+
+	@testcase("Unset")
+	def Unset(self) -> None:
+		"""
+		Without the configuration value, the shared overrides are used, fetched once.
+
+		Prepares the entrypoints without 'pyTooling_Dependency_PackageOverrides' and checks the shared statements answer.
+		"""
+		with TemporaryDirectory() as directory:
+			overrides, fetches = self._Overrides(Path(directory), None, self._Shared())
+
+		self.assertEqual(1, fetches)
+		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("alabaster"))
+		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("colorama"))
+
+	@testcase("One file")
+	def String(self) -> None:
+		"""
+		A single path names the shared overrides, then that file: the file wins a package both state.
+
+		Writes a file stating 'colorama' and 'lxml', names it as a string, and checks each package's license.
+		"""
+		with TemporaryDirectory() as directory:
+			root = Path(directory)
+			self._WriteOwnFile(root)
+
+			overrides, fetches = self._Overrides(root, "Dependency.PackageOverrides.yaml", self._Shared())
+
+		self.assertEqual(1, fetches)
+		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("alabaster"))
+		self.assertEqual("MIT", overrides.LicenseOf("colorama"))
+		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("lxml"))
+
+	@testcase("List with the shared overrides last")
+	def List_SharedLast(self) -> None:
+		"""
+		A list names the sources in order, a later source winning: the shared overrides after the file win.
+
+		Names the file, then 'pyTooling', and checks 'colorama' is answered by the shared overrides.
+		"""
+		with TemporaryDirectory() as directory:
+			root = Path(directory)
+			self._WriteOwnFile(root)
+
+			overrides, fetches = self._Overrides(root, ["Dependency.PackageOverrides.yaml", "pyTooling"], self._Shared())
+
+		self.assertEqual(1, fetches)
+		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("colorama"))
+		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("lxml"))
+
+	@testcase("List without the shared overrides")
+	def List_WithoutShared(self) -> None:
+		"""
+		A list not naming 'pyTooling' uses no shared overrides, and nothing is fetched.
+
+		Names the file alone, as a tuple, and checks 'alabaster' isn't overridden.
+		"""
+		with TemporaryDirectory() as directory:
+			root = Path(directory)
+			self._WriteOwnFile(root)
+
+			overrides, fetches = self._Overrides(root, ("Dependency.PackageOverrides.yaml",), self._Shared())
+
+		self.assertEqual(0, fetches)
+		self.assertIsNone(overrides.LicenseOf("alabaster"))
+		self.assertEqual("MIT", overrides.LicenseOf("colorama"))
+
+	@testcase("Shared overrides named twice")
+	def List_SharedTwice(self) -> None:
+		"""
+		The shared overrides are fetched once per build, however often the list names them.
+
+		Names 'pyTooling' twice and checks one fetch.
+		"""
+		with TemporaryDirectory() as directory:
+			overrides, fetches = self._Overrides(Path(directory), ["pyTooling", "pyTooling"], self._Shared())
+
+		self.assertEqual(1, fetches)
+		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("alabaster"))
+
+	@testcase("Empty list")
+	def List_Empty(self) -> None:
+		"""
+		An empty list names no source: no overrides, and nothing is fetched.
+
+		Prepares the entrypoints with an empty list and checks no package is overridden.
+		"""
+		with TemporaryDirectory() as directory:
+			overrides, fetches = self._Overrides(Path(directory), [], self._Shared())
+
+		self.assertEqual(0, fetches)
+		self.assertIsNone(overrides.LicenseOf("alabaster"))
+
+	@testcase("Missing file")
+	def MissingFile(self) -> None:
+		"""
+		A file that doesn't exist ends the build with a message naming it.
+
+		Names a file in a list and checks the SphinxExtensionError's message names its path.
+		"""
+		with TemporaryDirectory() as directory:
+			root = Path(directory)
+			with self.assertRaises(SphinxExtensionError) as context:
+				self._Overrides(root, ["pyTooling", "Missing.yaml"], self._Shared())
+
+		self.assertEqual(
+			f"conf.py: pyTooling_Dependency_PackageOverrides: Override file '{root / 'Missing.yaml'}' can't be read: "
+			f"License override file '{root / 'Missing.yaml'}' not found.",
+			str(context.exception)
+		)
+
+	@testcase("Wrong type")
+	def WrongType(self) -> None:
+		"""
+		A value that is neither a path nor a list of them ends the build.
+
+		Configures an integer and checks the message names its type.
+		"""
+		with self.assertRaises(SphinxExtensionError) as context:
+			self._Overrides(Path("."), 5, self._Shared())
+
+		self.assertEqual(
+			"conf.py: pyTooling_Dependency_PackageOverrides: Expected None, a string, a path or a list of them, got 'int'.",
+			str(context.exception)
+		)
+
+	@testcase("Wrong source type")
+	def WrongSourceType(self) -> None:
+		"""
+		A source in a list that is neither a string nor a path ends the build.
+
+		Configures a list holding an integer and checks the message names its type.
+		"""
+		with self.assertRaises(SphinxExtensionError) as context:
+			self._Overrides(Path("."), [5], self._Shared())
+
+		self.assertEqual(
+			"conf.py: pyTooling_Dependency_PackageOverrides: Expected strings or paths, got 'int'.",
+			str(context.exception)
+		)
+
+	@testcase("Empty path")
+	def EmptyPath(self) -> None:
+		"""
+		An empty string names no file and ends the build.
+
+		Configures an empty string and checks the message.
+		"""
+		with self.assertRaises(SphinxExtensionError) as context:
+			self._Overrides(Path("."), "", self._Shared())
+
+		self.assertEqual("conf.py: pyTooling_Dependency_PackageOverrides: Path is empty.", str(context.exception))
+
+	@testcase("Fetch failed")
+	def FetchFailed(self) -> None:
+		"""
+		A failed fetch of the shared overrides is reported as a Sphinx warning, and the shipped copy is used.
+
+		Lets the HTTP request fail, prepares the entrypoints, and checks the warning's message, note, cause, type and
+		subtype, and that the shipped copy answers.
+		"""
+		class FailingSession:
+			def __enter__(self) -> "FailingSession":
+				return self
+
+			def __exit__(self, *arguments: Any) -> None:
+				return None
+
+			def get(self, url: str, timeout: float) -> None:
+				raise ConnectionError("No route to host.")
+
+		sphinx = SimpleNamespace(confdir=".")
+		config = SimpleNamespace(pyTooling_Dependency_Requirements={"package": {"package": "pyTooling"}})
+
+		with patch("pyTooling.Dependency.Python.Session", FailingSession):
+			with self.assertLogs(LOGGER_NAME, level="WARNING") as logCapture:
+				prepareEntrypoints(sphinx, config)
+
+		overrides = _COLLECTORS.pop(id(sphinx))._overrides
+
+		self.assertEqual(1, len(logCapture.records))
+		record = logCapture.records[0]
+		lines =  record.getMessage().split("\n")
+		self.assertEqual(
+			"conf.py: pyTooling_Dependency_PackageOverrides: Shared package overrides couldn't be read from "
+			f"'{SHARED_PACKAGE_OVERRIDES_URL}'.",
+			lines[0]
+		)
+		self.assertTrue(lines[1].startswith("  Read the copy shipped with pyTooling instead: '"))
+		self.assertEqual("  Caused by: No route to host.", lines[2])
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("package_overrides", record.subtype)
+		self.assertIsNotNone(overrides.LicenseURLOf("alabaster"))
+
+	@testcase("Shipped copy unreadable")
+	def SharedUnreadable(self) -> None:
+		"""
+		Shared overrides that can't be read at all end the build with a message.
+
+		Lets reading the shared overrides raise a DependencyError and checks the SphinxExtensionError's message and cause.
+		"""
+		sphinx = SimpleNamespace(confdir=".")
+		config = SimpleNamespace(pyTooling_Dependency_Requirements={"package": {"package": "pyTooling"}})
+		broken = DependencyError("License override file 'PackageOverrides.yaml' states no 'version'.")
+
+		with patch.object(LicenseOverrides, "FromSharedFile", side_effect=broken):
+			with self.assertRaises(SphinxExtensionError) as context:
+				prepareEntrypoints(sphinx, config)
+
+		self.assertEqual(
+			"conf.py: pyTooling_Dependency_PackageOverrides: Shared overrides can't be read: "
+			"License override file 'PackageOverrides.yaml' states no 'version'.",
+			str(context.exception)
+		)
+		self.assertIs(broken, context.exception.__cause__)
 
 	@testcase("YAML extra missing")
 	def YAMLExtraMissing(self) -> None:
@@ -85,7 +342,7 @@ class PackageOverrides(Testcase):
 		sphinx = SimpleNamespace(confdir=".")
 		config = SimpleNamespace(
 			pyTooling_Dependency_Requirements={"unittest": {"file": "requirements.txt"}},
-			pyTooling_Dependency_PackageOverrides="Dependency.PackageOverrides.yaml"
+			pyTooling_Dependency_PackageOverrides=["Dependency.PackageOverrides.yaml"]
 		)
 		missing = MissingDependencyError(dependency="ruamel.yaml", extra="yaml")
 
@@ -95,6 +352,29 @@ class PackageOverrides(Testcase):
 
 		self.assertEqual(
 			"conf.py: pyTooling_Dependency_PackageOverrides: Reading the override file needs the 'yaml' extra: "
+			"pip install pyTooling[yaml]",
+			str(context.exception)
+		)
+		self.assertIs(missing, context.exception.__cause__)
+
+	@testcase("YAML extra missing for the shared overrides")
+	def YAMLExtraMissing_Shared(self) -> None:
+		"""
+		Shared overrides without pyTooling's 'yaml' extra end the build with a message naming the extra.
+
+		Lets reading the shared overrides raise the MissingDependencyError and checks the SphinxExtensionError's message
+		and cause.
+		"""
+		sphinx =  SimpleNamespace(confdir=".")
+		config =  SimpleNamespace(pyTooling_Dependency_Requirements={"package": {"package": "pyTooling"}})
+		missing = MissingDependencyError(dependency="ruamel.yaml", extra="yaml")
+
+		with patch.object(LicenseOverrides, "FromSharedFile", side_effect=missing):
+			with self.assertRaises(SphinxExtensionError) as context:
+				prepareEntrypoints(sphinx, config)
+
+		self.assertEqual(
+			"conf.py: pyTooling_Dependency_PackageOverrides: Reading the shared overrides needs the 'yaml' extra: "
 			"pip install pyTooling[yaml]",
 			str(context.exception)
 		)
@@ -197,9 +477,12 @@ class Entrypoints(Testcase):
 				entrypoints = readEntrypoints({"unittest": {"file": "requirements.txt"}}, root, root)
 
 		self.assertEqual(1, len(logCapture.records))
-		message = logCapture.records[0].getMessage()
+		record =  logCapture.records[0]
+		message = record.getMessage()
 		self.assertIn("[unittest].file:", message)
 		self.assertIn(f"Requirement 'not a requirement' in '{root / 'requirements.txt'}' line 2", message)
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("unparsable_requirement", record.subtype)
 		self.assertEqual({"colorama", "pytest"}, set(entrypoints["unittest"].Requirements))
 
 	@testcase("Broken requirement line in an included file")
@@ -397,9 +680,12 @@ class Entrypoints(Testcase):
 				entrypoints = readEntrypoints({"packaging": {"pyproject": "pyproject.toml"}}, root, root)
 
 		self.assertEqual(1, len(logCapture.records))
-		message = logCapture.records[0].getMessage()
+		record =  logCapture.records[0]
+		message = record.getMessage()
 		self.assertIn("[packaging].pyproject:", message)
 		self.assertIn(f"Build requirement 'not a requirement' in '{root / 'pyproject.toml'}' can't be parsed.", message)
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("unparsable_requirement", record.subtype)
 		self.assertEqual({"pytooling", "setuptools"}, set(entrypoints["packaging"].Requirements))
 
 	@testcase("Missing pyproject.toml file")
@@ -648,7 +934,10 @@ class ProjectRoot(Testcase):
 	@staticmethod
 	def _Files(confDirectory: Path, projectRoot: Nullable[str]) -> tuple[Path, ...]:
 		sphinx = SimpleNamespace(confdir=str(confDirectory))
-		config = SimpleNamespace(pyTooling_Dependency_Requirements={"packaging": {"pyproject": True}})
+		config = SimpleNamespace(
+			pyTooling_Dependency_Requirements={"packaging": {"pyproject": True}},
+			pyTooling_Dependency_PackageOverrides=[]
+		)
 		if projectRoot is not None:
 			config.pyTooling_ProjectRoot = projectRoot
 
@@ -1361,6 +1650,340 @@ def _licenseWarning(name: str) -> UnknownLicenseWarning:
 	return warning
 
 
+def _releaseWithFinding(finding: Nullable[str], justification: Nullable[str] = None) -> SimpleNamespace:
+	"""
+	Return a stand-in for a release whose license resolved, with a finding or without.
+
+	:param finding:       The finding, or ``None``.
+	:param justification: Optional, the justification of a license stated by hand, or ``None``.
+	:returns:             The stand-in, answering what the License column reads.
+	"""
+	return SimpleNamespace(
+		Licenses=(SimpleNamespace(Name="BSD 3-Clause \"New\" or \"Revised\" License"),),
+		LicenseURL="https://github.com/tartley/colorama/blob/master/LICENSE.txt",
+		LicenseJustification=justification,
+		Finding=finding
+	)
+
+
+def _projectWithRepository(justification: Nullable[str], documentationURL: Nullable[str] = None) -> SimpleNamespace:
+	"""
+	Return a stand-in for a project whose repository is known, stated by hand or published.
+
+	:param justification:    The justification of a repository stated by hand, or ``None``.
+	:param documentationURL: Optional, the URL of the documentation, or ``None``.
+	:returns:                The stand-in, answering what the Package column reads.
+	"""
+	return SimpleNamespace(
+		Name="colorama",
+		DocumentationURL=documentationURL,
+		RepositoryURL="https://github.com/tartley/colorama",
+		RepositoryJustification=justification,
+		URL="https://pypi.org/project/colorama/"
+	)
+
+
+@testsuite("License findings")
+class LicenseFindings(Testcase):
+	"""A caveat on a license is a warning sign in HTML and a footnote in the formats without a hover."""
+
+	@testcase("Warning sign after the license")
+	def Sign(self) -> None:
+		"""
+		A release with a finding gets a LicenseFinding after the linked license name.
+
+		Renders the License column of a release with a finding and checks the paragraph: the link, a space, the sign
+		holding the finding.
+		"""
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding("LICENSE.txt rewords the third clause."))
+
+		paragraph = entry[0]
+		self.assertIsInstance(paragraph[0], nodes.reference)
+		self.assertIsInstance(paragraph[2], LicenseFinding)
+		self.assertEqual("\u26a0", paragraph[2].astext())
+		self.assertEqual("LICENSE.txt rewords the third clause.", paragraph[2]["note"])
+
+	@testcase("No finding, no sign")
+	def NoFinding(self) -> None:
+		"""
+		A release without a finding gets the license alone.
+
+		Renders the License column of a release without a finding and checks no LicenseFinding is in it.
+		"""
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None))
+
+		self.assertEqual(0, len(list(entry.findall(LicenseFinding))))
+		self.assertEqual("BSD 3-Clause \"New\" or \"Revised\" License", entry.astext())
+
+	@testcase("HTML: a box on hover")
+	def HTML(self) -> None:
+		"""
+		HTML writes the sign in a focusable span, followed by the box with the escaped finding.
+
+		Writes a finding with the visit and depart functions into a stand-in translator and checks the markup.
+		"""
+		finding = LicenseFinding("", "\u26a0", note="Clause 3 says <those>.")
+		translator = SimpleNamespace(
+			body=[],
+			encode=html_escape,
+			starttag=lambda node, tag, suffix, **attributes: (
+				f"<{tag} " + " ".join(f'{name.lower()}="{value}"' for name, value in attributes.items()) + ">"
+			)
+		)
+
+		visit_LicenseFinding(translator, finding)
+		translator.body.append(finding.astext())
+		depart_LicenseFinding(translator, finding)
+
+		self.assertEqual(
+			'<span class="pytooling-finding" tabindex="0" role="note" aria-label="Finding">\u26a0'
+			'<span class="pytooling-finding-box" role="tooltip"><strong>Finding:</strong> Clause 3 says &lt;those&gt;.'
+			'</span></span>',
+			"".join(translator.body)
+		)
+
+	@testcase("Footnotes of an assembled LaTeX document")
+	def AssembledDocument(self) -> None:
+		"""
+		In a tree assembling several documents, a finding is numbered within the document it was written in.
+
+		Builds a tree of two documents, 'index' with a footnote numbered 1 and 'usage' holding a table with a finding,
+		runs ReplaceOverrideNotes, and checks the footnote is 'usage''s number 1.
+		"""
+		document =              new_document("<test>")
+		document.settings.env = SimpleNamespace(docname="index")
+		document += nodes.footnote("", nodes.label(text="1"), nodes.paragraph(text="The page's footnote."), docname="index")
+		document += (usage := addnodes.start_of_file(docname="usage"))
+		usage += nodes.table("", nodes.tgroup("", nodes.tbody("", nodes.row("", nodes.entry(
+			"", DependencyTable._LicenseEntry(_releaseWithFinding("A finding."))[0]
+		)))))
+
+		ReplaceOverrideNotes(document).run()
+
+		reference = next(iter(document.findall(nodes.footnote_reference)))
+		self.assertEqual("1", reference.astext())
+		self.assertEqual("usage", reference["docname"])
+		self.assertEqual(["index", "usage"], [footnote["docname"] for footnote in document.findall(nodes.footnote)])
+
+	@testcase("Footnotes in the formats without a hover")
+	def Footnotes(self) -> None:
+		"""
+		LaTeX, text, manual pages and Texinfo get a footnote reference in place of each sign, the footnotes after the
+		table, numbered on from the document's footnotes.
+
+		Builds a table of two rows with a finding each after a footnote numbered 1, runs ReplaceOverrideNotes, and
+		checks references, footnotes, numbers, labels and links.
+		"""
+		document =              new_document("<test>")
+		document.settings.env = SimpleNamespace(docname="index")
+		document += nodes.footnote("", nodes.label(text="1"), nodes.paragraph(text="The page's footnote."), docname="index")
+
+		tableBody = nodes.tbody()
+		for finding in ("First finding.", "Second finding."):
+			tableBody += nodes.row("", nodes.entry("", DependencyTable._LicenseEntry(_releaseWithFinding(finding))[0]))
+		document += nodes.table("", nodes.tgroup("", tableBody))
+		document += nodes.paragraph(text="After the table.")
+
+		ReplaceOverrideNotes(document).run()
+
+		references = list(document.findall(nodes.footnote_reference))
+		footnotes =  [node for node in document.children if isinstance(node, nodes.footnote)][1:]
+
+		self.assertEqual(0, len(list(document.findall(LicenseFinding))))
+		self.assertEqual(["2", "3"], [reference.astext() for reference in references])
+		self.assertEqual(["2", "3"], [footnote[0].astext() for footnote in footnotes])
+		self.assertEqual(
+			["Finding: First finding.", "Finding: Second finding."], [footnote[1].astext() for footnote in footnotes]
+		)
+		self.assertEqual(["Finding:", "Finding:"], [footnote[1][0].astext() for footnote in footnotes])
+		self.assertEqual([nodes.strong, nodes.strong], [type(footnote[1][0]) for footnote in footnotes])
+		self.assertEqual([footnote["ids"][0] for footnote in footnotes], [reference["refid"] for reference in references])
+		self.assertEqual(
+			[[reference["ids"][0]] for reference in references], [footnote["backrefs"] for footnote in footnotes]
+		)
+		self.assertEqual(["index", "index"], [footnote["docname"] for footnote in footnotes])
+		self.assertEqual(
+			[nodes.footnote, nodes.table, nodes.footnote, nodes.footnote, nodes.paragraph],
+			[type(node) for node in document.children]
+		)
+		self.assertEqual(("latex", "text", "man", "texinfo"), ReplaceOverrideNotes.formats)
+
+
+@testsuite("Override justifications")
+class OverrideJustifications(Testcase):
+	"""A license or repository link stated by hand is marked by a pencil in HTML and a footnote without a hover."""
+
+	@testcase("Pencil after the license")
+	def License(self) -> None:
+		"""
+		A release whose license is stated by hand gets an OverrideJustification after the linked license name.
+
+		Renders the License column of a release with a justification and checks the paragraph: the link, a space, the
+		pencil holding the justification.
+		"""
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None, "Only the classifier 'BSD License'."))
+
+		paragraph = entry[0]
+		self.assertEqual(3, len(paragraph))
+		self.assertIsInstance(paragraph[0], nodes.reference)
+		self.assertEqual(" ", paragraph[1].astext())
+		self.assertIsInstance(paragraph[2], OverrideJustification)
+		self.assertEqual("\u270e", paragraph[2].astext())
+		self.assertEqual("Only the classifier 'BSD License'.", paragraph[2]["note"])
+
+	@testcase("Pencil, then warning sign")
+	def LicenseAndFinding(self) -> None:
+		"""
+		A license stated by hand with a finding gets both signs, the pencil first.
+
+		Renders the License column of a release with a justification and a finding and checks the order of the paragraph's
+		children.
+		"""
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding("A finding.", "A justification."))
+
+		paragraph = entry[0]
+		self.assertEqual(5, len(paragraph))
+		self.assertIsInstance(paragraph[2], OverrideJustification)
+		self.assertIsInstance(paragraph[4], LicenseFinding)
+		self.assertEqual("A justification.", paragraph[2]["note"])
+		self.assertEqual("A finding.", paragraph[4]["note"])
+
+	@testcase("No justification, no pencil")
+	def NoLicenseJustification(self) -> None:
+		"""
+		A release whose license isn't stated by hand gets the license alone.
+
+		Renders the License column of a release without a justification and checks no OverrideJustification is in it.
+		"""
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None, None))
+
+		self.assertEqual(0, len(list(entry.findall(OverrideJustification))))
+		self.assertEqual("BSD 3-Clause \"New\" or \"Revised\" License", entry.astext())
+
+	@testcase("Pencil after the name linked to the repository")
+	def Repository(self) -> None:
+		"""
+		A name linked to a repository stated by hand gets an OverrideJustification after the name and its extras.
+
+		Renders the Package column of a project without documentation, whose repository has a justification, and checks
+		the paragraph: the link to the repository, the extras, a space, the pencil holding the justification.
+		"""
+		project = _projectWithRepository("PyPI names the homepage only.")
+		entry =   DependencyTable._PackageEntry(Requirement("colorama[test]"), project)
+
+		paragraph = entry[0]
+		self.assertEqual(4, len(paragraph))
+		self.assertIsInstance(paragraph[0], nodes.reference)
+		self.assertEqual("https://github.com/tartley/colorama", paragraph[0]["refuri"])
+		self.assertEqual("[test]", paragraph[1].astext())
+		self.assertEqual(" ", paragraph[2].astext())
+		self.assertIsInstance(paragraph[3], OverrideJustification)
+		self.assertEqual("\u270e", paragraph[3].astext())
+		self.assertEqual("PyPI names the homepage only.", paragraph[3]["note"])
+
+	@testcase("No pencil after a name linked to the documentation")
+	def RepositoryNotLinked(self) -> None:
+		"""
+		A name linked to the documentation doesn't show the repository, so the repository's justification isn't shown.
+
+		Renders the Package column of a project with documentation, whose repository has a justification, and checks no
+		OverrideJustification is in it.
+		"""
+		project = _projectWithRepository("PyPI names the homepage only.", "https://github.com/tartley/colorama#readme")
+		entry =   DependencyTable._PackageEntry(Requirement("colorama"), project)
+
+		self.assertEqual("https://github.com/tartley/colorama#readme", entry[0][0]["refuri"])
+		self.assertEqual(0, len(list(entry.findall(OverrideJustification))))
+
+	@testcase("No justification, no pencil after the name")
+	def NoRepositoryJustification(self) -> None:
+		"""
+		A name linked to a published repository gets the name alone; so does a package the index doesn't know.
+
+		Renders the Package column of a project whose repository has no justification, and of an unknown project, and
+		checks no OverrideJustification is in either.
+		"""
+		published = DependencyTable._PackageEntry(Requirement("colorama"), _projectWithRepository(None))
+		unknown =   DependencyTable._PackageEntry(Requirement("colorama"), None)
+
+		self.assertEqual(0, len(list(published.findall(OverrideJustification))))
+		self.assertEqual(0, len(list(unknown.findall(OverrideJustification))))
+		self.assertEqual("colorama", published.astext())
+		self.assertEqual("colorama", unknown.astext())
+
+	@testcase("HTML: a box on hover")
+	def HTML(self) -> None:
+		"""
+		HTML writes the pencil in a focusable span, followed by the box with the escaped justification.
+
+		Writes a justification with the visit and depart functions into a stand-in translator and checks the markup.
+		"""
+		justification = OverrideJustification("", "\u270e", note="Only the classifier <BSD License>.")
+		translator = SimpleNamespace(
+			body=[],
+			encode=html_escape,
+			starttag=lambda node, tag, suffix, **attributes: (
+				f"<{tag} " + " ".join(f'{name.lower()}="{value}"' for name, value in attributes.items()) + ">"
+			)
+		)
+
+		visit_OverrideJustification(translator, justification)
+		translator.body.append(justification.astext())
+		depart_OverrideJustification(translator, justification)
+
+		self.assertEqual(
+			'<span class="pytooling-justification" tabindex="0" role="note" aria-label="Stated by hand">\u270e'
+			'<span class="pytooling-justification-box" role="tooltip"><strong>Stated by hand:</strong> '
+			'Only the classifier &lt;BSD License&gt;.</span></span>',
+			"".join(translator.body)
+		)
+
+	@testcase("Footnotes of both kinds")
+	def Footnotes(self) -> None:
+		"""
+		Without a hover, a license's justification and finding share one footnote, each opening with its label; a
+		repository's justification gets its own.
+
+		Builds a table of one row whose license has a justification and a finding, and a row whose name links to a
+		repository stated by hand, runs ReplaceOverrideNotes, and checks the license cell, references, numbers and
+		footnote texts.
+		"""
+		document =              new_document("<test>")
+		document.settings.env = SimpleNamespace(docname="index")
+
+		tableBody = nodes.tbody()
+		tableBody += nodes.row("", nodes.entry("", DependencyTable._LicenseEntry(
+			_releaseWithFinding("A finding.", "A justification.")
+		)[0]))
+		tableBody += nodes.row("", nodes.entry("", DependencyTable._PackageEntry(
+			Requirement("colorama"), _projectWithRepository("PyPI names the homepage only.")
+		)[0]))
+		document += nodes.table("", nodes.tgroup("", tableBody))
+
+		ReplaceOverrideNotes(document).run()
+
+		licenseParagraph = tableBody[0][0][0]
+		references =       list(document.findall(nodes.footnote_reference))
+		footnotes =        [node for node in document.children if isinstance(node, nodes.footnote)]
+
+		self.assertEqual(0, len(list(document.findall(OverrideJustification))))
+		self.assertEqual(0, len(list(document.findall(LicenseFinding))))
+		self.assertEqual(3, len(licenseParagraph))
+		self.assertEqual(" ", licenseParagraph[1].astext())
+		self.assertIsInstance(licenseParagraph[2], nodes.footnote_reference)
+		self.assertEqual(["1", "2"], [reference.astext() for reference in references])
+		self.assertEqual(["1", "2"], [footnote[0].astext() for footnote in footnotes])
+		self.assertEqual(
+			["Stated by hand: A justification.", "Finding: A finding."],
+			[paragraph.astext() for paragraph in footnotes[0][1:]]
+		)
+		self.assertEqual(
+			["Stated by hand: PyPI names the homepage only."],
+			[paragraph.astext() for paragraph in footnotes[1][1:]]
+		)
+		self.assertEqual([footnote["ids"][0] for footnote in footnotes], [reference["refid"] for reference in references])
+
+
 @testsuite("Collecting unresolved licenses")
 class UnresolvedLicenseCollection(Testcase):
 	"""A package whose license the index couldn't answer for is recorded once, by the override file's spelling."""
@@ -1404,9 +2027,12 @@ class WarningReport(Testcase):
 			collector._ReportWarnings([warning])
 
 		self.assertEqual(1, len(logCapture.records))
-		message = logCapture.records[0].getMessage()
+		record =  logCapture.records[0]
+		message = record.getMessage()
 		self.assertIn("[dependency-table] Requirement 'pyTooling[terminal]' names extra 'terminal'", message)
 		self.assertIn("\n  Known extras: yaml", message)
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("broken_requirement", record.subtype)
 		self.assertEqual({}, collector.UnresolvedLicenses)
 
 	@testcase("Critical warning")
@@ -1428,10 +2054,84 @@ class WarningReport(Testcase):
 			])
 
 		self.assertEqual(1, len(logCapture.records))
-		self.assertEqual(
-			"[dependency-table] Skipping release '2004d' of package 'pytz'.",
-			logCapture.records[0].getMessage()
+		record = logCapture.records[0]
+		self.assertEqual("[dependency-table] Skipping release '2004d' of package 'pytz'.", record.getMessage())
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("unsupported_version", record.subtype)
+
+	@testcase("Caused warning")
+	def Cause(self) -> None:
+		"""
+		A warning with a cause names the cause on a line of its own.
+
+		Reports a warning caused by a ConnectionError and checks the last line of the message.
+		"""
+		collector = DependencyCollector({}, "https://pypi.org", "https://pypi.org/pypi", None)
+		warning =   UnsupportedVersionWarning(
+			"Skipping release '2004d' of package 'pytz'.",
+			projectName="pytz",
+			version="2004d"
 		)
+		warning.__cause__ = ConnectionError("No route to host.")
+
+		with self.assertLogs(LOGGER_NAME, level="WARNING") as logCapture:
+			collector._ReportWarnings([warning])
+
+		self.assertEqual("  Caused by: No route to host.", logCapture.records[0].getMessage().split("\n")[-1])
+
+	@testcase("Subtype of a derived warning class")
+	def Subtype_Derived(self) -> None:
+		"""
+		A warning class not listed in WARNING_SUBTYPES has the subtype of its nearest listed base class.
+
+		Derives a warning class from UnsupportedVersionWarning and checks its subtype.
+		"""
+		class DerivedWarning(UnsupportedVersionWarning):
+			pass
+
+		warning = DerivedWarning("Skipping release '2004d' of package 'pytz'.", projectName="pytz", version="2004d")
+
+		self.assertEqual("unsupported_version", _WarningSubtype(warning))
+
+	@testcase("Subtype of an unlisted warning class")
+	def Subtype_Unlisted(self) -> None:
+		"""
+		A warning without a listed base class is reported with subtype 'dependency_table', not dropped.
+
+		Reports a plain pyTooling warning and checks its type and subtype.
+		"""
+		collector = DependencyCollector({}, "https://pypi.org", "https://pypi.org/pypi", None)
+
+		with self.assertLogs(LOGGER_NAME, level="WARNING") as logCapture:
+			collector._ReportWarnings([Warning("Something else.")])
+
+		record = logCapture.records[0]
+		self.assertEqual("[dependency-table] Something else.", record.getMessage())
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("dependency_table", record.subtype)
+
+	@testcase("Unknown licenses at the end of the build")
+	def UnknownLicenses(self) -> None:
+		"""
+		The packages needing a license override are reported at the end of the build with subtype 'unknown_license'.
+
+		Records an unresolved license on a collector which resolved once, ends the build, and checks the warning.
+		"""
+		app =       SimpleNamespace()
+		collector = DependencyCollector({}, "https://pypi.org", "https://pypi.org/pypi", None)
+		collector._ReportWarnings([_licenseWarning("colorama")])
+		with collector._stopwatch:
+			pass
+
+		_COLLECTORS[id(app)] = collector
+		with self.assertLogs(LOGGER_NAME, level="WARNING") as logCapture:
+			reportBuildTime(app, None)
+
+		self.assertEqual(1, len(logCapture.records))
+		record = logCapture.records[0]
+		self.assertIn("1 package(s) need a license override", record.getMessage())
+		self.assertEqual("pyTooling", record.type)
+		self.assertEqual("unknown_license", record.subtype)
 
 
 class UnresolvedLicenseReport(Testcase):

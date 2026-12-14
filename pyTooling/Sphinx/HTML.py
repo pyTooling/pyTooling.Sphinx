@@ -41,15 +41,16 @@ from pyTooling.Decorators  import export
 from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescription, TreeItem, TreeLabel, \
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
-                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, visitFunc, \
-                                  departFunc
+                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, \
+                                  OverrideJustification, CanvasDrawing, visitFunc, departFunc
 
 
 __all__ = [
 	"translateLandscape", "translateTreeItem", "translateTreeLabel", "translateTreeSeparator", "translateTreeDescription",
 	"translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation", "translateCoverageListing",
 	"translateDocCoverageListing", "translateCopyButton", "translateEmoji", "translateTaskListCheckbox",
-	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "COPY_ICONS"
+	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateLicenseFinding",
+	"translateOverrideJustification", "translateCanvasDrawing", "COPY_ICONS"
 ]
 
 _SVG = (
@@ -327,6 +328,70 @@ def depart_Abbreviation(translator: HTML5Translator, node: Abbreviation) -> None
 
 translateAbbreviation: tuple[visitFunc, departFunc] = (visit_Abbreviation, depart_Abbreviation)
 """Visit and depart function writing an :class:`~pyTooling.Sphinx.Node.Abbreviation` in HTML."""
+
+
+@export
+def visit_LicenseFinding(translator: HTML5Translator, node: LicenseFinding) -> None:
+	"""
+	Open a license finding in HTML: a ``<span>``, which the keyboard can focus, holding the warning sign.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The finding.
+	"""
+	translator.body.append(translator.starttag(
+		node, "span", "", CLASS="pytooling-finding", tabindex="0", role="note", **{"aria-label": node._LABEL}
+	))
+
+
+@export
+def depart_LicenseFinding(translator: HTML5Translator, node: LicenseFinding) -> None:
+	"""
+	Close a license finding in HTML, behind the box the stylesheet shows on hover or keyboard focus.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The finding.
+	"""
+	translator.body.append(
+		f'<span class="pytooling-finding-box" role="tooltip"><strong>{node._LABEL}:</strong> '
+		f'{translator.encode(node["note"])}</span></span>'
+	)
+
+
+translateLicenseFinding: tuple[visitFunc, departFunc] = (visit_LicenseFinding, depart_LicenseFinding)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.LicenseFinding` in HTML."""
+
+
+@export
+def visit_OverrideJustification(translator: HTML5Translator, node: OverrideJustification) -> None:
+	"""
+	Open an override's justification in HTML: a ``<span>``, which the keyboard can focus, holding the pencil.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The justification.
+	"""
+	translator.body.append(translator.starttag(
+		node, "span", "", CLASS="pytooling-justification", tabindex="0", role="note", **{"aria-label": node._LABEL}
+	))
+
+
+@export
+def depart_OverrideJustification(translator: HTML5Translator, node: OverrideJustification) -> None:
+	"""
+	Close an override's justification in HTML, behind the box the stylesheet shows on hover or keyboard focus.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The justification.
+	"""
+	translator.body.append(
+		f'<span class="pytooling-justification-box" role="tooltip"><strong>{node._LABEL}:</strong> '
+		f'{translator.encode(node["note"])}</span></span>'
+	)
+
+
+translateOverrideJustification: tuple[visitFunc, departFunc] = (
+	visit_OverrideJustification, depart_OverrideJustification
+)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.OverrideJustification` in HTML."""
 
 
 @export
@@ -668,3 +733,38 @@ translateFoldedSummary: tuple[visitFunc, departFunc] = (
 	visit_FoldedSummary, depart_FoldedSummary
 )
 """Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.FoldedSummary` in HTML."""
+
+
+@export
+def visit_CanvasDrawing(translator: HTML5Translator, node: CanvasDrawing) -> None:
+	"""
+	Write a drawing of the ``pytooling:canvas`` directive in HTML, completely: an ``<img>`` element showing the SVG image
+	:meth:`Canvas.WriteImage <pyTooling.Sphinx.Canvas.Canvas.WriteImage>` renders.
+
+	The image's ``id`` is the drawing's target, if it has one.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The drawing.
+	:raises SkipNode:  Always, so the node's children aren't visited.
+	"""
+	# pyTooling.Sphinx.Canvas imports the package, which imports this module
+	from pyTooling.Sphinx.Canvas import Canvas
+
+	source = Canvas.WriteImage(translator.builder, node, "svg")
+	translator.body.append(translator.emptytag(node, "img", "", src=source, alt=node["alt"], CLASS="pytooling-canvas"))
+
+	raise nodes.SkipNode
+
+
+@export
+def depart_CanvasDrawing(translator: HTML5Translator, node: CanvasDrawing) -> None:
+	"""
+	Close a drawing in HTML, which writes nothing: :func:`visit_CanvasDrawing` wrote it all.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The drawing.
+	"""
+
+
+translateCanvasDrawing: tuple[visitFunc, departFunc] = (visit_CanvasDrawing, depart_CanvasDrawing)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.CanvasDrawing` in HTML."""

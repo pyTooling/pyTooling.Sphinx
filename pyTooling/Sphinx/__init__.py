@@ -73,6 +73,7 @@ document of every project. This extension declares them once:
   * :rst:dir:`shields` - renders a project's badges from shields.io, in rows, from the coordinates its options
     state: the GitHub repository, the PyPI package, the licenses, the workflow and the documentation's URL.
   * :rst:dir:`tree` - draws a hierarchy written as an indented list as a tree, each node foldable in HTML.
+  * :rst:dir:`class-tree` - draws a part of a class hierarchy as a tree: the path to a class and its derived classes.
   * :rst:dir:`unicode-table` - lists icons with their Unicode names and code points, which HTML copies into the
     clipboard on a click; the script doing so is linked like the stylesheet.
   * :rst:dir:`abbreviations` - lists abbreviations, which the abbreviation roles refer to.
@@ -90,6 +91,11 @@ document of every project. This extension declares them once:
   * :rst:dir:`report:doc-coverage` and :rst:dir:`report:doc-coverage-legend` - a package's documentation coverage
     and its coverage levels; a package declared with ``pages`` gets a page per package and module
     (:class:`~pyTooling.Sphinx.DocCoverage.DocCoverageReportPages`), which the role ``:doccov:`` refers to.
+
+* the domain ``pytooling`` - drawings made with pyTooling's data models:
+
+  * :rst:dir:`pytooling:canvas` - a drawing built with :mod:`pyTooling.Cartesian2D` by the Python code in its content;
+    HTML gets an SVG image, LaTeX a PDF document, which needs the extra ``canvas`` (matplotlib).
 
 * the **nodes** the directives emit, listed in :data:`NODES` with their visitors per output format.
 
@@ -117,7 +123,7 @@ __author__ =            "Patrick Lehmann"
 __email__ =             "Paebbels@gmail.com"
 __copyright__ =         "2026-2026, Patrick Lehmann"
 __license__ =           "Apache License, Version 2.0"
-__version__ =           "1.1.0"
+__version__ =           "1.2.0"
 __keywords__ =          ["Sphinx", "Sphinx Extension", "Documentation", "Directive", "Role", "Domain", "docutils"]
 __project_url__ =       "https://github.com/pyTooling/pyTooling.Sphinx"
 __documentation_url__ = "https://pyTooling.github.io/pyTooling.Sphinx"
@@ -155,17 +161,21 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateLineBreak as translateLineBreakAsHTML, \
                                     translateReportIndentation as translateReportIndentationAsHTML, \
                                     translateTaskListCheckbox as translateTaskListCheckboxAsHTML, \
-                                    translateFoldedDependencies, translateFoldedSummary
+                                    translateFoldedDependencies, translateFoldedSummary, translateLicenseFinding, \
+                                    translateOverrideJustification, \
+                                    translateCanvasDrawing as translateCanvasDrawingAsHTML
 from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLaTeX, \
                                     translateCoverageListing as translateCoverageListingAsLaTeX, \
                                     translateDocCoverageListing as translateDocCoverageListingAsLaTeX, \
                                     translateLineBreak as translateLineBreakAsLaTeX, \
                                     translateReportIndentation as translateReportIndentationAsLaTeX, \
-                                    translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX
+                                    translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX, \
+                                    translateCanvasDrawing as translateCanvasDrawingAsLaTeX
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
                                     CopyButton, CoverageListing, DocCoverageListing, TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
-                                    FoldedDependencies, FoldedSummary
+                                    FoldedDependencies, FoldedSummary, LicenseFinding, OverrideJustification, \
+                                    CanvasDrawing
 
 
 __all__ = [
@@ -208,29 +218,33 @@ reach every output format instead of only HTML - see :func:`~pyTooling.Sphinx.Ro
 """
 
 NODES: tuple[RegisteredNode, ...] = (
-	{"name": "TreeItem",           "node": TreeItem,           "html": translateTreeItem},
-	{"name": "TreeLabel",          "node": TreeLabel,          "html": translateTreeLabel},
-	{"name": "TreeSeparator",      "node": TreeSeparator,      "html": translateTreeSeparator},
-	{"name": "TreeDescription",    "node": TreeDescription,    "html": translateTreeDescription},
-	{"name": "TreeLegend",         "node": TreeLegend,         "html": translateTreeLegend},
-	{"name": "TreeLegendItem",     "node": TreeLegendItem,     "html": translateTreeLegendItem},
-	{"name": "CopyButton",         "node": CopyButton,         "html": translateCopyButton},
-	{"name": "Abbreviation",       "node": Abbreviation,       "html": translateAbbreviation},
-	{"name": "Landscape",          "node": Landscape,          "html": translateLandscapeAsHTML,
+	{"name": "TreeItem",              "node": TreeItem,              "html": translateTreeItem},
+	{"name": "TreeLabel",             "node": TreeLabel,             "html": translateTreeLabel},
+	{"name": "TreeSeparator",         "node": TreeSeparator,         "html": translateTreeSeparator},
+	{"name": "TreeDescription",       "node": TreeDescription,       "html": translateTreeDescription},
+	{"name": "TreeLegend",            "node": TreeLegend,            "html": translateTreeLegend},
+	{"name": "TreeLegendItem",        "node": TreeLegendItem,        "html": translateTreeLegendItem},
+	{"name": "CopyButton",            "node": CopyButton,            "html": translateCopyButton},
+	{"name": "Abbreviation",          "node": Abbreviation,          "html": translateAbbreviation},
+	{"name": "Landscape",             "node": Landscape,             "html": translateLandscapeAsHTML,
 	 "latex": translateLandscapeAsLaTeX},
-	{"name": "CoverageListing",    "node": CoverageListing,    "html": translateCoverageListingAsHTML,
+	{"name": "CoverageListing",       "node": CoverageListing,       "html": translateCoverageListingAsHTML,
 	 "latex": translateCoverageListingAsLaTeX},
-	{"name": "DocCoverageListing", "node": DocCoverageListing, "html": translateDocCoverageListingAsHTML,
+	{"name": "DocCoverageListing",    "node": DocCoverageListing,    "html": translateDocCoverageListingAsHTML,
 	 "latex": translateDocCoverageListingAsLaTeX},
-	{"name": "Emoji",              "node": Emoji,              "html": translateEmoji},
-	{"name": "TaskListCheckbox",   "node": TaskListCheckbox,   "html": translateTaskListCheckboxAsHTML,
+	{"name": "Emoji",                 "node": Emoji,                 "html": translateEmoji},
+	{"name": "TaskListCheckbox",      "node": TaskListCheckbox,      "html": translateTaskListCheckboxAsHTML,
 	 "latex": translateTaskListCheckboxAsLaTeX},
-	{"name": "LineBreak",          "node": LineBreak,          "html": translateLineBreakAsHTML,
+	{"name": "LineBreak",             "node": LineBreak,             "html": translateLineBreakAsHTML,
 	 "latex": translateLineBreakAsLaTeX},
-	{"name": "ReportIndentation",  "node": ReportIndentation,  "html": translateReportIndentationAsHTML,
+	{"name": "ReportIndentation",     "node": ReportIndentation,     "html": translateReportIndentationAsHTML,
 	 "latex": translateReportIndentationAsLaTeX},
-	{"name": "FoldedDependencies", "node": FoldedDependencies, "html": translateFoldedDependencies},
-	{"name": "FoldedSummary",      "node": FoldedSummary,      "html": translateFoldedSummary},
+	{"name": "FoldedDependencies",    "node": FoldedDependencies,    "html": translateFoldedDependencies},
+	{"name": "FoldedSummary",         "node": FoldedSummary,         "html": translateFoldedSummary},
+	{"name": "LicenseFinding",        "node": LicenseFinding,        "html": translateLicenseFinding},
+	{"name": "OverrideJustification", "node": OverrideJustification, "html": translateOverrideJustification},
+	{"name": "CanvasDrawing",         "node": CanvasDrawing,         "html": translateCanvasDrawingAsHTML,
+	 "latex": translateCanvasDrawingAsLaTeX},
 )
 """
 The nodes the extension registers, each with its visitors per output format.
@@ -963,6 +977,27 @@ class ReportDomain(Domain):
 
 
 @export
+class PyToolingDomain(Domain):
+	"""
+	The Sphinx domain ``pytooling``, holding the directives drawing with pyTooling's data models.
+
+	Its directive :rst:dir:`pytooling:canvas` (:class:`~pyTooling.Sphinx.Canvas.Canvas`) is registered by :func:`setup`.
+	The domain keeps no data: it has no objects to refer to.
+	"""
+
+	name =  "pytooling"  #: Name of the domain, the prefix of its directives.
+	label = "pyTooling"  #: Name of the domain, as displayed.
+
+	def merge_domaindata(self, docnames: Iterable[str], otherdata: dict[str, Any]) -> None:
+		"""
+		Take over the data a parallel reader collected for its documents, which is none.
+
+		:param docnames:  Names of the documents the other reader read.
+		:param otherdata: The other reader's domain data.
+		"""
+
+
+@export
 def checkReportConfiguration(sphinx: Sphinx, config: Config) -> None:
 	"""
 	Call-back for Sphinx' ``config-inited`` event, checking the reports' configuration values and loading their settings.
@@ -1014,7 +1049,7 @@ def readReports(sphinx: Sphinx) -> None:
 @export
 def setup(sphinx: Sphinx) -> dict[str, Any]:
 	"""
-	Register the roles, the nodes, the directives and the domain ``report`` with Sphinx.
+	Register the roles, the nodes, the directives and the domains ``report`` and ``pytooling`` with Sphinx.
 
 	The modules are imported here rather than with the package, and none of them imports an optional dependency at
 	module level - e.g. pyEDAA.Reports is imported only when a report is read - so the extension works without them.
@@ -1024,21 +1059,24 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	"""
 	from pyTooling.Sphinx.Abbreviation      import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
 	                                               AbbreviationDomain, AbbreviationRole, Abbreviations
+	from pyTooling.Sphinx.Canvas            import Canvas, ReplaceCanvasDrawings
+	from pyTooling.Sphinx.ClassTree         import ClassTree
 	from pyTooling.Sphinx.CodeCoverage      import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
 	                                               CodeCoverageBase, CodeCoverageLegend, FileCoverage
 	from pyTooling.Sphinx.CodeCoveragePages import CodeCoverageReportPages
 	from pyTooling.Sphinx.CondensedClass    import CondensedClass
 	from pyTooling.Sphinx.DependencyTable   import CONFIG_PREFIX, PROJECT_ROOT_CONFIG, DependencyTable, \
-	                                               ReplaceFoldedDependencies, prepareEntrypoints, reportBuildTime
+	                                               ReplaceFoldedDependencies, ReplaceOverrideNotes, \
+	                                               prepareEntrypoints, reportBuildTime
 	from pyTooling.Sphinx.DocCoverage       import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
 	                                               DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
 	from pyTooling.Sphinx.ExternalLink      import CONFIG_PREFIX as EXTERNAL_LINK_PREFIX, BaseExternalLinkTransform, \
 	                                               MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
 	                                               AddDownloadSizes, checkExternalLinkConfiguration
 	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
-	from pyTooling.Sphinx.Roles             import BREAK_ROLES, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
-	                                               pythonCodeRole, styleRole
-	from pyTooling.Sphinx.Shields           import Shields
+	from pyTooling.Sphinx.Roles             import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
+	                                               doiRole, pythonCodeRole, styleRole
+	from pyTooling.Sphinx.Shields           import Shields, checkVectorBadges
 	from pyTooling.Sphinx.Tree              import RemoveTreeLegends, Tree
 	from pyTooling.Sphinx.UnicodeTable      import RemoveUnicodeGlyphs, UnicodeTable
 	from pyTooling.Sphinx.Unittest          import CONFIG_PREFIX as UNITTEST_PREFIX, UnittestSummary
@@ -1053,6 +1091,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.add_role(roleName, breakRole)
 
 	sphinx.add_role(PYTHON_CODE_ROLE, pythonCodeRole)
+	sphinx.add_role(DOI_ROLE, doiRole)
 
 	# the abbreviation roles outside their domain too, as LaTeX' 'acro' names them: ':acs:', not ':abbreviation:acs:'
 	sphinx.add_domain(AbbreviationDomain)
@@ -1068,6 +1107,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_directive("xmlschema-graph", XMLSchemaGraph)
 	sphinx.add_directive("shields", Shields)
 	sphinx.add_directive("tree", Tree)
+	sphinx.add_directive("class-tree", ClassTree)
 	sphinx.add_directive("unicode-table", UnicodeTable)
 	sphinx.add_directive("abbreviations", Abbreviations)
 
@@ -1084,6 +1124,9 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	for directiveName, directive in reportDirectives.items():
 		sphinx.add_directive_to_domain(ReportDomain.name, directiveName, directive)
 
+	sphinx.add_domain(PyToolingDomain)
+	sphinx.add_directive_to_domain(PyToolingDomain.name, "canvas", Canvas)
+
 	for registeredNode in NODES:
 		if "latex" in registeredNode:
 			sphinx.add_node(registeredNode["node"], html=registeredNode["html"], latex=registeredNode["latex"])
@@ -1097,8 +1140,10 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_post_transform(FixLatexTableWidths)
 	sphinx.add_post_transform(RemoveTreeLegends)
 	sphinx.add_post_transform(ReplaceFoldedDependencies)
+	sphinx.add_post_transform(ReplaceOverrideNotes)
 	sphinx.add_post_transform(RemoveUnicodeGlyphs)
 	sphinx.add_post_transform(RasterizeShieldsBadges)
+	sphinx.add_post_transform(ReplaceCanvasDrawings)
 
 	sphinx.setup_extension("sphinx.ext.graphviz")
 	sphinx.setup_extension("sphinx.ext.imgconverter")
@@ -1138,6 +1183,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("build-finished", reportBuildTime)
 	sphinx.connect("builder-inited", installStaticFiles)
 	sphinx.connect("builder-inited", installLaTeXPackage)
+	sphinx.connect("doctree-resolved", checkVectorBadges)
 
 	# The extension's version is the package's, so a second number to keep in step would only ever disagree.
 	return {"version": __version__, "parallel_read_safe": True, "parallel_write_safe": True}

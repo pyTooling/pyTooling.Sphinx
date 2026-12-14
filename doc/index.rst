@@ -105,6 +105,9 @@ Roles and Directives
   |rarr| A project's badges from shields.io, in rows.
 :ref:`tree <DIR/Tree>`
   |rarr| A hierarchy, written as an indented list, drawn as a tree with foldable nodes.
+:ref:`class-tree <DIR/ClassTree>`
+  |rarr| A part of a class hierarchy - the path to a class and the classes derived from it -, read from the classes and
+  drawn as a tree.
 :ref:`unicode-table <DIR/UnicodeTable>`
   |rarr| Icons with their Unicode names and code points, computed from the icons; in HTML, a button copies an icon or
   its code points. :ref:`DIR/Tree/CommonIcons` lists icons commonly used in a tree.
@@ -125,6 +128,12 @@ Roles and Directives
   :ref:`:cov: <DIR/CodeCoverage/Role>`.
 :ref:`report:doc-coverage <DIR/DocCoverage>`
   |rarr| A package's documentation coverage, per package and module, and a legend of its coverage levels.
+
+.. rubric:: Directives of domain ``pytooling``
+
+:ref:`pytooling:canvas <DIR/Canvas>`
+  |rarr| A drawing built by Python code with pyTooling's 2D drawing model: an SVG image in HTML, a PDF document in
+  LaTeX (extra ``canvas``).
 
 .. rubric:: Links
 
@@ -197,6 +206,7 @@ License
    Roles/Style
    Roles/PythonCode
    Roles/Breaks
+   Roles/DOI
 
 .. toctree::
    :caption: Directives
@@ -208,8 +218,10 @@ License
    Directives/XMLSchemaGraph
    Directives/Shields
    Directives/Tree
+   Directives/ClassTree
    Directives/UnicodeTable
    Directives/Abbreviations
+   Directives/Canvas
 
 .. toctree::
    :caption: Reports

@@ -35,7 +35,7 @@ A node is a class here; the functions writing it are in a module per output form
 and :mod:`~pyTooling.Sphinx.LaTeX` - and :data:`~pyTooling.Sphinx.NODES` pairs both for :func:`~pyTooling.Sphinx.setup`.
 A node without visitors for a format is written by the visitors of its base-class there.
 """
-from typing               import Any, Callable, NotRequired, TypedDict
+from typing               import Any, Callable, ClassVar, NotRequired, TypedDict
 
 from docutils             import nodes
 
@@ -169,6 +169,39 @@ class Abbreviation(nodes.abbreviation):
 
 
 @export
+class OverrideNote(nodes.inline):
+	"""
+	A sign beside an entry of a dependency table, which HTML draws with a box showing what a license override states
+	about the entry, on hover or keyboard focus.
+
+	Attribute ``note`` holds the text the override states. The node's text is the sign. LaTeX, text, manual pages and
+	Texinfo have no hover: :class:`~pyTooling.Sphinx.DependencyTable.ReplaceOverrideNotes` turns the node into a footnote
+	there, which opens with the label of the node's kind, as the box does.
+	"""
+
+	_LABEL: ClassVar[str]  #: Label opening the box and the footnote, naming what the note is.
+
+
+@export
+class LicenseFinding(OverrideNote):
+	"""
+	A warning sign beside a license, whose note is the finding: a caveat on the license.
+	"""
+
+	_LABEL: ClassVar[str] = "Finding"  #: Label opening the box and the footnote.
+
+
+@export
+class OverrideJustification(OverrideNote):
+	"""
+	A pencil beside a license or a repository link stated by a license override, whose note is the override's
+	justification.
+	"""
+
+	_LABEL: ClassVar[str] = "Stated by hand"  #: Label opening the box and the footnote.
+
+
+@export
 class Landscape(nodes.container):
 	"""
 	A container whose content LaTeX puts on landscape pages; HTML writes the content only.
@@ -271,4 +304,15 @@ class FoldedSummary(nodes.paragraph):
 	"""
 	The summary of a duplicate's folded dependencies: how many there are, and a link to the line showing them; HTML
 	draws it as the ``<summary>`` of the :class:`FoldedDependencies`'s ``<details>`` element.
+	"""
+
+
+@export
+class CanvasDrawing(nodes.General, nodes.Element):
+	"""
+	A drawing of the ``pytooling:canvas`` directive: the Python code drawing it, which a format's visitor runs and renders
+	into an image file - HTML into an SVG image, LaTeX into a PDF document.
+
+	Attribute ``code`` holds the code, ``filename`` the file name the code is compiled with, ``margin`` the space around
+	the drawing, and ``alt`` the alternative text.
 	"""

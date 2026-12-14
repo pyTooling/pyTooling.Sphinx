@@ -96,6 +96,22 @@ Options
       Where the documentation is published. ``github-pages`` is the GitHub Pages site of
       :rst:dir:`shields:github`; any other value is an ``http://`` or ``https://`` URL.
 
+   .. rst:directive:option:: format: auto | raster | vector | png | svg
+
+      The image format of the badges. Default: ``auto``.
+
+      ``auto``
+        |rarr| the vector format for HTML, the raster format for LaTeX: the badges are emitted twice, each wrapped in
+        an :rst:dir:`only` node. Other builders, e.g. ``text`` or ``man``, get no badge.
+      ``raster`` or ``vector``
+        |rarr| the format of that category the badge's source picks; for shields.io, PNG or SVG.
+      ``png`` or ``svg``
+        |rarr| exactly that file format.
+
+      Any value but ``auto`` emits the badges once, without an :rst:dir:`only` node, so every builder gets the same
+      image - other builders get badges too. A format the badge's source doesn't serve is an error. See
+      :ref:`DIR/Shields/Output`.
+
    .. rst:directive:option:: class: <CSS classes>
 
       Additional CSS classes on the rows.
@@ -186,11 +202,45 @@ A ``github:`` link, a license GitHub reports, and ``github-pages`` need :rst:dir
 
 .. _DIR/Shields/Output:
 
-HTML and LaTeX
-**************
+Image formats
+*************
 
-The directive emits both variants, each wrapped in an :rst:dir:`only` node: HTML embeds the SVG from
-``img.shields.io``, LaTeX the PNG from ``raster.shields.io`` - a PDF cannot embed an SVG.
+By default, ``:format: auto``, the directive emits both variants, each wrapped in an :rst:dir:`only` node: HTML embeds
+the SVG from ``img.shields.io``, LaTeX the PNG from ``raster.shields.io`` - a PDF cannot embed an SVG.
+
+``raster`` and ``vector`` name a category rather than a file format: the badge's source picks its format of that
+category. shields.io serves one format of each, PNG and SVG; a source serving another one, e.g. WebP, is chosen
+through the category without a new value.
+
+.. rubric:: SVG in LaTeX
+
+LaTeX includes an SVG image only through a converter extension, which runs a program. pyTooling.Sphinx loads
+``sphinx.ext.imgconverter``; another converter extension may be loaded in addition:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 30 30
+
+   * - Extension
+     - Configuration value
+     - Default program
+   * - ``sphinx.ext.imgconverter``
+     - ``image_converter``
+     - ``convert`` (ImageMagick 6), ``magick`` on Windows (ImageMagick 7)
+   * - ``sphinxcontrib.rsvgconverter``
+     - ``rsvg_converter_bin``
+     - ``rsvg-convert``
+   * - ``sphinxcontrib.inkscapeconverter``
+     - ``inkscape_converter_bin``
+     - ``inkscape``
+   * - ``sphinxcontrib.cairosvgconverter``
+     - none
+     - none, the Python library CairoSVG converts
+
+Each loaded converter extension tries in turn, so one program found on ``PATH`` is enough; with
+``sphinxcontrib.cairosvgconverter`` loaded, no program is needed. If none is found, a LaTeX
+build of badges in a vector format warns at the directive, naming each program and its configuration value, with type
+``pyTooling`` and subtype ``shields``, and continues.
 
 
 .. _DIR/Shields/Errors:
