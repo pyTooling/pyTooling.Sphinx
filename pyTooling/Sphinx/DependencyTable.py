@@ -211,11 +211,11 @@ OPERATOR_SYMBOLS = (("<=", "≤"), (">=", "≥"), ("!=", "≠"), ("==", "="))
 _DROPPED_OPERATORS = ("<", "<=", "!=")
 """Operators a simplified constraint drops: an upper bound and an exclusion say what is *not* required."""
 
-_WARNING_SIGN = "\u26a0"
-"""The sign a license finding is shown as: U+26A0 WARNING SIGN."""
+_FINDING_ICON = "\u26a0"
+"""The icon a license finding is shown as: U+26A0 WARNING SIGN."""
 
-_LOWER_RIGHT_PENCIL = "\u270e"
-"""The sign a license or repository link stated by a license override is shown as: U+270E LOWER RIGHT PENCIL."""
+_JUSTIFICATION_ICON = "\u270e"
+"""The icon a license or repository link stated by a license override is shown as: U+270E LOWER RIGHT PENCIL."""
 
 TABLE_COLUMNS = (("Package", 3), ("Version", 1), ("License", 2), ("Dependencies", 4))
 """The table's columns, as ``(title, relative width)``."""
@@ -1302,7 +1302,7 @@ class DependencyTable(BaseDirective):
 			(justification := project.RepositoryJustification) is not None
 		):
 			paragraph += nodes.Text(" ")
-			paragraph += OverrideJustification("", _LOWER_RIGHT_PENCIL, note=justification)
+			paragraph += OverrideJustification("", _JUSTIFICATION_ICON, note=justification)
 
 		return entry
 
@@ -1367,11 +1367,11 @@ class DependencyTable(BaseDirective):
 
 		if release.LicenseJustification is not None:
 			paragraph += nodes.Text(" ")
-			paragraph += OverrideJustification("", _LOWER_RIGHT_PENCIL, note=release.LicenseJustification)
+			paragraph += OverrideJustification("", _JUSTIFICATION_ICON, note=release.LicenseJustification)
 
 		if release.Finding is not None:
 			paragraph += nodes.Text(" ")
-			paragraph += LicenseFinding("", _WARNING_SIGN, note=release.Finding)
+			paragraph += LicenseFinding("", _FINDING_ICON, note=release.Finding)
 
 		return entry
 
