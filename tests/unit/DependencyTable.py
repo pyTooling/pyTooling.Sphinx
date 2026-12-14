@@ -59,10 +59,11 @@ from pyTooling.Sphinx                 import SphinxExtensionError
 from pyTooling.Sphinx.DependencyTable import DependencyFormat, DependencyTable, VersionFormat, \
                                              formatUnresolvedLicenses, DependencyCollector, prepareEntrypoints, \
                                              readEntrypoints, DuplicateFormat, DuplicateMatch, \
-                                             ReplaceFoldedDependencies, ReplaceLicenseFindings, reportBuildTime, \
-                                             _COLLECTORS, _MergeRequirements, _WarningSubtype
-from pyTooling.Sphinx.HTML            import depart_LicenseFinding, visit_LicenseFinding
-from pyTooling.Sphinx.Node            import FoldedDependencies, LicenseFinding
+                                             ReplaceFoldedDependencies, ReplaceOverrideNotes, ReplaceLicenseFindings, \
+                                             reportBuildTime, _COLLECTORS, _MergeRequirements, _WarningSubtype
+from pyTooling.Sphinx.HTML            import depart_LicenseFinding, depart_OverrideJustification, \
+                                             visit_LicenseFinding, visit_OverrideJustification
+from pyTooling.Sphinx.Node            import FoldedDependencies, LicenseFinding, OverrideJustification
 from pyTooling.Testing                import Testcase, testsuite, testcase
 
 
@@ -1649,17 +1650,36 @@ def _licenseWarning(name: str) -> UnknownLicenseWarning:
 	return warning
 
 
-def _releaseWithFinding(finding: Nullable[str]) -> SimpleNamespace:
+def _releaseWithFinding(finding: Nullable[str], justification: Nullable[str] = None) -> SimpleNamespace:
 	"""
 	Return a stand-in for a release whose license resolved, with a finding or without.
 
-	:param finding: The finding, or ``None``.
-	:returns:       The stand-in, answering what the License column reads.
+	:param finding:       The finding, or ``None``.
+	:param justification: Optional, the justification of a license stated by hand, or ``None``.
+	:returns:             The stand-in, answering what the License column reads.
 	"""
 	return SimpleNamespace(
 		Licenses=(SimpleNamespace(Name="BSD 3-Clause \"New\" or \"Revised\" License"),),
 		LicenseURL="https://github.com/tartley/colorama/blob/master/LICENSE.txt",
+		LicenseJustification=justification,
 		Finding=finding
+	)
+
+
+def _projectWithRepository(justification: Nullable[str], documentationURL: Nullable[str] = None) -> SimpleNamespace:
+	"""
+	Return a stand-in for a project whose repository is known, stated by hand or published.
+
+	:param justification:    The justification of a repository stated by hand, or ``None``.
+	:param documentationURL: Optional, the URL of the documentation, or ``None``.
+	:returns:                The stand-in, answering what the Package column reads.
+	"""
+	return SimpleNamespace(
+		Name="colorama",
+		DocumentationURL=documentationURL,
+		RepositoryURL="https://github.com/tartley/colorama",
+		RepositoryJustification=justification,
+		URL="https://pypi.org/project/colorama/"
 	)
 
 
@@ -1681,7 +1701,7 @@ class LicenseFindings(Testcase):
 		self.assertIsInstance(paragraph[0], nodes.reference)
 		self.assertIsInstance(paragraph[2], LicenseFinding)
 		self.assertEqual("\u26a0", paragraph[2].astext())
-		self.assertEqual("LICENSE.txt rewords the third clause.", paragraph[2]["finding"])
+		self.assertEqual("LICENSE.txt rewords the third clause.", paragraph[2]["note"])
 
 	@testcase("No finding, no sign")
 	def NoFinding(self) -> None:
@@ -1702,7 +1722,7 @@ class LicenseFindings(Testcase):
 
 		Writes a finding with the visit and depart functions into a stand-in translator and checks the markup.
 		"""
-		finding = LicenseFinding("", "\u26a0", finding="Clause 3 says <those>.")
+		finding = LicenseFinding("", "\u26a0", note="Clause 3 says <those>.")
 		translator = SimpleNamespace(
 			body=[],
 			encode=html_escape,
@@ -1728,7 +1748,7 @@ class LicenseFindings(Testcase):
 		In a tree assembling several documents, a finding is numbered within the document it was written in.
 
 		Builds a tree of two documents, 'index' with a footnote numbered 1 and 'usage' holding a table with a finding,
-		runs ReplaceLicenseFindings, and checks the footnote is 'usage''s number 1.
+		runs ReplaceOverrideNotes, and checks the footnote is 'usage''s number 1.
 		"""
 		document =              new_document("<test>")
 		document.settings.env = SimpleNamespace(docname="index")
@@ -1738,7 +1758,7 @@ class LicenseFindings(Testcase):
 			"", DependencyTable._LicenseEntry(_releaseWithFinding("A finding."))[0]
 		)))))
 
-		ReplaceLicenseFindings(document).run()
+		ReplaceOverrideNotes(document).run()
 
 		reference = next(iter(document.findall(nodes.footnote_reference)))
 		self.assertEqual("1", reference.astext())
@@ -1751,8 +1771,8 @@ class LicenseFindings(Testcase):
 		LaTeX, text, manual pages and Texinfo get a footnote reference in place of each sign, the footnotes after the
 		table, numbered on from the document's footnotes.
 
-		Builds a table of two rows with a finding each after a footnote numbered 1, runs ReplaceLicenseFindings, and
-		checks references, footnotes, numbers and links.
+		Builds a table of two rows with a finding each after a footnote numbered 1, runs ReplaceOverrideNotes, and
+		checks references, footnotes, numbers, labels and links.
 		"""
 		document =              new_document("<test>")
 		document.settings.env = SimpleNamespace(docname="index")
@@ -1764,7 +1784,7 @@ class LicenseFindings(Testcase):
 		document += nodes.table("", nodes.tgroup("", tableBody))
 		document += nodes.paragraph(text="After the table.")
 
-		ReplaceLicenseFindings(document).run()
+		ReplaceOverrideNotes(document).run()
 
 		references = list(document.findall(nodes.footnote_reference))
 		footnotes =  [node for node in document.children if isinstance(node, nodes.footnote)][1:]
@@ -1772,7 +1792,11 @@ class LicenseFindings(Testcase):
 		self.assertEqual(0, len(list(document.findall(LicenseFinding))))
 		self.assertEqual(["2", "3"], [reference.astext() for reference in references])
 		self.assertEqual(["2", "3"], [footnote[0].astext() for footnote in footnotes])
-		self.assertEqual(["First finding.", "Second finding."], [footnote[1].astext() for footnote in footnotes])
+		self.assertEqual(
+			["Finding: First finding.", "Finding: Second finding."], [footnote[1].astext() for footnote in footnotes]
+		)
+		self.assertEqual(["Finding:", "Finding:"], [footnote[1][0].astext() for footnote in footnotes])
+		self.assertEqual([nodes.strong, nodes.strong], [type(footnote[1][0]) for footnote in footnotes])
 		self.assertEqual([footnote["ids"][0] for footnote in footnotes], [reference["refid"] for reference in references])
 		self.assertEqual(
 			[[reference["ids"][0]] for reference in references], [footnote["backrefs"] for footnote in footnotes]
@@ -1782,7 +1806,210 @@ class LicenseFindings(Testcase):
 			[nodes.footnote, nodes.table, nodes.footnote, nodes.footnote, nodes.paragraph],
 			[type(node) for node in document.children]
 		)
-		self.assertEqual(("latex", "text", "man", "texinfo"), ReplaceLicenseFindings.formats)
+		self.assertEqual(("latex", "text", "man", "texinfo"), ReplaceOverrideNotes.formats)
+
+	@testcase("Deprecated name of the post-transform")
+	def DeprecatedName(self) -> None:
+		"""
+		'ReplaceLicenseFindings' is the deprecated name of 'ReplaceOverrideNotes': creating it warns, it still works.
+
+		Builds a table with a finding, creates the post-transform by its old name, checks the warning and its message,
+		runs it, and checks the finding became a footnote.
+		"""
+		document =              new_document("<test>")
+		document.settings.env = SimpleNamespace(docname="index")
+		document += nodes.table("", nodes.tgroup("", nodes.tbody("", nodes.row("", nodes.entry(
+			"", DependencyTable._LicenseEntry(_releaseWithFinding("A finding."))[0]
+		)))))
+
+		with self.assertWarns(DeprecationWarning) as context:
+			transform = ReplaceLicenseFindings(document)
+
+		transform.run()
+
+		self.assertTrue(issubclass(ReplaceLicenseFindings, ReplaceOverrideNotes))
+		self.assertEqual(
+			"Post-transform 'ReplaceLicenseFindings' is deprecated since pyTooling.Sphinx v1.3.0, "
+			"use 'ReplaceOverrideNotes'. It's removed in pyTooling.Sphinx v2.",
+			str(context.warning)
+		)
+		self.assertEqual(0, len(list(document.findall(LicenseFinding))))
+		self.assertEqual(1, len(list(document.findall(nodes.footnote))))
+
+
+@testsuite("Override justifications")
+class OverrideJustifications(Testcase):
+	"""A license or repository link stated by hand is marked by a pencil in HTML and a footnote without a hover."""
+
+	@testcase("Pencil after the license")
+	def License(self) -> None:
+		"""
+		A release whose license is stated by hand gets an OverrideJustification after the linked license name.
+
+		Renders the License column of a release with a justification and checks the paragraph: the link, a space, the
+		pencil holding the justification.
+		"""
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None, "Only the classifier 'BSD License'."))
+
+		paragraph = entry[0]
+		self.assertEqual(3, len(paragraph))
+		self.assertIsInstance(paragraph[0], nodes.reference)
+		self.assertEqual(" ", paragraph[1].astext())
+		self.assertIsInstance(paragraph[2], OverrideJustification)
+		self.assertEqual("\u270e", paragraph[2].astext())
+		self.assertEqual("Only the classifier 'BSD License'.", paragraph[2]["note"])
+
+	@testcase("Pencil, then warning sign")
+	def LicenseAndFinding(self) -> None:
+		"""
+		A license stated by hand with a finding gets both signs, the pencil first.
+
+		Renders the License column of a release with a justification and a finding and checks the order of the paragraph's
+		children.
+		"""
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding("A finding.", "A justification."))
+
+		paragraph = entry[0]
+		self.assertEqual(5, len(paragraph))
+		self.assertIsInstance(paragraph[2], OverrideJustification)
+		self.assertIsInstance(paragraph[4], LicenseFinding)
+		self.assertEqual("A justification.", paragraph[2]["note"])
+		self.assertEqual("A finding.", paragraph[4]["note"])
+
+	@testcase("No justification, no pencil")
+	def NoLicenseJustification(self) -> None:
+		"""
+		A release whose license isn't stated by hand gets the license alone.
+
+		Renders the License column of a release without a justification and checks no OverrideJustification is in it.
+		"""
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None, None))
+
+		self.assertEqual(0, len(list(entry.findall(OverrideJustification))))
+		self.assertEqual("BSD 3-Clause \"New\" or \"Revised\" License", entry.astext())
+
+	@testcase("Pencil after the name linked to the repository")
+	def Repository(self) -> None:
+		"""
+		A name linked to a repository stated by hand gets an OverrideJustification after the name and its extras.
+
+		Renders the Package column of a project without documentation, whose repository has a justification, and checks
+		the paragraph: the link to the repository, the extras, a space, the pencil holding the justification.
+		"""
+		project = _projectWithRepository("PyPI names the homepage only.")
+		entry =   DependencyTable._PackageEntry(Requirement("colorama[test]"), project)
+
+		paragraph = entry[0]
+		self.assertEqual(4, len(paragraph))
+		self.assertIsInstance(paragraph[0], nodes.reference)
+		self.assertEqual("https://github.com/tartley/colorama", paragraph[0]["refuri"])
+		self.assertEqual("[test]", paragraph[1].astext())
+		self.assertEqual(" ", paragraph[2].astext())
+		self.assertIsInstance(paragraph[3], OverrideJustification)
+		self.assertEqual("\u270e", paragraph[3].astext())
+		self.assertEqual("PyPI names the homepage only.", paragraph[3]["note"])
+
+	@testcase("No pencil after a name linked to the documentation")
+	def RepositoryNotLinked(self) -> None:
+		"""
+		A name linked to the documentation doesn't show the repository, so the repository's justification isn't shown.
+
+		Renders the Package column of a project with documentation, whose repository has a justification, and checks no
+		OverrideJustification is in it.
+		"""
+		project = _projectWithRepository("PyPI names the homepage only.", "https://github.com/tartley/colorama#readme")
+		entry =   DependencyTable._PackageEntry(Requirement("colorama"), project)
+
+		self.assertEqual("https://github.com/tartley/colorama#readme", entry[0][0]["refuri"])
+		self.assertEqual(0, len(list(entry.findall(OverrideJustification))))
+
+	@testcase("No justification, no pencil after the name")
+	def NoRepositoryJustification(self) -> None:
+		"""
+		A name linked to a published repository gets the name alone; so does a package the index doesn't know.
+
+		Renders the Package column of a project whose repository has no justification, and of an unknown project, and
+		checks no OverrideJustification is in either.
+		"""
+		published = DependencyTable._PackageEntry(Requirement("colorama"), _projectWithRepository(None))
+		unknown =   DependencyTable._PackageEntry(Requirement("colorama"), None)
+
+		self.assertEqual(0, len(list(published.findall(OverrideJustification))))
+		self.assertEqual(0, len(list(unknown.findall(OverrideJustification))))
+		self.assertEqual("colorama", published.astext())
+		self.assertEqual("colorama", unknown.astext())
+
+	@testcase("HTML: a box on hover")
+	def HTML(self) -> None:
+		"""
+		HTML writes the pencil in a focusable span, followed by the box with the escaped justification.
+
+		Writes a justification with the visit and depart functions into a stand-in translator and checks the markup.
+		"""
+		justification = OverrideJustification("", "\u270e", note="Only the classifier <BSD License>.")
+		translator = SimpleNamespace(
+			body=[],
+			encode=html_escape,
+			starttag=lambda node, tag, suffix, **attributes: (
+				f"<{tag} " + " ".join(f'{name.lower()}="{value}"' for name, value in attributes.items()) + ">"
+			)
+		)
+
+		visit_OverrideJustification(translator, justification)
+		translator.body.append(justification.astext())
+		depart_OverrideJustification(translator, justification)
+
+		self.assertEqual(
+			'<span class="pytooling-justification" tabindex="0" role="note" aria-label="Stated by hand">\u270e'
+			'<span class="pytooling-justification-box" role="tooltip"><strong>Stated by hand:</strong> '
+			'Only the classifier &lt;BSD License&gt;.</span></span>',
+			"".join(translator.body)
+		)
+
+	@testcase("Footnotes of both kinds")
+	def Footnotes(self) -> None:
+		"""
+		Without a hover, a license's justification and finding share one footnote, each opening with its label; a
+		repository's justification gets its own.
+
+		Builds a table of one row whose license has a justification and a finding, and a row whose name links to a
+		repository stated by hand, runs ReplaceOverrideNotes, and checks the license cell, references, numbers and
+		footnote texts.
+		"""
+		document =              new_document("<test>")
+		document.settings.env = SimpleNamespace(docname="index")
+
+		tableBody = nodes.tbody()
+		tableBody += nodes.row("", nodes.entry("", DependencyTable._LicenseEntry(
+			_releaseWithFinding("A finding.", "A justification.")
+		)[0]))
+		tableBody += nodes.row("", nodes.entry("", DependencyTable._PackageEntry(
+			Requirement("colorama"), _projectWithRepository("PyPI names the homepage only.")
+		)[0]))
+		document += nodes.table("", nodes.tgroup("", tableBody))
+
+		ReplaceOverrideNotes(document).run()
+
+		licenseParagraph = tableBody[0][0][0]
+		references =       list(document.findall(nodes.footnote_reference))
+		footnotes =        [node for node in document.children if isinstance(node, nodes.footnote)]
+
+		self.assertEqual(0, len(list(document.findall(OverrideJustification))))
+		self.assertEqual(0, len(list(document.findall(LicenseFinding))))
+		self.assertEqual(3, len(licenseParagraph))
+		self.assertEqual(" ", licenseParagraph[1].astext())
+		self.assertIsInstance(licenseParagraph[2], nodes.footnote_reference)
+		self.assertEqual(["1", "2"], [reference.astext() for reference in references])
+		self.assertEqual(["1", "2"], [footnote[0].astext() for footnote in footnotes])
+		self.assertEqual(
+			["Stated by hand: A justification.", "Finding: A finding."],
+			[paragraph.astext() for paragraph in footnotes[0][1:]]
+		)
+		self.assertEqual(
+			["Stated by hand: PyPI names the homepage only."],
+			[paragraph.astext() for paragraph in footnotes[1][1:]]
+		)
+		self.assertEqual([footnote["ids"][0] for footnote in footnotes], [reference["refid"] for reference in references])
 
 
 @testsuite("Collecting unresolved licenses")

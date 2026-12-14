@@ -49,7 +49,8 @@
   --pyTooling-abbreviation-shadow:     0 2px 6px rgba(0, 0, 0, 0.2);
   --pyTooling-abbreviation-max-width:  30em;
 
-  --pyTooling-finding-color: #c60;
+  --pyTooling-finding-color:       #c60;
+  --pyTooling-justification-color: #666;
 
   --pyTooling-coverage-covered:          rgba(46, 160, 88, 0.14);
   --pyTooling-coverage-covered-marker:   #2e9e58;
@@ -434,17 +435,27 @@ abbr.pytooling-abbreviation span.pytooling-abbreviation-summary {
   font-size: 0.9em;
 }
 
-/* Styles for the license findings of a dependency table.
+/* Styles for the notes of a dependency table: a license's finding, and the justification of a license or repository
+   link stated by a license override.
 
-   A finding is a warning sign holding a box with the finding, styled like an abbreviation's box, hidden until the
-   sign is hovered or has the keyboard focus. */
-span.pytooling-finding {
+   A note is a sign - a warning sign for a finding, a pencil for a justification - holding a box with the note, styled
+   like an abbreviation's box, hidden until the sign is hovered or has the keyboard focus. */
+span.pytooling-finding,
+span.pytooling-justification {
   position: relative;
-  color: var(--pyTooling-finding-color);
   cursor: help;
 }
 
-span.pytooling-finding > span.pytooling-finding-box {
+span.pytooling-finding {
+  color: var(--pyTooling-finding-color);
+}
+
+span.pytooling-justification {
+  color: var(--pyTooling-justification-color);
+}
+
+span.pytooling-finding > span.pytooling-finding-box,
+span.pytooling-justification > span.pytooling-justification-box {
   display: none;
   position: absolute;
   left: 0;
@@ -465,7 +476,9 @@ span.pytooling-finding > span.pytooling-finding-box {
 }
 
 span.pytooling-finding:hover > span.pytooling-finding-box,
-span.pytooling-finding:focus > span.pytooling-finding-box {
+span.pytooling-finding:focus > span.pytooling-finding-box,
+span.pytooling-justification:hover > span.pytooling-justification-box,
+span.pytooling-justification:focus > span.pytooling-justification-box {
   display: block;
 }
 

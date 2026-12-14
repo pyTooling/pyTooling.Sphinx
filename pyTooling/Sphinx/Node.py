@@ -35,7 +35,7 @@ A node is a class here; the functions writing it are in a module per output form
 and :mod:`~pyTooling.Sphinx.LaTeX` - and :data:`~pyTooling.Sphinx.NODES` pairs both for :func:`~pyTooling.Sphinx.setup`.
 A node without visitors for a format is written by the visitors of its base-class there.
 """
-from typing               import Any, Callable, NotRequired, TypedDict
+from typing               import Any, Callable, ClassVar, NotRequired, TypedDict
 
 from docutils             import nodes
 
@@ -169,14 +169,36 @@ class Abbreviation(nodes.abbreviation):
 
 
 @export
-class LicenseFinding(nodes.inline):
+class OverrideNote(nodes.inline):
 	"""
-	A warning sign beside a license, which HTML draws with a box showing the finding on hover or keyboard focus.
+	A sign beside an entry of a dependency table, which HTML draws with a box showing what a license override states
+	about the entry, on hover or keyboard focus.
 
-	Attribute ``finding`` holds the finding's text. The node's text is the sign. LaTeX, text, manual pages and Texinfo
-	have no hover: :class:`~pyTooling.Sphinx.DependencyTable.ReplaceLicenseFindings` turns the node into a footnote
-	there.
+	Attribute ``note`` holds the text the override states. The node's text is the sign. LaTeX, text, manual pages and
+	Texinfo have no hover: :class:`~pyTooling.Sphinx.DependencyTable.ReplaceOverrideNotes` turns the node into a footnote
+	there, which opens with the label of the node's kind, as the box does.
 	"""
+
+	_LABEL: ClassVar[str]  #: Label opening the box and the footnote, naming what the note is.
+
+
+@export
+class LicenseFinding(OverrideNote):
+	"""
+	A warning sign beside a license, whose note is the finding: a caveat on the license.
+	"""
+
+	_LABEL: ClassVar[str] = "Finding"  #: Label opening the box and the footnote.
+
+
+@export
+class OverrideJustification(OverrideNote):
+	"""
+	A pencil beside a license or a repository link stated by a license override, whose note is the override's
+	justification.
+	"""
+
+	_LABEL: ClassVar[str] = "Stated by hand"  #: Label opening the box and the footnote.
 
 
 @export

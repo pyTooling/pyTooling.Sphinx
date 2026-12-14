@@ -162,6 +162,7 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateReportIndentation as translateReportIndentationAsHTML, \
                                     translateTaskListCheckbox as translateTaskListCheckboxAsHTML, \
                                     translateFoldedDependencies, translateFoldedSummary, translateLicenseFinding, \
+                                    translateOverrideJustification, \
                                     translateCanvasDrawing as translateCanvasDrawingAsHTML
 from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLaTeX, \
                                     translateCoverageListing as translateCoverageListingAsLaTeX, \
@@ -173,7 +174,8 @@ from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLa
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
                                     CopyButton, CoverageListing, DocCoverageListing, TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
-                                    FoldedDependencies, FoldedSummary, LicenseFinding, CanvasDrawing
+                                    FoldedDependencies, FoldedSummary, LicenseFinding, OverrideJustification, \
+                                    CanvasDrawing
 
 
 __all__ = [
@@ -216,31 +218,32 @@ reach every output format instead of only HTML - see :func:`~pyTooling.Sphinx.Ro
 """
 
 NODES: tuple[RegisteredNode, ...] = (
-	{"name": "TreeItem",           "node": TreeItem,           "html": translateTreeItem},
-	{"name": "TreeLabel",          "node": TreeLabel,          "html": translateTreeLabel},
-	{"name": "TreeSeparator",      "node": TreeSeparator,      "html": translateTreeSeparator},
-	{"name": "TreeDescription",    "node": TreeDescription,    "html": translateTreeDescription},
-	{"name": "TreeLegend",         "node": TreeLegend,         "html": translateTreeLegend},
-	{"name": "TreeLegendItem",     "node": TreeLegendItem,     "html": translateTreeLegendItem},
-	{"name": "CopyButton",         "node": CopyButton,         "html": translateCopyButton},
-	{"name": "Abbreviation",       "node": Abbreviation,       "html": translateAbbreviation},
-	{"name": "Landscape",          "node": Landscape,          "html": translateLandscapeAsHTML,
+	{"name": "TreeItem",              "node": TreeItem,              "html": translateTreeItem},
+	{"name": "TreeLabel",             "node": TreeLabel,             "html": translateTreeLabel},
+	{"name": "TreeSeparator",         "node": TreeSeparator,         "html": translateTreeSeparator},
+	{"name": "TreeDescription",       "node": TreeDescription,       "html": translateTreeDescription},
+	{"name": "TreeLegend",            "node": TreeLegend,            "html": translateTreeLegend},
+	{"name": "TreeLegendItem",        "node": TreeLegendItem,        "html": translateTreeLegendItem},
+	{"name": "CopyButton",            "node": CopyButton,            "html": translateCopyButton},
+	{"name": "Abbreviation",          "node": Abbreviation,          "html": translateAbbreviation},
+	{"name": "Landscape",             "node": Landscape,             "html": translateLandscapeAsHTML,
 	 "latex": translateLandscapeAsLaTeX},
-	{"name": "CoverageListing",    "node": CoverageListing,    "html": translateCoverageListingAsHTML,
+	{"name": "CoverageListing",       "node": CoverageListing,       "html": translateCoverageListingAsHTML,
 	 "latex": translateCoverageListingAsLaTeX},
-	{"name": "DocCoverageListing", "node": DocCoverageListing, "html": translateDocCoverageListingAsHTML,
+	{"name": "DocCoverageListing",    "node": DocCoverageListing,    "html": translateDocCoverageListingAsHTML,
 	 "latex": translateDocCoverageListingAsLaTeX},
-	{"name": "Emoji",              "node": Emoji,              "html": translateEmoji},
-	{"name": "TaskListCheckbox",   "node": TaskListCheckbox,   "html": translateTaskListCheckboxAsHTML,
+	{"name": "Emoji",                 "node": Emoji,                 "html": translateEmoji},
+	{"name": "TaskListCheckbox",      "node": TaskListCheckbox,      "html": translateTaskListCheckboxAsHTML,
 	 "latex": translateTaskListCheckboxAsLaTeX},
-	{"name": "LineBreak",          "node": LineBreak,          "html": translateLineBreakAsHTML,
+	{"name": "LineBreak",             "node": LineBreak,             "html": translateLineBreakAsHTML,
 	 "latex": translateLineBreakAsLaTeX},
-	{"name": "ReportIndentation",  "node": ReportIndentation,  "html": translateReportIndentationAsHTML,
+	{"name": "ReportIndentation",     "node": ReportIndentation,     "html": translateReportIndentationAsHTML,
 	 "latex": translateReportIndentationAsLaTeX},
-	{"name": "FoldedDependencies", "node": FoldedDependencies, "html": translateFoldedDependencies},
-	{"name": "FoldedSummary",      "node": FoldedSummary,      "html": translateFoldedSummary},
-	{"name": "LicenseFinding",     "node": LicenseFinding,     "html": translateLicenseFinding},
-	{"name": "CanvasDrawing",      "node": CanvasDrawing,      "html": translateCanvasDrawingAsHTML,
+	{"name": "FoldedDependencies",    "node": FoldedDependencies,    "html": translateFoldedDependencies},
+	{"name": "FoldedSummary",         "node": FoldedSummary,         "html": translateFoldedSummary},
+	{"name": "LicenseFinding",        "node": LicenseFinding,        "html": translateLicenseFinding},
+	{"name": "OverrideJustification", "node": OverrideJustification, "html": translateOverrideJustification},
+	{"name": "CanvasDrawing",         "node": CanvasDrawing,         "html": translateCanvasDrawingAsHTML,
 	 "latex": translateCanvasDrawingAsLaTeX},
 )
 """
@@ -1063,7 +1066,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	from pyTooling.Sphinx.CodeCoveragePages import CodeCoverageReportPages
 	from pyTooling.Sphinx.CondensedClass    import CondensedClass
 	from pyTooling.Sphinx.DependencyTable   import CONFIG_PREFIX, PROJECT_ROOT_CONFIG, DependencyTable, \
-	                                               ReplaceFoldedDependencies, ReplaceLicenseFindings, \
+	                                               ReplaceFoldedDependencies, ReplaceOverrideNotes, \
 	                                               prepareEntrypoints, reportBuildTime
 	from pyTooling.Sphinx.DocCoverage       import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
 	                                               DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
@@ -1137,7 +1140,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_post_transform(FixLatexTableWidths)
 	sphinx.add_post_transform(RemoveTreeLegends)
 	sphinx.add_post_transform(ReplaceFoldedDependencies)
-	sphinx.add_post_transform(ReplaceLicenseFindings)
+	sphinx.add_post_transform(ReplaceOverrideNotes)
 	sphinx.add_post_transform(RemoveUnicodeGlyphs)
 	sphinx.add_post_transform(RasterizeShieldsBadges)
 	sphinx.add_post_transform(ReplaceCanvasDrawings)
