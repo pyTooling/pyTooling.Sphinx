@@ -21,10 +21,12 @@ Version 1.x (2026)
 
    .. rubric:: Changes
 
-   * ⚠️ The post-transform ``ReplaceLicenseFindings`` is renamed to
+   * The post-transform ``ReplaceLicenseFindings`` is renamed to
      :class:`~pyTooling.Sphinx.DependencyTable.ReplaceOverrideNotes` and replaces every
-     :class:`~pyTooling.Sphinx.Node.OverrideNote` - a finding or a justification - by a footnote. Node
-     :class:`~pyTooling.Sphinx.Node.LicenseFinding` holds the finding in attribute ``note`` instead of ``finding``.
+     :class:`~pyTooling.Sphinx.Node.OverrideNote` - a finding or a justification - by a footnote. The old name stays
+     as a deprecated alias until v2.0; using it emits a :exc:`DeprecationWarning`.
+   * ⚠️ Node :class:`~pyTooling.Sphinx.Node.LicenseFinding` holds the finding in attribute ``note`` instead of
+     ``finding``.
 
 .. topic:: :gh:`v1.2.0 - 14.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.2.0>`
 

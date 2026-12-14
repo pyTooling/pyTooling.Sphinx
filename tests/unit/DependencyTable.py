@@ -59,8 +59,8 @@ from pyTooling.Sphinx                 import SphinxExtensionError
 from pyTooling.Sphinx.DependencyTable import DependencyFormat, DependencyTable, VersionFormat, \
                                              formatUnresolvedLicenses, DependencyCollector, prepareEntrypoints, \
                                              readEntrypoints, DuplicateFormat, DuplicateMatch, \
-                                             ReplaceFoldedDependencies, ReplaceOverrideNotes, reportBuildTime, \
-                                             _COLLECTORS, _MergeRequirements, _WarningSubtype
+                                             ReplaceFoldedDependencies, ReplaceOverrideNotes, ReplaceLicenseFindings, \
+                                             reportBuildTime, _COLLECTORS, _MergeRequirements, _WarningSubtype
 from pyTooling.Sphinx.HTML            import depart_LicenseFinding, depart_OverrideJustification, \
                                              visit_LicenseFinding, visit_OverrideJustification
 from pyTooling.Sphinx.Node            import FoldedDependencies, LicenseFinding, OverrideJustification
@@ -1807,6 +1807,34 @@ class LicenseFindings(Testcase):
 			[type(node) for node in document.children]
 		)
 		self.assertEqual(("latex", "text", "man", "texinfo"), ReplaceOverrideNotes.formats)
+
+	@testcase("Deprecated name of the post-transform")
+	def DeprecatedName(self) -> None:
+		"""
+		'ReplaceLicenseFindings' is the deprecated name of 'ReplaceOverrideNotes': creating it warns, it still works.
+
+		Builds a table with a finding, creates the post-transform by its old name, checks the warning and its message,
+		runs it, and checks the finding became a footnote.
+		"""
+		document =              new_document("<test>")
+		document.settings.env = SimpleNamespace(docname="index")
+		document += nodes.table("", nodes.tgroup("", nodes.tbody("", nodes.row("", nodes.entry(
+			"", DependencyTable._LicenseEntry(_releaseWithFinding("A finding."))[0]
+		)))))
+
+		with self.assertWarns(DeprecationWarning) as context:
+			transform = ReplaceLicenseFindings(document)
+
+		transform.run()
+
+		self.assertTrue(issubclass(ReplaceLicenseFindings, ReplaceOverrideNotes))
+		self.assertEqual(
+			"Post-transform 'ReplaceLicenseFindings' is deprecated since pyTooling.Sphinx v1.3.0, "
+			"use 'ReplaceOverrideNotes'. It's removed in pyTooling.Sphinx v2.",
+			str(context.warning)
+		)
+		self.assertEqual(0, len(list(document.findall(LicenseFinding))))
+		self.assertEqual(1, len(list(document.findall(nodes.footnote))))
 
 
 @testsuite("Override justifications")
