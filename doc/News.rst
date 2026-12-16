@@ -10,6 +10,16 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.3.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
+
+   .. rubric:: Documentation
+
+   * The dependency tables read only the license overrides shared by every repository
+     (:gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`): they state every package
+     :file:`doc/Dependency.PackageOverrides.yaml` named, so the file is removed.
+   * :ref:`DEP` opens with a hint where the licenses come from and what the pencil (✎) and the warning sign (⚠)
+     show.
+
 .. topic:: :gh:`v1.2.0 - 14.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.2.0>`
 
    .. rubric:: New Features
