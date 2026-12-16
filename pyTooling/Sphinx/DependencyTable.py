@@ -76,7 +76,7 @@ That still costs real time, so every table reports what it spent, measured with 
 from __future__                        import annotations
 
 from pathlib                           import Path
-from typing                            import TYPE_CHECKING, Any, ClassVar, Iterable, Literal, Mapping, \
+from typing                            import TYPE_CHECKING, Any, ClassVar, Generator, Iterable, Literal, Mapping, \
                                               Optional as Nullable, cast
 
 from pyTooling.Common                  import StringEnum, getFullyQualifiedName
@@ -88,7 +88,8 @@ from pyTooling.Dependency              import DependencyError, BrokenRequirement
                                               UnparsableRequirementWarning, UnparsableURLWarning, \
                                               UnresolvedRequirementWarning, UnsupportedVersionWarning
 from pyTooling.Exceptions              import ConfigurationError, MissingDependencyError
-from pyTooling.Licensing               import SPDXLicense, UnknownLicense
+from pyTooling.Licensing               import AndOperator, BaseLicense, LicenseExpression, OrLaterOperator, \
+                                              OrOperator, SPDXLicense, UnknownLicense, WithOperator
 from pyTooling.MetaClasses             import ExtendedType
 from pyTooling.Stopwatch               import Stopwatch
 from pyTooling.Warning                 import WarningCollector
@@ -112,7 +113,7 @@ if TYPE_CHECKING:  # pragma: no cover
 	from pyTooling.Dependency.Resolver   import Resolution, ResolvedRequirement
 
 from pyTooling.Sphinx                  import BaseDirective, SphinxExtensionError, strip, stripAndNormalize
-from pyTooling.Sphinx.Node             import FoldedDependencies, FoldedSummary, LicenseFinding, \
+from pyTooling.Sphinx.Node             import FoldedDependencies, FoldedSummary, LicenseFinding, LineBreak, \
                                               OverrideJustification, OverrideNote
 
 
@@ -1339,7 +1340,10 @@ class DependencyTable(BaseDirective):
 		Render a release's license, linked to its text where one is known.
 
 		The license' **name** is shown rather than its SPDX identifier - ``Apache License 2.0``, not ``Apache-2.0`` -
-		because the table is read by a person and the identifier is what an expression writes.
+		because the table is read by a person and the identifier is what an expression writes. A release under several
+		licenses gets one line per license it is under together with the others - per operand of ``AND`` -, so a choice
+		(``OR``) stays on its line: ``MIT AND (Apache-2.0 OR BSD-2-Clause)`` is ``MIT License`` and ``Apache License 2.0
+		or BSD 2-Clause Simplified License``.
 
 		A license that didn't resolve is an :class:`~pyTooling.Licensing.UnknownLicense`, never a blank cell, and it
 		is shown **as the index published it** - in italics, so it reads as a quotation rather than as an identifier.
@@ -1355,15 +1359,20 @@ class DependencyTable(BaseDirective):
 		"""
 		entry = nodes.entry()
 
-		if (text := DependencyTable._LicenseName(release)) is None:
+		if (terms := DependencyTable._LicenseTerms(release)) is None:
 			entry += nodes.paragraph("", "", nodes.emphasis(text=DependencyTable._PublishedLicense(release)))
 
 			return entry
 
+		lines: list[nodes.Node] = [nodes.Text(terms[0])]
+		for term in terms[1:]:
+			lines.append(LineBreak("", "\n"))
+			lines.append(nodes.Text(term))
+
 		if (url := DependencyTable._LicenseURL(release)) is not None:
-			entry += (paragraph := nodes.paragraph("", "", nodes.reference("", text, refuri=url)))
+			entry += (paragraph := nodes.paragraph("", "", nodes.reference("", "", *lines, refuri=url)))
 		else:
-			entry += (paragraph := nodes.paragraph(text=text))
+			entry += (paragraph := nodes.paragraph("", "", *lines))
 
 		if release.LicenseJustification is not None:
 			paragraph += nodes.Text(" ")
@@ -1376,23 +1385,62 @@ class DependencyTable(BaseDirective):
 		return entry
 
 	@staticmethod
-	def _LicenseName(release: Nullable[Release]) -> Nullable[str]:
+	def _LicenseTerms(release: Nullable[Release]) -> Nullable[list[str]]:
 		"""
-		Return the name(s) of the licenses a release is published under.
+		Return the licenses a release is published under, named for a reader: one term per operand of ``AND``.
 
-		:param release: The release to name the license of, or ``None``.
-		:returns:       The license' name, or ``None`` if nothing resolved.
+		A term names a license, or the choice of licenses (``OR``) or a license with an exception (``WITH``) the
+		expression combines there: ``MIT AND (Apache-2.0 OR BSD-2-Clause)`` gives ``MIT License`` and ``Apache License
+		2.0 or BSD 2-Clause Simplified License``. A term is named once, even if the expression repeats it.
+
+		:param release: The release to name the licenses of, or ``None``.
+		:returns:       The terms, or ``None`` if nothing resolved.
 		"""
 		if release is None:
 			return None
 
 		# 'Licenses' never comes back empty: what didn't resolve is an 'UnknownLicense', which is SPDX's own way of
 		# saying so and keeps the published text
-		licenses = release.Licenses
-		if all(isinstance(license, UnknownLicense) for license in licenses):
+		if all(isinstance(license, UnknownLicense) for license in release.Licenses):
 			return None
 
-		return ", ".join(license.Name for license in licenses)
+		def andOperands(expression: LicenseExpression) -> Generator[LicenseExpression, None, None]:
+			"""
+			Nested function for recursion.
+
+			:param expression: The expression to split at ``AND``.
+			:returns:          A generator of the operands of ``AND`` - the expression itself, if it's no ``AND``.
+			"""
+			if isinstance(expression, AndOperator):
+				yield from andOperands(expression.Left)
+				yield from andOperands(expression.Right)
+			else:
+				yield expression
+
+		def name(expression: LicenseExpression, nested: bool) -> str:
+			"""
+			Nested function for recursion.
+
+			:param expression: The expression to name.
+			:param nested:     Whether the expression is an operand of another operator than its own kind.
+			:returns:          The expression's name; a nested choice or combination in parentheses.
+			"""
+			if isinstance(expression, BaseLicense):
+				return expression.Name
+			elif isinstance(expression, WithOperator):
+				return f"{name(expression.Left, True)} with {expression.Right.Identifier}"
+			elif isinstance(expression, OrLaterOperator):
+				return f"{name(expression.Operand, True)} or later"
+			elif isinstance(expression, OrOperator):
+				text = f"{name(expression.Left, not isinstance(expression.Left, OrOperator))} or " \
+				       f"{name(expression.Right, not isinstance(expression.Right, OrOperator))}"
+			else:
+				text = f"{name(expression.Left, not isinstance(expression.Left, AndOperator))} and " \
+				       f"{name(expression.Right, not isinstance(expression.Right, AndOperator))}"
+
+			return f"({text})" if nested else text
+
+		return list(dict.fromkeys(name(operand, False) for operand in andOperands(release.LicenseExpression)))
 
 	@staticmethod
 	def _PublishedLicense(release: Nullable[Release]) -> str:
@@ -1718,14 +1766,14 @@ class DependencyTable(BaseDirective):
 
 		if self._dependencyFormat.ShowsLicense:
 			paragraph += nodes.Text(" (")
-			if (license := self._LicenseName(release)) is None:
+			if (terms := self._LicenseTerms(release)) is None:
 				# the same statement the License column makes: what the index published, in italics, so it reads as
 				# a quotation rather than as an identifier
 				paragraph += nodes.emphasis(text=self._PublishedLicense(release))
 			elif (licenseURL := self._LicenseURL(release)) is not None:
-				paragraph += nodes.reference("", license, refuri=licenseURL)
+				paragraph += nodes.reference("", ", ".join(terms), refuri=licenseURL)
 			else:
-				paragraph += nodes.Text(license)
+				paragraph += nodes.Text(", ".join(terms))
 			paragraph += nodes.Text(")")
 
 		return paragraph
