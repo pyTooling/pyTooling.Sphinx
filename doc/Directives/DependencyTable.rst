@@ -117,7 +117,8 @@ A statement carries a **justification**: why it is stated by hand - what the ind
 license text says; the shared overrides state one for every entry. It may carry a **finding**: a caveat when the
 statement is right as far as it goes, but the project's license text deviates from what it names - colorama's
 :file:`LICENSE.txt` rewords the third clause of ``BSD-3-Clause``, for instance. The table marks both
-(:ref:`Markers <DIR/DependencyTable/markers>`).
+(:ref:`Markers <DIR/DependencyTable/markers>`); their texts are Markdown
+(:ref:`Note Texts <DIR/DependencyTable/notes>`).
 
 A missing or malformed file of the project, or a source that is neither a string nor a path, ends the build with a
 message naming it. Reading an override file needs ruamel.yaml, which pyTooling's ``dependencies`` extra includes.
@@ -132,9 +133,11 @@ installs every extra any statement names.
 .. rubric:: Markers
 
 A sign marks what the package index didn't say: a license or a repository link stated by a license override, and a
-caveat on a license. In HTML, hovering the sign or giving it the keyboard focus opens a box with its note. LaTeX, text,
-manual pages and Texinfo have no hover: the sign becomes a footnote reference, and the note a footnote opening with the
-label the box shows, which LaTeX prints below the table.
+caveat on a license. In HTML, hovering the sign or giving it the keyboard focus opens a box with its note, styled like
+an admonition of the Read the Docs theme: a title bar with the sign and the label - blue like a ``note`` for a
+justification, orange like a ``warning`` for a finding -, then the note's text. LaTeX, text, manual pages and Texinfo
+have no hover: the sign becomes a footnote reference, and the note a footnote opening with the label the box shows,
+which LaTeX prints below the table.
 
 .. list-table::
    :header-rows: 1
@@ -158,6 +161,36 @@ footnote, as LaTeX prints adjacent footnote marks as one number. A name links to
 names no documentation. An override without a justification gets no pencil, and the lines of the Dependencies column
 get no signs.
 
+.. _DIR/DependencyTable/notes:
+
+.. rubric:: Note Texts
+
+A justification and a finding are Markdown, of a subset: paragraphs, bullet lists, inline code - e.g. a license's
+identifier or a file name -, emphasis, strong emphasis and links. A text without Markdown is one paragraph. In the
+override file, a text is best written as a literal block (``|-``): a single line break is a space, an empty line starts
+the next paragraph.
+
+.. code-block:: YAML
+
+   "colorama >=0.4.4, <=0.4.6":
+     license:       BSD-3-Clause
+     justification: |-
+       The index publishes only the classifier `BSD License`, which names `BSD-2-Clause`, `BSD-3-Clause` and
+       `BSD-4-Clause` at once.
+
+       `LICENSE.txt` carries the three conditions of `BSD-3-Clause`, the third reworded (see the *finding*).
+
+Any other construct - a heading, an ordered list, a code block, a block quote, a table, raw HTML, an image, a hard line
+break, strikethrough - is reported by a warning naming the package, the note and the construct
+(``pyTooling.unsupported_markdown``, see :ref:`Warnings <DIR/DependencyTable/warnings>`), and kept as plain text: a
+block construct as its Markdown lines, an image as its alternative text, raw HTML as written.
+
+As the box sits inside the table cell's paragraph, HTML writes it as phrasing content only: the title bar, the
+paragraphs, the lists and their items are ``<span>`` elements with the classes ``pytooling-note-title``,
+``pytooling-note-paragraph``, ``pytooling-note-list`` and ``pytooling-note-item``, which the stylesheet displays as
+blocks and list items. A footnote holds the note as paragraphs and bullet lists, which each writer writes as anywhere
+else.
+
 .. rubric:: Example
 
 Four packages from a requirements file of this documentation (:file:`doc/Directives/DependencyTable-markers.txt`),
@@ -173,9 +206,9 @@ rendered against the package index and the shared license overrides: hover a sig
    :caption: The markers of license overrides and findings.
    :depth: 1
 
-The stylesheet colors the signs from CSS custom properties, so a project changes them without replacing the
-stylesheet - in a stylesheet of its own, listed in ``html_css_files``; the box is the abbreviations' box
-(:ref:`DIR/Abbreviations/Styling`):
+The stylesheet colors the signs and the boxes from CSS custom properties, so a project changes them without replacing
+the stylesheet - in a stylesheet of its own, listed in ``html_css_files``; the box's width and shadow are the
+abbreviations' box's (:ref:`DIR/Abbreviations/Styling`):
 
 .. list-table::
    :header-rows: 1
@@ -187,9 +220,27 @@ stylesheet - in a stylesheet of its own, listed in ``html_css_files``; the box i
    * - ``--pyTooling-justification-color``
      - ``#666``
      - the color of the pencil
+   * - ``--pyTooling-justification-title-background``
+     - ``#6ab0de``
+     - the background of a justification's title bar
+   * - ``--pyTooling-justification-background``
+     - ``#e7f2fa``
+     - the background of a justification's text
    * - ``--pyTooling-finding-color``
      - ``#c60``
      - the color of the warning sign
+   * - ``--pyTooling-finding-title-background``
+     - ``#f0b37e``
+     - the background of a finding's title bar
+   * - ``--pyTooling-finding-background``
+     - ``#ffedcc``
+     - the background of a finding's text
+   * - ``--pyTooling-note-title-color``
+     - ``#fff``
+     - the color of a title bar's sign and label
+   * - ``--pyTooling-note-color``
+     - ``#404040``
+     - the color of a note's text
 
 .. _DIR/DependencyTable/warnings:
 
@@ -235,6 +286,9 @@ them with ``"pyTooling"``, or one kind with ``"pyTooling.<subtype>"``:
      - At the end of the build: the packages whose license the index couldn't answer for, which need an override.
    * - ``package_overrides``
      - The shared license overrides couldn't be fetched; the copy shipped with pyTooling is used.
+   * - ``unsupported_markdown``
+     - A justification or a finding uses Markdown beyond the subset of :ref:`note texts <DIR/DependencyTable/notes>`;
+       the construct is kept as plain text.
    * - ``dependency_table``
      - Any other warning of :mod:`pyTooling.Dependency`.
 

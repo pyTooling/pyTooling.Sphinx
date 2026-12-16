@@ -12,6 +12,13 @@ Version 1.x (2026)
 
 .. topic:: :gh:`v1.3.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
 
+   .. rubric:: New Features
+
+   * The justifications and findings of a :ref:`dependency-table <DIR/DependencyTable>` are Markdown, of a subset:
+     paragraphs, bullet lists, inline code, emphasis, strong emphasis and links. Any other construct is reported by a
+     warning ``pyTooling.unsupported_markdown`` naming the package, and kept as plain text; a text without Markdown is
+     one paragraph as before (:ref:`Note Texts <DIR/DependencyTable/notes>`).
+
    .. rubric:: Changes
 
    * The License column of :rst:dir:`dependency-table` shows one line per license a release is under together with
@@ -19,6 +26,12 @@ Version 1.x (2026)
      ``MIT AND (Apache-2.0 OR BSD-2-Clause)`` is ``MIT License`` and ``Apache License 2.0 or BSD 2-Clause Simplified
      License``. Before, the licenses were one comma-separated list, which dropped the choice and repeated a license
      named by two operands. The Dependencies column names them the same way, separated by commas.
+   * A dependency table's note box (✎, ⚠) looks like an admonition of the Read the Docs theme: a title bar with the sign
+     and the label - blue like a ``note`` for a justification, orange like a ``warning`` for a finding -, then the text
+     in paragraphs. The colors are CSS custom properties. LaTeX, text, manual pages and Texinfo write the note's
+     paragraphs and bullet lists into its footnote.
+   * markdown-it-py is a mandatory dependency, as the notes of a dependency table are Markdown; the extra
+     :ref:`markdown <DEP/markdown>` installs mdit-py-plugins only.
 
    .. rubric:: Bug Fixes
 
