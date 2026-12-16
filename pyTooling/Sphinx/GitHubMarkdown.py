@@ -74,7 +74,7 @@ extension: .svg".
 .. attention::
 
    Packages ``markdown_it`` and ``mdit_py_plugins`` are imported when a :class:`GitHubMarkdown` is created, not when
-   this module is imported. They are installed with the extra ``markdown``.
+   this module is imported. ``mdit_py_plugins`` is installed with the extra ``markdown``.
 """
 from __future__                        import annotations
 
@@ -219,10 +219,7 @@ class GitHubMarkdown(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(lineBreaks)}'.")
 			raise ex
 
-		try:
-			from markdown_it         import MarkdownIt
-		except ImportError as ex:
-			raise MissingDependencyError(dependency="markdown-it-py", extra="markdown", package="pyTooling.Sphinx") from ex
+		from markdown_it           import MarkdownIt
 
 		try:
 			from mdit_py_plugins.gfm import gfm_plugin

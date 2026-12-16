@@ -1,3 +1,4 @@
 pyTooling[dependencies] >= 10.5.0, < 11.0
+markdown-it-py ~= 4.3
 sphinx >= 9.1.1  # Not ~= 9.2: Sphinx 9.2 dropped Python 3.12 support.
 xmlschema ~= 4.3
