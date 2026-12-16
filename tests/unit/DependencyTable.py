@@ -67,9 +67,45 @@ from pyTooling.Sphinx.HTML            import depart_LicenseFinding, depart_Overr
 from pyTooling.Sphinx.Node            import FoldedDependencies, LicenseFinding, LineBreak, OverrideJustification
 from pyTooling.Testing                import Testcase, testsuite, testcase
 
+from tests.unit.Extension             import Project
+
 
 #: Name of the logger :mod:`pyTooling.Sphinx.DependencyTable` reports through, as Sphinx prefixes it.
 LOGGER_NAME = "sphinx.pyTooling.Sphinx.DependencyTable"
+
+#: Name of the logger the converter of the notes' Markdown warns with, as Sphinx prefixes it.
+MARKDOWN_LOGGER_NAME = "sphinx.pyTooling.Sphinx.Markdown"
+
+#: A directive of a test project: a table of one cell holding a license and a note, whose text is the content.
+NOTE_TABLE_DIRECTIVE = dedent("""\
+	from docutils                         import nodes
+	from docutils.parsers.rst             import directives
+	from sphinx.util.docutils             import SphinxDirective
+
+	from pyTooling.Sphinx.DependencyTable import DependencyTable
+	from pyTooling.Sphinx.Node            import LicenseFinding, OverrideJustification
+
+
+	class NoteTable(SphinxDirective):
+		has_content = True
+		option_spec = {"finding": directives.flag}
+
+		def run(self):
+			text = "\\n".join(self.content)
+			if "finding" in self.options:
+				note = DependencyTable._CreateNote(LicenseFinding, "\u26a0", text, "colorama", self.get_location())
+			else:
+				note = DependencyTable._CreateNote(OverrideJustification, "\u270e", text, "colorama", self.get_location())
+
+			tableGroup = nodes.tgroup(cols=1)
+			tableGroup += nodes.colspec(colwidth=1)
+			tableGroup += nodes.tbody("", nodes.row("", nodes.entry("", nodes.paragraph("", "BSD-3-Clause ", note))))
+			return [nodes.table("", tableGroup)]
+
+
+	def setup(app):
+		app.add_directive("note-table", NoteTable)
+""")
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -1692,6 +1728,26 @@ def _projectWithRepository(justification: Nullable[str], documentationURL: Nulla
 	)
 
 
+def _htmlTranslator() -> SimpleNamespace:
+	"""
+	Return a stand-in for an HTML translator, which writes a text node as escaped text.
+
+	:returns: The stand-in, collecting what is written in ``body``.
+	"""
+	translator = SimpleNamespace(
+		body=[],
+		document=new_document("<test>"),
+		encode=html_escape,
+		starttag=lambda node, tag, suffix, **attributes: (
+			f"<{tag} " + " ".join(f'{name.lower()}="{value}"' for name, value in attributes.items()) + ">"
+		),
+		dispatch_departure=lambda node: None
+	)
+	translator.dispatch_visit = lambda node: translator.body.append(html_escape(node.astext()))
+
+	return translator
+
+
 @testsuite("License terms")
 class LicenseTerms(Testcase):
 	"""A release under several licenses gets one line per license it is under together with the others."""
@@ -1705,7 +1761,9 @@ class LicenseTerms(Testcase):
 		breaks: four lines, the choice (OR) on one line, the license repeated by the choice named on its own line too.
 		"""
 		entry = DependencyTable._LicenseEntry(
-			_releaseWithFinding(None, None, "MIT AND Apache-2.0 AND (Apache-2.0 OR BSD-2-Clause) AND LGPL-3.0-only")
+			_releaseWithFinding(None, None, "MIT AND Apache-2.0 AND (Apache-2.0 OR BSD-2-Clause) AND LGPL-3.0-only"),
+			"setuptools",
+			None
 		)
 
 		reference = entry[0][0]
@@ -1724,7 +1782,7 @@ class LicenseTerms(Testcase):
 	@testcase("A single license, no line break")
 	def Single(self) -> None:
 		"""A release under one license gets its name alone, without a line break."""
-		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None))
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None), "colorama", None)
 
 		self.assertEqual(0, len(list(entry.findall(LineBreak))))
 		self.assertEqual("BSD 3-Clause Revised License", entry.astext())
@@ -1770,13 +1828,15 @@ class LicenseFindings(Testcase):
 		Renders the License column of a release with a finding and checks the paragraph: the link, a space, the sign
 		holding the finding.
 		"""
-		entry = DependencyTable._LicenseEntry(_releaseWithFinding("LICENSE.txt rewords the third clause."))
+		entry = DependencyTable._LicenseEntry(
+			_releaseWithFinding("LICENSE.txt rewords the third clause."), "colorama", None
+		)
 
 		paragraph = entry[0]
 		self.assertIsInstance(paragraph[0], nodes.reference)
 		self.assertIsInstance(paragraph[2], LicenseFinding)
-		self.assertEqual("\u26a0", paragraph[2].astext())
-		self.assertEqual("LICENSE.txt rewords the third clause.", paragraph[2]["note"])
+		self.assertEqual("\u26a0", paragraph[2][0].astext())
+		self.assertEqual("LICENSE.txt rewords the third clause.", paragraph[2][1].astext())
 
 	@testcase("No finding, no sign")
 	def NoFinding(self) -> None:
@@ -1785,7 +1845,7 @@ class LicenseFindings(Testcase):
 
 		Renders the License column of a release without a finding and checks no LicenseFinding is in it.
 		"""
-		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None))
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None), "colorama", None)
 
 		self.assertEqual(0, len(list(entry.findall(LicenseFinding))))
 		self.assertEqual("BSD 3-Clause Revised License", entry.astext())
@@ -1793,27 +1853,23 @@ class LicenseFindings(Testcase):
 	@testcase("HTML: a box on hover")
 	def HTML(self) -> None:
 		"""
-		HTML writes the sign in a focusable span, followed by the box with the escaped finding.
+		HTML writes the sign in a focusable span, followed by the box: a title bar with the sign and the label, then the
+		escaped finding as a paragraph.
 
 		Writes a finding with the visit and depart functions into a stand-in translator and checks the markup.
 		"""
-		finding = LicenseFinding("", "\u26a0", note="Clause 3 says <those>.")
-		translator = SimpleNamespace(
-			body=[],
-			encode=html_escape,
-			starttag=lambda node, tag, suffix, **attributes: (
-				f"<{tag} " + " ".join(f'{name.lower()}="{value}"' for name, value in attributes.items()) + ">"
-			)
-		)
+		finding =    DependencyTable._CreateNote(LicenseFinding, "\u26a0", "Clause 3 says &lt;those&gt;.", "colorama", None)
+		translator = _htmlTranslator()
 
-		visit_LicenseFinding(translator, finding)
-		translator.body.append(finding.astext())
+		with self.assertRaises(nodes.SkipChildren):
+			visit_LicenseFinding(translator, finding)
 		depart_LicenseFinding(translator, finding)
 
 		self.assertEqual(
 			'<span class="pytooling-finding" tabindex="0" role="note" aria-label="Finding">\u26a0'
-			'<span class="pytooling-finding-box" role="tooltip"><strong>Finding:</strong> Clause 3 says &lt;those&gt;.'
-			'</span></span>',
+			'<span class="pytooling-finding-box" role="tooltip"><span class="pytooling-note-title">'
+			'<span class="pytooling-note-sign" aria-hidden="true">\u26a0</span>Finding</span>'
+			'<span class="pytooling-note-paragraph">Clause 3 says &lt;those&gt;.</span></span></span>',
 			"".join(translator.body)
 		)
 
@@ -1830,7 +1886,7 @@ class LicenseFindings(Testcase):
 		document += nodes.footnote("", nodes.label(text="1"), nodes.paragraph(text="The page's footnote."), docname="index")
 		document += (usage := addnodes.start_of_file(docname="usage"))
 		usage += nodes.table("", nodes.tgroup("", nodes.tbody("", nodes.row("", nodes.entry(
-			"", DependencyTable._LicenseEntry(_releaseWithFinding("A finding."))[0]
+			"", DependencyTable._LicenseEntry(_releaseWithFinding("A finding."), "colorama", None)[0]
 		)))))
 
 		ReplaceOverrideNotes(document).run()
@@ -1855,7 +1911,9 @@ class LicenseFindings(Testcase):
 
 		tableBody = nodes.tbody()
 		for finding in ("First finding.", "Second finding."):
-			tableBody += nodes.row("", nodes.entry("", DependencyTable._LicenseEntry(_releaseWithFinding(finding))[0]))
+			tableBody += nodes.row("", nodes.entry("", DependencyTable._LicenseEntry(
+				_releaseWithFinding(finding), "colorama", None
+			)[0]))
 		document += nodes.table("", nodes.tgroup("", tableBody))
 		document += nodes.paragraph(text="After the table.")
 
@@ -1896,15 +1954,17 @@ class OverrideJustifications(Testcase):
 		Renders the License column of a release with a justification and checks the paragraph: the link, a space, the
 		pencil holding the justification.
 		"""
-		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None, "Only the classifier 'BSD License'."))
+		entry = DependencyTable._LicenseEntry(
+			_releaseWithFinding(None, "Only the classifier 'BSD License'."), "colorama", None
+		)
 
 		paragraph = entry[0]
 		self.assertEqual(3, len(paragraph))
 		self.assertIsInstance(paragraph[0], nodes.reference)
 		self.assertEqual(" ", paragraph[1].astext())
 		self.assertIsInstance(paragraph[2], OverrideJustification)
-		self.assertEqual("\u270e", paragraph[2].astext())
-		self.assertEqual("Only the classifier 'BSD License'.", paragraph[2]["note"])
+		self.assertEqual("\u270e", paragraph[2][0].astext())
+		self.assertEqual("Only the classifier 'BSD License'.", paragraph[2][1].astext())
 
 	@testcase("Pencil, then warning sign")
 	def LicenseAndFinding(self) -> None:
@@ -1914,14 +1974,16 @@ class OverrideJustifications(Testcase):
 		Renders the License column of a release with a justification and a finding and checks the order of the paragraph's
 		children.
 		"""
-		entry = DependencyTable._LicenseEntry(_releaseWithFinding("A finding.", "A justification."))
+		entry = DependencyTable._LicenseEntry(
+			_releaseWithFinding("A finding.", "A justification."), "colorama", None
+		)
 
 		paragraph = entry[0]
 		self.assertEqual(5, len(paragraph))
 		self.assertIsInstance(paragraph[2], OverrideJustification)
 		self.assertIsInstance(paragraph[4], LicenseFinding)
-		self.assertEqual("A justification.", paragraph[2]["note"])
-		self.assertEqual("A finding.", paragraph[4]["note"])
+		self.assertEqual("A justification.", paragraph[2][1].astext())
+		self.assertEqual("A finding.", paragraph[4][1].astext())
 
 	@testcase("No justification, no pencil")
 	def NoLicenseJustification(self) -> None:
@@ -1930,7 +1992,7 @@ class OverrideJustifications(Testcase):
 
 		Renders the License column of a release without a justification and checks no OverrideJustification is in it.
 		"""
-		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None, None))
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None, None), "colorama", None)
 
 		self.assertEqual(0, len(list(entry.findall(OverrideJustification))))
 		self.assertEqual("BSD 3-Clause Revised License", entry.astext())
@@ -1944,7 +2006,7 @@ class OverrideJustifications(Testcase):
 		the paragraph: the link to the repository, the extras, a space, the pencil holding the justification.
 		"""
 		project = _projectWithRepository("PyPI names the homepage only.")
-		entry =   DependencyTable._PackageEntry(Requirement("colorama[test]"), project)
+		entry =   DependencyTable._PackageEntry(Requirement("colorama[test]"), project, None)
 
 		paragraph = entry[0]
 		self.assertEqual(4, len(paragraph))
@@ -1953,8 +2015,8 @@ class OverrideJustifications(Testcase):
 		self.assertEqual("[test]", paragraph[1].astext())
 		self.assertEqual(" ", paragraph[2].astext())
 		self.assertIsInstance(paragraph[3], OverrideJustification)
-		self.assertEqual("\u270e", paragraph[3].astext())
-		self.assertEqual("PyPI names the homepage only.", paragraph[3]["note"])
+		self.assertEqual("\u270e", paragraph[3][0].astext())
+		self.assertEqual("PyPI names the homepage only.", paragraph[3][1].astext())
 
 	@testcase("No pencil after a name linked to the documentation")
 	def RepositoryNotLinked(self) -> None:
@@ -1965,7 +2027,7 @@ class OverrideJustifications(Testcase):
 		OverrideJustification is in it.
 		"""
 		project = _projectWithRepository("PyPI names the homepage only.", "https://github.com/tartley/colorama#readme")
-		entry =   DependencyTable._PackageEntry(Requirement("colorama"), project)
+		entry =   DependencyTable._PackageEntry(Requirement("colorama"), project, None)
 
 		self.assertEqual("https://github.com/tartley/colorama#readme", entry[0][0]["refuri"])
 		self.assertEqual(0, len(list(entry.findall(OverrideJustification))))
@@ -1978,8 +2040,8 @@ class OverrideJustifications(Testcase):
 		Renders the Package column of a project whose repository has no justification, and of an unknown project, and
 		checks no OverrideJustification is in either.
 		"""
-		published = DependencyTable._PackageEntry(Requirement("colorama"), _projectWithRepository(None))
-		unknown =   DependencyTable._PackageEntry(Requirement("colorama"), None)
+		published = DependencyTable._PackageEntry(Requirement("colorama"), _projectWithRepository(None), None)
+		unknown =   DependencyTable._PackageEntry(Requirement("colorama"), None, None)
 
 		self.assertEqual(0, len(list(published.findall(OverrideJustification))))
 		self.assertEqual(0, len(list(unknown.findall(OverrideJustification))))
@@ -1989,27 +2051,27 @@ class OverrideJustifications(Testcase):
 	@testcase("HTML: a box on hover")
 	def HTML(self) -> None:
 		"""
-		HTML writes the pencil in a focusable span, followed by the box with the escaped justification.
+		HTML writes the pencil in a focusable span, followed by the box: a title bar with the pencil and the label, then
+		the escaped justification as paragraphs.
 
-		Writes a justification with the visit and depart functions into a stand-in translator and checks the markup.
+		Writes a justification of two paragraphs with the visit and depart functions into a stand-in translator and checks
+		the markup.
 		"""
-		justification = OverrideJustification("", "\u270e", note="Only the classifier <BSD License>.")
-		translator = SimpleNamespace(
-			body=[],
-			encode=html_escape,
-			starttag=lambda node, tag, suffix, **attributes: (
-				f"<{tag} " + " ".join(f'{name.lower()}="{value}"' for name, value in attributes.items()) + ">"
-			)
+		justification = DependencyTable._CreateNote(
+			OverrideJustification, "\u270e", "Only the classifier &lt;BSD License&gt;.\n\nNo license file.", "colorama", None
 		)
+		translator =    _htmlTranslator()
 
-		visit_OverrideJustification(translator, justification)
-		translator.body.append(justification.astext())
+		with self.assertRaises(nodes.SkipChildren):
+			visit_OverrideJustification(translator, justification)
 		depart_OverrideJustification(translator, justification)
 
 		self.assertEqual(
 			'<span class="pytooling-justification" tabindex="0" role="note" aria-label="Stated by hand">\u270e'
-			'<span class="pytooling-justification-box" role="tooltip"><strong>Stated by hand:</strong> '
-			'Only the classifier &lt;BSD License&gt;.</span></span>',
+			'<span class="pytooling-justification-box" role="tooltip"><span class="pytooling-note-title">'
+			'<span class="pytooling-note-sign" aria-hidden="true">\u270e</span>Stated by hand</span>'
+			'<span class="pytooling-note-paragraph">Only the classifier &lt;BSD License&gt;.</span>'
+			'<span class="pytooling-note-paragraph">No license file.</span></span></span>',
 			"".join(translator.body)
 		)
 
@@ -2028,10 +2090,10 @@ class OverrideJustifications(Testcase):
 
 		tableBody = nodes.tbody()
 		tableBody += nodes.row("", nodes.entry("", DependencyTable._LicenseEntry(
-			_releaseWithFinding("A finding.", "A justification.")
+			_releaseWithFinding("A finding.", "A justification."), "colorama", None
 		)[0]))
 		tableBody += nodes.row("", nodes.entry("", DependencyTable._PackageEntry(
-			Requirement("colorama"), _projectWithRepository("PyPI names the homepage only.")
+			Requirement("colorama"), _projectWithRepository("PyPI names the homepage only."), None
 		)[0]))
 		document += nodes.table("", nodes.tgroup("", tableBody))
 
@@ -2057,6 +2119,386 @@ class OverrideJustifications(Testcase):
 			[paragraph.astext() for paragraph in footnotes[1][1:]]
 		)
 		self.assertEqual([footnote["ids"][0] for footnote in footnotes], [reference["refid"] for reference in references])
+
+
+def _note(text: str) -> OverrideJustification:
+	"""
+	Create a justification of package ``colorama`` from a text.
+
+	:param text: The justification's Markdown.
+	:returns:    The note.
+	"""
+	return DependencyTable._CreateNote(OverrideJustification, "\u270e", text, "colorama", None)
+
+
+@testsuite("Note texts")
+class NoteTexts(Testcase):
+	"""A note's text is Markdown of a subset: paragraphs, bullet lists, inline code, emphasis, strong emphasis, links."""
+
+	@testcase("Plain text")
+	def PlainText(self) -> None:
+		"""
+		A text without Markdown is one paragraph holding the text, without a warning.
+		"""
+		with self.assertNoLogs(MARKDOWN_LOGGER_NAME):
+			note = _note("Only the classifier 'BSD License', which names three licenses.")
+
+		self.assertEqual(2, len(note))
+		self.assertEqual("\u270e", note[0].astext())
+		self.assertIsInstance(note[1], nodes.paragraph)
+		self.assertEqual("Only the classifier 'BSD License', which names three licenses.", note[1].astext())
+
+	@testcase("Paragraphs")
+	def Paragraphs(self) -> None:
+		"""
+		A line break in a paragraph is a space; an empty line starts the next paragraph.
+		"""
+		with self.assertNoLogs(MARKDOWN_LOGGER_NAME):
+			note = _note("The index publishes\nonly the classifier.\n\nLICENSE.txt carries three clauses.")
+
+		self.assertEqual(3, len(note))
+		self.assertIsInstance(note[1], nodes.paragraph)
+		self.assertIsInstance(note[2], nodes.paragraph)
+		self.assertEqual("The index publishes only the classifier.", note[1].astext())
+		self.assertEqual("LICENSE.txt carries three clauses.", note[2].astext())
+
+	@testcase("Inline markup")
+	def InlineMarkup(self) -> None:
+		"""
+		Inline code, emphasis, strong emphasis and links become a literal, emphasis, strong and a reference.
+		"""
+		with self.assertNoLogs(MARKDOWN_LOGGER_NAME):
+			note = _note("`BSD-3-Clause`, *ambiguous*, **reworded**, [SPDX](https://spdx.org/licenses/).")
+
+		paragraph = note[1]
+		self.assertIsInstance(paragraph[0], nodes.literal)
+		self.assertEqual("BSD-3-Clause", paragraph[0].astext())
+		self.assertIsInstance(paragraph[2], nodes.emphasis)
+		self.assertEqual("ambiguous", paragraph[2].astext())
+		self.assertIsInstance(paragraph[4], nodes.strong)
+		self.assertEqual("reworded", paragraph[4].astext())
+		self.assertIsInstance(paragraph[6], nodes.reference)
+		self.assertEqual("SPDX", paragraph[6].astext())
+		self.assertEqual("https://spdx.org/licenses/", paragraph[6]["refuri"])
+		self.assertEqual("BSD-3-Clause, ambiguous, reworded, SPDX.", paragraph.astext())
+
+	@testcase("Bullet lists")
+	def BulletLists(self) -> None:
+		"""
+		A bullet list follows a paragraph; an item holds a paragraph, and a nested bullet list.
+		"""
+		with self.assertNoLogs(MARKDOWN_LOGGER_NAME):
+			note = _note("The wheel vendors:\n\n- `packaging`\n- `zipp`, *MIT*\n  - `more`")
+
+		self.assertEqual(3, len(note))
+		self.assertIsInstance(note[2], nodes.bullet_list)
+
+		items = note[2].children
+		self.assertEqual(2, len(items))
+		for item in items:
+			self.assertIsInstance(item, nodes.list_item)
+			self.assertIsInstance(item[0], nodes.paragraph)
+
+		self.assertEqual(["packaging", "zipp, MIT"], [item[0].astext() for item in items])
+		self.assertIsInstance(items[0][0][0], nodes.literal)
+		self.assertIsInstance(items[1][1], nodes.bullet_list)
+		self.assertEqual("more", items[1][1][0].astext())
+
+	@testcase("Block constructs outside the subset")
+	def RejectedBlocks(self) -> None:
+		"""
+		Each block construct outside the subset is warned about and kept as its Markdown lines.
+
+		Converts a heading, an ordered list, a block quote, a table, a code block, raw HTML and a horizontal rule, and
+		checks the warnings - naming the package, the note and the Markdown line - and the paragraphs.
+		"""
+		text = dedent("""\
+			# Heading
+
+			1. first
+			2. second
+
+			> quoted
+
+			| a | b |
+			|---|---|
+			| 1 | 2 |
+
+			```
+			code
+			```
+
+			<div>raw</div>
+
+			---
+		""")
+		with self.assertLogs(MARKDOWN_LOGGER_NAME, "WARNING") as logs:
+			note = _note(text)
+
+		self.assertEqual(
+			[
+				"Package 'colorama', note 'Stated by hand', Markdown line 1: heading not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 3: ordered list not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 6: block quote not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 8: table not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 12: code block not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 16: raw HTML not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 18: horizontal rule not supported; kept as plain "
+				"text.",
+			],
+			[record.getMessage() for record in logs.records]
+		)
+		for paragraph in note.children[1:]:
+			self.assertIsInstance(paragraph, nodes.paragraph)
+			self.assertIsInstance(paragraph[0], nodes.Text)
+
+		self.assertEqual(
+			[
+				"# Heading", "1. first\n2. second", "> quoted", "| a | b |\n|---|---|\n| 1 | 2 |", "```\ncode\n```",
+				"<div>raw</div>", "---"
+			],
+			[paragraph.astext() for paragraph in note.children[1:]]
+		)
+
+	@testcase("Inline constructs outside the subset")
+	def RejectedInlines(self) -> None:
+		"""
+		Each inline construct outside the subset is warned about and kept as its text.
+
+		Converts an image, raw HTML, a hard line break and strikethrough, and checks the warnings and the text: the
+		image's alternative text, the HTML as written, a space, the struck-through text.
+		"""
+		with self.assertLogs(MARKDOWN_LOGGER_NAME, "WARNING") as logs:
+			note = _note("A ![logo](logo.png) and <b>bold</b>\\\nnext ~~old~~ text.")
+
+		self.assertEqual(
+			[
+				"Package 'colorama', note 'Stated by hand', Markdown line 1: image not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 1: raw HTML not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 1: line break not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 2: strikethrough not supported; kept as plain "
+				"text.",
+			],
+			[record.getMessage() for record in logs.records]
+		)
+		self.assertEqual(2, len(note))
+		self.assertEqual("A logo and <b>bold</b> next old text.", note[1].astext())
+		self.assertEqual(0, len(list(note.findall(nodes.image))))
+
+	@testcase("Constructs outside the subset in a list item")
+	def RejectedInListItem(self) -> None:
+		"""
+		A construct outside the subset in a list item is kept in the item, without the item's indentation.
+		"""
+		with self.assertLogs(MARKDOWN_LOGGER_NAME, "WARNING") as logs:
+			note = _note("- item\n\n      code line\n- next")
+
+		self.assertEqual(
+			["Package 'colorama', note 'Stated by hand', Markdown line 3: code block not supported; kept as plain text."],
+			[record.getMessage() for record in logs.records]
+		)
+		self.assertEqual(["item", "code line"], [paragraph.astext() for paragraph in note[1][0].children])
+
+	@testcase("Warning subtype")
+	def WarningSubtype(self) -> None:
+		"""
+		A construct outside the subset is a warning of type 'pyTooling' and subtype 'unsupported_markdown'.
+		"""
+		with self.assertLogs(MARKDOWN_LOGGER_NAME, "WARNING") as logs:
+			DependencyTable._CreateNote(LicenseFinding, "\u26a0", "# Heading", "colorama", "index.rst:12")
+
+		self.assertEqual("pyTooling", logs.records[0].type)
+		self.assertEqual("unsupported_markdown", logs.records[0].subtype)
+		self.assertEqual("index.rst:12", logs.records[0].location)
+
+
+@testsuite("Note footnotes")
+class NoteFootnotes(Testcase):
+	"""Without a hover, a note's paragraphs and bullet lists are its footnote's content, opened by the label."""
+
+	def _footnotes(self, *texts: str) -> list[nodes.footnote]:
+		"""
+		Build a table of a license with a justification per text, run ReplaceOverrideNotes, and return the footnotes.
+
+		:param texts: The justifications' Markdown.
+		:returns:     The footnotes after the table.
+		"""
+		document =              new_document("<test>")
+		document.settings.env = SimpleNamespace(docname="index")
+
+		tableBody = nodes.tbody()
+		for text in texts:
+			tableBody += nodes.row("", nodes.entry("", DependencyTable._LicenseEntry(
+				_releaseWithFinding(None, text), "colorama", None
+			)[0]))
+		document += nodes.table("", nodes.tgroup("", tableBody))
+
+		ReplaceOverrideNotes(document).run()
+
+		return [node for node in document.children if isinstance(node, nodes.footnote)]
+
+	@testcase("Paragraphs and a bullet list")
+	def ParagraphsAndList(self) -> None:
+		"""
+		The label opens the first paragraph; the other paragraphs and the bullet list follow it.
+		"""
+		footnotes = self._footnotes("The index publishes `MIT`.\n\nThe wheel vendors:\n\n- `packaging`\n- `zipp`")
+
+		footnote = footnotes[0]
+		self.assertEqual(4, len(footnote))
+		self.assertIsInstance(footnote[0], nodes.label)
+		self.assertIsInstance(footnote[1], nodes.paragraph)
+		self.assertIsInstance(footnote[1][0], nodes.strong)
+		self.assertEqual("Stated by hand:", footnote[1][0].astext())
+		self.assertEqual("Stated by hand: The index publishes MIT.", footnote[1].astext())
+		self.assertIsInstance(footnote[1][3], nodes.literal)
+		self.assertIsInstance(footnote[2], nodes.paragraph)
+		self.assertEqual("The wheel vendors:", footnote[2].astext())
+		self.assertIsInstance(footnote[3], nodes.bullet_list)
+		self.assertEqual(["packaging", "zipp"], [item.astext() for item in footnote[3].children])
+
+	@testcase("A note starting with a bullet list")
+	def LeadingList(self) -> None:
+		"""
+		A note starting with a bullet list gets a paragraph holding the label before the list.
+		"""
+		footnotes = self._footnotes("- `packaging`\n- `zipp`")
+
+		footnote = footnotes[0]
+		self.assertEqual(3, len(footnote))
+		self.assertIsInstance(footnote[1], nodes.paragraph)
+		self.assertEqual("Stated by hand:", footnote[1].astext())
+		self.assertIsInstance(footnote[1][0], nodes.strong)
+		self.assertIsInstance(footnote[2], nodes.bullet_list)
+
+	@testcase("Justification and finding in one footnote")
+	def SharedFootnote(self) -> None:
+		"""
+		A finding after a justification adds its paragraphs to the justification's footnote, its label opening its first
+		paragraph.
+		"""
+		document =              new_document("<test>")
+		document.settings.env = SimpleNamespace(docname="index")
+		document += nodes.table("", nodes.tgroup("", nodes.tbody("", nodes.row("", nodes.entry(
+			"", DependencyTable._LicenseEntry(
+				_releaseWithFinding("The text rewords.\n\nStrictly not `BSD-3-Clause`.", "Only the classifier."),
+				"colorama",
+				None
+			)[0]
+		)))))
+
+		ReplaceOverrideNotes(document).run()
+
+		footnotes = [node for node in document.children if isinstance(node, nodes.footnote)]
+		self.assertEqual(1, len(footnotes))
+		self.assertEqual(
+			["Stated by hand: Only the classifier.", "Finding: The text rewords.", "Strictly not BSD-3-Clause."],
+			[paragraph.astext() for paragraph in footnotes[0][1:]]
+		)
+
+
+@testsuite("Note boxes in built pages")
+class NoteBoxes(Project):
+	"""The box of a note in an HTML page, and the footnote in a LaTeX document, written by Sphinx' own writers."""
+
+	@testcase("HTML: box of a justification")
+	def HTML(self) -> None:
+		"""
+		The box holds phrasing content only: the title bar, paragraphs, a list and its items are spans; inline code and
+		links are written as Sphinx writes them anywhere.
+
+		Builds a page with a table holding a justification of two paragraphs and a bullet list, and checks the box.
+		"""
+		self._build(
+			dedent("""\
+				Index
+				#####
+
+				.. note-table::
+
+				   Only the classifier `BSD License`, *ambiguous*, **see** [SPDX](https://spdx.org/licenses/).
+
+				   - `packaging`
+				   - `zipp`
+			"""),
+			conf=NOTE_TABLE_DIRECTIVE,
+			pyTooling_ExternalLink_Icons="none"
+		)
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn(
+			'<p>BSD-3-Clause <span aria-label="Stated by hand" class="pytooling-justification" role="note" tabindex="0">'
+			'\u270e<span class="pytooling-justification-box" role="tooltip"><span class="pytooling-note-title">'
+			'<span class="pytooling-note-sign" aria-hidden="true">\u270e</span>Stated by hand</span>'
+			'<span class="pytooling-note-paragraph">Only the classifier <code class="docutils literal notranslate">'
+			'<span class="pre">BSD</span> <span class="pre">License</span></code>, <em>ambiguous</em>, <strong>see</strong> '
+			'<a class="reference external" href="https://spdx.org/licenses/">SPDX</a>.</span>'
+			'<span class="pytooling-note-list"><span class="pytooling-note-item"><span class="pytooling-note-paragraph">'
+			'<code class="docutils literal notranslate"><span class="pre">packaging</span></code></span></span>'
+			'<span class="pytooling-note-item"><span class="pytooling-note-paragraph">'
+			'<code class="docutils literal notranslate"><span class="pre">zipp</span></code></span></span></span>'
+			'</span></span></p>',
+			self._html("index")
+		)
+
+	@testcase("HTML: a construct outside the subset")
+	def HTMLWarning(self) -> None:
+		"""
+		Raw HTML in a finding is reported at the directive's line, and written as escaped text.
+		"""
+		self._build(
+			"Index\n#####\n\n.. note-table::\n   :finding:\n\n   Clause 3 says <those>.\n", conf=NOTE_TABLE_DIRECTIVE
+		)
+
+		self.assertEqual(
+			[
+				"src/index.rst:4: WARNING: Package 'colorama', note 'Finding', Markdown line 1: raw HTML not supported; "
+				"kept as plain text. [pyTooling.unsupported_markdown]"
+			],
+			self._warningLines()
+		)
+		self.assertIn(
+			'<span class="pytooling-note-paragraph">Clause 3 says &lt;those&gt;.</span>', self._html("index")
+		)
+
+	@testcase("LaTeX: footnote of a justification")
+	def LaTeX(self) -> None:
+		"""
+		LaTeX writes the note as a footnote of the table: the label, the paragraphs and an itemize list.
+		"""
+		self._build(
+			dedent("""\
+				Index
+				#####
+
+				.. note-table::
+
+				   Only the classifier `BSD License`, see [SPDX](https://spdx.org/licenses/).
+
+				   The wheel vendors:
+
+				   - `packaging`
+				   - `zipp`
+			"""),
+			"latex",
+			conf=NOTE_TABLE_DIRECTIVE
+		)
+
+		self.assertEqual([], self._warningLines())
+		latex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+		self.assertIn(
+			"\\begin{footnote}[1]\\sphinxAtStartFootnote\n"
+			"\\sphinxstylestrong{Stated by hand:} Only the classifier \\sphinxcode{\\sphinxupquote{BSD License}}, see "
+			"\\sphinxhref{https://spdx.org/licenses/}{SPDX}.\n"
+			"\n"
+			"\\sphinxAtStartPar\n"
+			"The wheel vendors:\n"
+			"\\begin{itemize}\n"
+			"\\item {} \n"
+			"\\sphinxAtStartPar\n"
+			"\\sphinxcode{\\sphinxupquote{packaging}}\n",
+			latex
+		)
 
 
 @testsuite("Collecting unresolved licenses")

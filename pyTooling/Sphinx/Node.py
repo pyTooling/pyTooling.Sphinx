@@ -174,12 +174,13 @@ class OverrideNote(nodes.inline):
 	A sign beside an entry of a dependency table, which HTML draws with a box showing what a license override states
 	about the entry, on hover or keyboard focus.
 
-	Attribute ``note`` holds the text the override states. The node's text is the sign. LaTeX, text, manual pages and
-	Texinfo have no hover: :class:`~pyTooling.Sphinx.DependencyTable.ReplaceOverrideNotes` turns the node into a footnote
-	there, which opens with the label of the node's kind, as the box does.
+	The node's first child is the sign's text; the children after it are the text the override states, as paragraphs
+	and bullet lists. HTML writes them into the box, below a title bar with the sign and the label of the node's kind.
+	LaTeX, text, manual pages and Texinfo have no hover: :class:`~pyTooling.Sphinx.DependencyTable.ReplaceOverrideNotes`
+	turns the node into a footnote there, which opens with the label.
 	"""
 
-	_LABEL: ClassVar[str]  #: Label opening the box and the footnote, naming what the note is.
+	_LABEL: ClassVar[str]  #: Label of the box's title bar and the footnote, naming what the note is.
 
 
 @export
@@ -188,7 +189,7 @@ class LicenseFinding(OverrideNote):
 	A warning sign beside a license, whose note is the finding: a caveat on the license.
 	"""
 
-	_LABEL: ClassVar[str] = "Finding"  #: Label opening the box and the footnote.
+	_LABEL: ClassVar[str] = "Finding"  #: Label of the box's title bar and the footnote.
 
 
 @export
@@ -198,7 +199,7 @@ class OverrideJustification(OverrideNote):
 	justification.
 	"""
 
-	_LABEL: ClassVar[str] = "Stated by hand"  #: Label opening the box and the footnote.
+	_LABEL: ClassVar[str] = "Stated by hand"  #: Label of the box's title bar and the footnote.
 
 
 @export
