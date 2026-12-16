@@ -158,6 +158,21 @@ footnote, as LaTeX prints adjacent footnote marks as one number. A name links to
 names no documentation. An override without a justification gets no pencil, and the lines of the Dependencies column
 get no signs.
 
+.. rubric:: Example
+
+Four packages from a requirements file of this documentation (:file:`doc/Directives/DependencyTable-markers.txt`),
+rendered against the package index and the shared license overrides: hover a sign to open its note.
+
+* ``kiwisolver`` - the index publishes only the ambiguous classifier *BSD License*: the license is stated by hand, ✎.
+* ``autoapi`` - its release names only its documentation as the homepage, no repository: the name links to the
+  repository stated by hand, ✎ in the Package column.
+* ``colorama`` - the license is stated by hand, and its text rewords a clause: ✎ and ⚠.
+* ``pytest`` - the index answers in full: no sign.
+
+.. dependency-table:: markers
+   :caption: The markers of license overrides and findings.
+   :depth: 1
+
 The stylesheet colors the signs from CSS custom properties, so a project changes them without replacing the
 stylesheet - in a stylesheet of its own, listed in ``html_css_files``; the box is the abbreviations' box
 (:ref:`DIR/Abbreviations/Styling`):

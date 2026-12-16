@@ -353,6 +353,7 @@ pyTooling_Dependency_Requirements = {
 	"documentation": {"file":      "requirements.txt"},
 	"packaging":     {"pyproject": True},
 	"publishing":    {"file":      "../dist/requirements.txt"},
+	"markers":       {"file":      "Directives/DependencyTable-markers.txt"},
 }
 
 
