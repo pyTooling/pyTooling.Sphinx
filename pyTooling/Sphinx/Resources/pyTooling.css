@@ -396,7 +396,8 @@ span.pytooling-copy-status {
 /* Styles for the abbreviations the roles ':acs:', ':acf:' etc. write.
 
    A short form is an '<abbr>' holding a box with the short and the long form, hidden until the abbreviation is
-   hovered, or its link has the keyboard focus. */
+   hovered, or its link has the keyboard focus. The script 'pyTooling.js' positions a shown box fixed, so an ancestor
+   clipping its overflow - a table's scroll container - doesn't clip the box. */
 abbr.pytooling-abbreviation {
   position: relative;
   text-decoration: underline var(--pyTooling-abbreviation-underline);
@@ -439,7 +440,7 @@ abbr.pytooling-abbreviation span.pytooling-abbreviation-summary {
    link stated by a license override.
 
    A note is a sign - a warning sign for a finding, a pencil for a justification - holding a box with the note, styled
-   like an abbreviation's box, hidden until the sign is hovered or has the keyboard focus. */
+   like an abbreviation's box, hidden until the sign is hovered or has the keyboard focus, and positioned like it. */
 span.pytooling-finding,
 span.pytooling-justification {
   position: relative;
