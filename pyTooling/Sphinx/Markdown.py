@@ -29,10 +29,13 @@
 # ==================================================================================================================== #
 #
 """
-A translator of Markdown tokens - and of the raw HTML in between - into docutils nodes.
+A translator of Markdown tokens - and of the raw HTML in between - into docutils nodes, and a converter of a Markdown
+subset.
 
 :class:`MarkdownTranslator` translates the tokens markdown-it-py parses into the nodes a directive returns, for a
 :class:`~pyTooling.Sphinx.GitHubMarkdown.GitHubMarkdown` converter, which links GitHub's references in the text.
+:class:`MarkdownSubset` converts a short text, e.g. a note of a dependency table, which may use paragraphs, bullet lists
+and inline markup only.
 
 .. rubric:: Headings
 
@@ -62,23 +65,26 @@ the ``|hr|`` substitution writes it, as docutils allows a transition only betwee
 from __future__                        import annotations
 
 from html.parser                       import HTMLParser
-from typing                            import TYPE_CHECKING, Optional as Nullable
+from textwrap                          import dedent
+from typing                            import TYPE_CHECKING, ClassVar, Optional as Nullable
 
 from docutils                          import nodes
 from sphinx.util.logging               import getLogger
 
+from pyTooling.Common                  import getFullyQualifiedName
 from pyTooling.Decorators              import export
 from pyTooling.MetaClasses             import ExtendedType
 from pyTooling.Sphinx.Node             import LineBreak, TaskListCheckbox
 from pyTooling.Sphinx.Roles            import BREAK_ROLES
 
 if TYPE_CHECKING:  # pragma: no cover
+	from markdown_it                     import MarkdownIt
 	from markdown_it.token               import Token
 
 	from pyTooling.Sphinx.GitHubMarkdown import GitHubMarkdown
 
 
-__all__ = ["IMAGE_CLASS", "ALERTS", "HTML_ELEMENTS"]
+__all__ = ["IMAGE_CLASS", "ALERTS", "HTML_ELEMENTS", "UNSUPPORTED_CONSTRUCTS"]
 
 IMAGE_CLASS = "github-image"
 """
@@ -131,6 +137,22 @@ HTML_ELEMENTS: dict[str, tuple[Nullable[type[nodes.Element]], tuple[str, ...]]] 
 """
 The HTML elements with a docutils counterpart: the node class, and the CSS classes it gets. An element mapped to
 ``None`` is transparent: its content is kept, the element has no node of its own.
+"""
+
+UNSUPPORTED_CONSTRUCTS: dict[str, str] = {
+	"heading_open": "heading",
+	"table_open":   "table",
+	"fence":        "code block",
+	"code_block":   "code block",
+	"html_block":   "raw HTML",
+	"hr":           "horizontal rule",
+	"html_inline":  "raw HTML",
+	"image":        "image",
+	"s_open":       "strikethrough",
+}
+"""
+The Markdown constructs outside the subset :class:`MarkdownSubset` converts, as a warning names them, by the type of the
+token markdown-it-py parses them into.
 """
 
 
@@ -693,3 +715,171 @@ class RawHTMLParser(HTMLParser):
 		:param data: The text.
 		"""
 		self._translator.AppendHTMLText(data)
+
+
+@export
+class MarkdownSubset(metaclass=ExtendedType, slots=True):
+	"""
+	A converter of a Markdown subset into docutils nodes: paragraphs, bullet lists, ordered lists, block quotes, inline
+	code, emphasis, strong emphasis, links and hard line breaks.
+
+	A text without Markdown becomes one paragraph. A line break in a paragraph is a space; an empty line starts the next
+	paragraph. A hard line break - a backslash at the end of the line - is a :class:`~pyTooling.Sphinx.Node.LineBreak`.
+
+	Every other construct (see :data:`UNSUPPORTED_CONSTRUCTS`), e.g. a heading, a table or raw HTML, is reported by a
+	warning of type ``pyTooling`` and subtype ``unsupported_markdown``, once per construct and text, and is kept as plain
+	text: a block's Markdown lines as a paragraph, an image's alternative text, raw HTML as written, struck-through text
+	without its tildes.
+
+	.. attention::
+
+	   Package ``markdown_it`` is imported when the first converter is created, not when this module is imported.
+	"""
+
+	_parser: ClassVar[Nullable[MarkdownIt]] = None  #: The Markdown parser shared by every converter, once created.
+
+	def __init__(self) -> None:
+		"""
+		Initializes a converter of the Markdown subset.
+		"""
+		if MarkdownSubset._parser is None:
+			from markdown_it import MarkdownIt
+
+			# tables and strikethrough aren't CommonMark: enabled, so they are reported instead of read as text
+			MarkdownSubset._parser = MarkdownIt("commonmark", {"html": True}).enable(["table", "strikethrough"])
+
+	def Convert(self, markdown: str, subject: str, location: Nullable[str] = None) -> list[nodes.Node]:
+		"""
+		Convert a text of the Markdown subset into paragraphs and bullet lists.
+
+		:param markdown:    The text.
+		:param subject:     What the text belongs to, which a warning starts with, e.g. ``Package 'colorama', note
+		                    'Finding'``.
+		:param location:    Optional, location the warnings are reported at, e.g. ``index.rst:12``. Default: ``None``.
+		:returns:           The paragraphs and bullet lists; none for an empty text.
+		:raises ValueError: If parameter ``markdown`` is ``None``.
+		:raises TypeError:  If parameter ``markdown`` isn't of type :class:`str`.
+		:raises ValueError: If parameter ``subject`` is ``None``.
+		:raises TypeError:  If parameter ``subject`` isn't of type :class:`str`.
+		:raises TypeError:  If parameter ``location`` isn't of type :class:`str`.
+		"""
+		if markdown is None:
+			raise ValueError("Parameter 'markdown' is None.")
+		elif not isinstance(markdown, str):
+			ex = TypeError("Parameter 'markdown' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(markdown)}'.")
+			raise ex
+
+		if subject is None:
+			raise ValueError("Parameter 'subject' is None.")
+		elif not isinstance(subject, str):
+			ex = TypeError("Parameter 'subject' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(subject)}'.")
+			raise ex
+
+		if location is not None and not isinstance(location, str):
+			ex = TypeError("Parameter 'location' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(location)}'.")
+			raise ex
+
+		lines = markdown.splitlines()
+		root =  nodes.container()
+
+		stack:  list[nodes.Element] = [root]
+		warned: set[str]            = set()
+
+		def warn(tokenType: str, line: int) -> None:
+			"""
+			Nested function warning about a construct outside the subset, once per construct.
+
+			:param tokenType: The type of the construct's token.
+			:param line:      The Markdown line the construct is in, counted from 1.
+			"""
+			if (construct := UNSUPPORTED_CONSTRUCTS.get(tokenType, tokenType)) not in warned:
+				warned.add(construct)
+				getLogger(__name__).warning(
+					f"{subject}, Markdown line {line}: {construct} not supported; kept as plain text.",
+					type="pyTooling", subtype="unsupported_markdown", location=location
+				)
+
+		def convertInline(token: Token, paragraph: nodes.Element) -> None:
+			"""
+			Nested function converting a block's inline content into a paragraph: text, inline code, emphasis, strong
+			emphasis and links.
+
+			:param token:     The block's ``inline`` token.
+			:param paragraph: The paragraph the content is put into.
+			"""
+			line =        token.map[0] + 1
+			inlineStack = [paragraph]
+			for child in token.children:
+				match child.type:
+					case "text" | "text_special":
+						inlineStack[-1] += nodes.Text(child.content)
+					case "softbreak":
+						inlineStack[-1] += nodes.Text(" ")
+						line += 1
+					case "code_inline":
+						inlineStack[-1] += nodes.literal(child.content, child.content)
+					case "em_open":
+						inlineStack[-1] += (emphasis := nodes.emphasis())
+						inlineStack.append(emphasis)
+					case "strong_open":
+						inlineStack[-1] += (strong := nodes.strong())
+						inlineStack.append(strong)
+					case "link_open":
+						inlineStack[-1] += (reference := nodes.reference(refuri=child.attrs["href"]))
+						inlineStack.append(reference)
+					case "em_close" | "strong_close" | "link_close":
+						inlineStack.pop()
+					case "hardbreak":
+						inlineStack[-1] += LineBreak("\n", "\n")
+						line += 1
+					case "s_close":
+						pass  # the struck-through text stays; the opening token was warned about
+					case _:
+						warn(child.type, line)
+						if child.content != "":
+							inlineStack[-1] += nodes.Text(child.content)
+
+		iterator = iter(self._parser.parse(markdown))
+		for token in iterator:
+			match token.type:
+				case "paragraph_open":
+					stack[-1] += (paragraph := nodes.paragraph())
+					stack.append(paragraph)
+				case "bullet_list_open":
+					stack[-1] += (bulletList := nodes.bullet_list(bullet=token.markup))
+					stack.append(bulletList)
+				case "ordered_list_open":
+					enumeratedList = nodes.enumerated_list(enumtype="arabic", prefix="", suffix=token.markup)
+					if (start := int(token.attrs.get("start", 1))) != 1:
+						enumeratedList["start"] = start
+
+					stack[-1] += enumeratedList
+					stack.append(enumeratedList)
+				case "list_item_open":
+					stack[-1] += (item := nodes.list_item())
+					stack.append(item)
+				case "blockquote_open":
+					stack[-1] += (blockQuote := nodes.block_quote())
+					stack.append(blockQuote)
+				case (
+					"paragraph_close" | "bullet_list_close" | "ordered_list_close" | "list_item_close" | "blockquote_close"
+				):
+					stack.pop()
+				case "inline":
+					convertInline(token, stack[-1])
+				case _:
+					start, end = token.map
+					warn(token.type, start + 1)
+					text = dedent("\n".join(lines[start:end])).strip()
+					stack[-1] += nodes.paragraph(text, text)
+
+					# the construct's tokens up to its closing token, which has the opening token's level
+					if token.nesting == 1:
+						for skipped in iterator:
+							if skipped.nesting == -1 and skipped.level == token.level:
+								break
+
+		return list(root.children)
