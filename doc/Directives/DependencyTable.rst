@@ -209,7 +209,10 @@ rendered against the package index and the shared license overrides: hover a sig
 
 The stylesheet colors the signs and the boxes from CSS custom properties, so a project changes them without replacing
 the stylesheet - in a stylesheet of its own, listed in ``html_css_files``; the box's width and shadow are the
-abbreviations' box's (:ref:`DIR/Abbreviations/Styling`):
+abbreviations' box's (:ref:`DIR/Abbreviations/Styling`). The boxes take the colours of sphinx_design's *info* and
+*warning* (``--sd-color-*``), if the page loads sphinx_design, so they follow a project's sphinx_design colours; without
+sphinx_design, the colours of the Read the Docs theme's ``note`` and ``warning`` admonitions apply. As a box floats over
+the table, its text's background is an opaque tint of its title bar's colour:
 
 .. list-table::
    :header-rows: 1
@@ -222,23 +225,26 @@ abbreviations' box's (:ref:`DIR/Abbreviations/Styling`):
      - ``#666``
      - the color of the pencil
    * - ``--pyTooling-justification-title-background``
-     - ``#6ab0de``
+     - ``var(--sd-color-info, #6ab0de)``
      - the background of a justification's title bar
+   * - ``--pyTooling-justification-title-color``
+     - ``var(--sd-color-info-text, #fff)``
+     - the color of a justification's sign and label in the title bar
    * - ``--pyTooling-justification-background``
-     - ``#e7f2fa``
+     - 20 % of the title bar's background, on white
      - the background of a justification's text
    * - ``--pyTooling-finding-color``
      - ``#c60``
      - the color of the warning sign
    * - ``--pyTooling-finding-title-background``
-     - ``#f0b37e``
+     - ``var(--sd-color-warning, #f0b37e)``
      - the background of a finding's title bar
+   * - ``--pyTooling-finding-title-color``
+     - ``var(--sd-color-warning-text, #fff)``
+     - the color of a finding's sign and label in the title bar
    * - ``--pyTooling-finding-background``
-     - ``#ffedcc``
+     - 20 % of the title bar's background, on white
      - the background of a finding's text
-   * - ``--pyTooling-note-title-color``
-     - ``#fff``
-     - the color of a title bar's sign and label
    * - ``--pyTooling-note-color``
      - ``#404040``
      - the color of a note's text

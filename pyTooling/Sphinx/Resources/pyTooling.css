@@ -49,13 +49,18 @@
   --pyTooling-abbreviation-shadow:     0 2px 6px rgba(0, 0, 0, 0.2);
   --pyTooling-abbreviation-max-width:  30em;
 
+  /* The note boxes take sphinx_design's colours of 'warning' and 'info', if the page loads sphinx_design; else the
+     Read the Docs theme's colours of a 'warning' and a 'note' admonition. A box floats over the table, so its text's
+     background is an opaque tint of the title bar's colour, not sphinx_design's transparent '--sd-color-*-bg'. */
   --pyTooling-finding-color:                  #c60;
-  --pyTooling-finding-title-background:       #f0b37e;
-  --pyTooling-finding-background:             #ffedcc;
+  --pyTooling-finding-title-background:       var(--sd-color-warning, #f0b37e);
+  --pyTooling-finding-title-color:            var(--sd-color-warning-text, #fff);
+  --pyTooling-finding-background:             color-mix(in srgb, var(--pyTooling-finding-title-background) 20%, #fff);
   --pyTooling-justification-color:            #666;
-  --pyTooling-justification-title-background: #6ab0de;
-  --pyTooling-justification-background:       #e7f2fa;
-  --pyTooling-note-title-color:               #fff;
+  --pyTooling-justification-title-background: var(--sd-color-info, #6ab0de);
+  --pyTooling-justification-title-color:      var(--sd-color-info-text, #fff);
+  --pyTooling-justification-background:       color-mix(in srgb, var(--pyTooling-justification-title-background) 20%,
+                                                #fff);
   --pyTooling-note-color:                     #404040;
   --pyTooling-note-quote-border:              3px solid rgba(0, 0, 0, 0.2);
 
@@ -501,19 +506,20 @@ span.pytooling-justification:focus > span.pytooling-justification-box {
   display: block;
 }
 
-/* The title bar: the sign and the label, in white and bold on the colour of the note's kind. */
+/* The title bar: the sign and the label, in bold, in the colours of the note's kind. */
 span.pytooling-note-title {
   display: block;
   padding: 0.3em 0.75em;
-  color: var(--pyTooling-note-title-color);
   font-weight: bold;
 }
 
 span.pytooling-finding-box > span.pytooling-note-title {
+  color: var(--pyTooling-finding-title-color);
   background: var(--pyTooling-finding-title-background);
 }
 
 span.pytooling-justification-box > span.pytooling-note-title {
+  color: var(--pyTooling-justification-title-color);
   background: var(--pyTooling-justification-title-background);
 }
 
