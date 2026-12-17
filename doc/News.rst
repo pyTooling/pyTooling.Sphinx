@@ -12,6 +12,14 @@ Version 1.x (2026)
 
 .. topic:: :gh:`v1.3.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
 
+   .. rubric:: Changes
+
+   * The License column of :rst:dir:`dependency-table` shows one line per license a release is under together with
+     the others - per operand of ``AND`` -, and a choice (``OR``) or an exception (``WITH``) on its line:
+     ``MIT AND (Apache-2.0 OR BSD-2-Clause)`` is ``MIT License`` and ``Apache License 2.0 or BSD 2-Clause Simplified
+     License``. Before, the licenses were one comma-separated list, which dropped the choice and repeated a license
+     named by two operands. The Dependencies column names them the same way, separated by commas.
+
    .. rubric:: Bug Fixes
 
    * The box of an abbreviation or of a dependency table's note (✎, ⚠) inside a table was clipped by the table's scroll

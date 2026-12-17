@@ -53,6 +53,7 @@ from pyTooling.Dependency             import BrokenRequirementWarning, Dependenc
 from pyTooling.Dependency.Python      import SHARED_PACKAGE_OVERRIDES_URL, LicenseOverrides
 from pyTooling.Dependency.Resolver    import ResolutionStatus
 from pyTooling.Exceptions             import MissingDependencyError
+from pyTooling.Licensing              import BaseLicense, LicenseExpression
 from pyTooling.Versioning             import SemanticVersion
 from pyTooling.Warning                import Warning
 from pyTooling.Sphinx                 import SphinxExtensionError
@@ -63,7 +64,7 @@ from pyTooling.Sphinx.DependencyTable import DependencyFormat, DependencyTable, 
                                              reportBuildTime, _COLLECTORS, _MergeRequirements, _WarningSubtype
 from pyTooling.Sphinx.HTML            import depart_LicenseFinding, depart_OverrideJustification, \
                                              visit_LicenseFinding, visit_OverrideJustification
-from pyTooling.Sphinx.Node            import FoldedDependencies, LicenseFinding, OverrideJustification
+from pyTooling.Sphinx.Node            import FoldedDependencies, LicenseFinding, LineBreak, OverrideJustification
 from pyTooling.Testing                import Testcase, testsuite, testcase
 
 
@@ -1650,16 +1651,24 @@ def _licenseWarning(name: str) -> UnknownLicenseWarning:
 	return warning
 
 
-def _releaseWithFinding(finding: Nullable[str], justification: Nullable[str] = None) -> SimpleNamespace:
+def _releaseWithFinding(
+	finding:       Nullable[str],
+	justification: Nullable[str] = None,
+	expression:    str = "BSD-3-Clause"
+) -> SimpleNamespace:
 	"""
 	Return a stand-in for a release whose license resolved, with a finding or without.
 
 	:param finding:       The finding, or ``None``.
 	:param justification: Optional, the justification of a license stated by hand, or ``None``.
+	:param expression:    Optional, the SPDX license expression of the release. Default: ``BSD-3-Clause``.
 	:returns:             The stand-in, answering what the License column reads.
 	"""
+	licenseExpression = LicenseExpression.Parse(expression)
+
 	return SimpleNamespace(
-		Licenses=(SimpleNamespace(Name="BSD 3-Clause \"New\" or \"Revised\" License"),),
+		LicenseExpression=licenseExpression,
+		Licenses=tuple(node for node in licenseExpression.IterateExpression() if isinstance(node, BaseLicense)),
 		LicenseURL="https://github.com/tartley/colorama/blob/master/LICENSE.txt",
 		LicenseJustification=justification,
 		Finding=finding
@@ -1681,6 +1690,72 @@ def _projectWithRepository(justification: Nullable[str], documentationURL: Nulla
 		RepositoryJustification=justification,
 		URL="https://pypi.org/project/colorama/"
 	)
+
+
+@testsuite("License terms")
+class LicenseTerms(Testcase):
+	"""A release under several licenses gets one line per license it is under together with the others."""
+
+	@testcase("One line per operand of AND")
+	def Lines(self) -> None:
+		"""
+		An expression combining licenses by AND gets one line per operand, separated by line breaks in the link.
+
+		Renders the License column of a release under setuptools' expression and checks the link's text and line
+		breaks: four lines, the choice (OR) on one line, the license repeated by the choice named on its own line too.
+		"""
+		entry = DependencyTable._LicenseEntry(
+			_releaseWithFinding(None, None, "MIT AND Apache-2.0 AND (Apache-2.0 OR BSD-2-Clause) AND LGPL-3.0-only")
+		)
+
+		reference = entry[0][0]
+		self.assertIsInstance(reference, nodes.reference)
+		self.assertEqual(3, len(list(reference.findall(LineBreak))))
+		self.assertEqual(
+			[
+				"MIT License",
+				"Apache License 2.0",
+				"Apache License 2.0 or BSD 2-Clause Simplified License",
+				"GNU Lesser General Public License v3.0 only"
+			],
+			[child.astext() for child in reference.children if isinstance(child, nodes.Text)]
+		)
+
+	@testcase("A single license, no line break")
+	def Single(self) -> None:
+		"""A release under one license gets its name alone, without a line break."""
+		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None))
+
+		self.assertEqual(0, len(list(entry.findall(LineBreak))))
+		self.assertEqual("BSD 3-Clause Revised License", entry.astext())
+
+	@testcase("A choice of licenses")
+	def Choice(self) -> None:
+		"""A choice (OR) is one term, its licenses joined by 'or'."""
+		terms = DependencyTable._LicenseTerms(_releaseWithFinding(None, None, "Apache-2.0 OR BSD-2-Clause OR MIT"))
+
+		self.assertEqual(["Apache License 2.0 or BSD 2-Clause Simplified License or MIT License"], terms)
+
+	@testcase("A license with an exception")
+	def Exception(self) -> None:
+		"""A license with an exception (WITH) is named with the exception's identifier."""
+		terms = DependencyTable._LicenseTerms(_releaseWithFinding(None, None, "Apache-2.0 WITH LLVM-exception AND MIT"))
+
+		self.assertEqual(["Apache License 2.0 with LLVM-exception", "MIT License"], terms)
+
+	@testcase("A combination inside a choice")
+	def Nested(self) -> None:
+		"""A combination (AND) inside a choice is one term, the combination in parentheses."""
+		terms = DependencyTable._LicenseTerms(_releaseWithFinding(None, None, "(MIT AND BSD-3-Clause) OR Apache-2.0"))
+
+		self.assertEqual(["(MIT License and BSD 3-Clause Revised License) or Apache License 2.0"], terms)
+
+	@testcase("A repeated license, named once")
+	def Repeated(self) -> None:
+		"""A license the expression combines with itself is one term."""
+		terms = DependencyTable._LicenseTerms(_releaseWithFinding(None, None, "MIT AND MIT"))
+
+		self.assertEqual(["MIT License"], terms)
 
 
 @testsuite("License findings")
@@ -1713,7 +1788,7 @@ class LicenseFindings(Testcase):
 		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None))
 
 		self.assertEqual(0, len(list(entry.findall(LicenseFinding))))
-		self.assertEqual("BSD 3-Clause \"New\" or \"Revised\" License", entry.astext())
+		self.assertEqual("BSD 3-Clause Revised License", entry.astext())
 
 	@testcase("HTML: a box on hover")
 	def HTML(self) -> None:
@@ -1858,7 +1933,7 @@ class OverrideJustifications(Testcase):
 		entry = DependencyTable._LicenseEntry(_releaseWithFinding(None, None))
 
 		self.assertEqual(0, len(list(entry.findall(OverrideJustification))))
-		self.assertEqual("BSD 3-Clause \"New\" or \"Revised\" License", entry.astext())
+		self.assertEqual("BSD 3-Clause Revised License", entry.astext())
 
 	@testcase("Pencil after the name linked to the repository")
 	def Repository(self) -> None:
