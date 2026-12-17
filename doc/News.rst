@@ -34,6 +34,8 @@ Version 1.x (2026)
      paragraphs and bullet lists into its footnote.
    * markdown-it-py is a mandatory dependency, as the notes of a dependency table are Markdown; the extra
      :ref:`markdown <DEP/markdown>` installs mdit-py-plugins only.
+   * pyTooling v10.7 is required: its license identifiers parse the shared license overrides of networkx and igraph,
+     and it reads year-letter releases like pytz' ``2004b`` as versions.
 
    .. rubric:: Bug Fixes
 
