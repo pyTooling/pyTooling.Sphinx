@@ -76,7 +76,7 @@ That still costs real time, so every table reports what it spent, measured with 
 from __future__                        import annotations
 
 from pathlib                           import Path
-from typing                            import TYPE_CHECKING, Any, ClassVar, Iterable, Literal, Mapping, \
+from typing                            import TYPE_CHECKING, Any, ClassVar, Generator, Iterable, Literal, Mapping, \
                                               Optional as Nullable, cast
 
 from pyTooling.Common                  import StringEnum, getFullyQualifiedName
@@ -88,7 +88,8 @@ from pyTooling.Dependency              import DependencyError, BrokenRequirement
                                               UnparsableRequirementWarning, UnparsableURLWarning, \
                                               UnresolvedRequirementWarning, UnsupportedVersionWarning
 from pyTooling.Exceptions              import ConfigurationError, MissingDependencyError
-from pyTooling.Licensing               import SPDXLicense, UnknownLicense
+from pyTooling.Licensing               import AndOperator, BaseLicense, LicenseExpression, OrLaterOperator, \
+                                              OrOperator, SPDXLicense, UnknownLicense, WithOperator
 from pyTooling.MetaClasses             import ExtendedType
 from pyTooling.Stopwatch               import Stopwatch
 from pyTooling.Warning                 import WarningCollector
@@ -112,7 +113,8 @@ if TYPE_CHECKING:  # pragma: no cover
 	from pyTooling.Dependency.Resolver   import Resolution, ResolvedRequirement
 
 from pyTooling.Sphinx                  import BaseDirective, SphinxExtensionError, strip, stripAndNormalize
-from pyTooling.Sphinx.Node             import FoldedDependencies, FoldedSummary, LicenseFinding, \
+from pyTooling.Sphinx.Markdown         import MarkdownSubset
+from pyTooling.Sphinx.Node             import FoldedDependencies, FoldedSummary, LicenseFinding, LineBreak, \
                                               OverrideJustification, OverrideNote
 
 
@@ -1179,12 +1181,13 @@ class DependencyTable(BaseDirective):
 
 		requirement = resolved.Requirement
 		release =     _SelectedRelease(resolved)
+		location =    self.get_location()
 
-		tableRow += self._PackageEntry(requirement, resolved.Project)
+		tableRow += self._PackageEntry(requirement, resolved.Project, location)
 		specifier = self._FormatSpecifier(requirement.specifier, self._simplify, self._versionFormat)
 
 		tableRow += nodes.entry("", nodes.paragraph(text=specifier))
-		tableRow += self._LicenseEntry(release)
+		tableRow += self._LicenseEntry(release, self._PackageName(requirement, resolved.Project), location)
 		tableRow += self._DependenciesEntry(resolved)
 
 		return tableRow
@@ -1273,16 +1276,18 @@ class DependencyTable(BaseDirective):
 		return None
 
 	@classmethod
-	def _PackageEntry(cls, requirement: Requirement, project: Nullable[Project]) -> nodes.entry:
+	def _PackageEntry(cls, requirement: Requirement, project: Nullable[Project], location: Nullable[str]) -> nodes.entry:
 		"""
 		Render the package's name, linked to where a reader can find out about it.
 
 		A name linked to a repository stated by a license override
 		(:attr:`~pyTooling.Dependency.Package.RepositoryJustification`) is followed by an
-		:class:`~pyTooling.Sphinx.Node.OverrideJustification`: a pencil showing the override's justification.
+		:class:`~pyTooling.Sphinx.Node.OverrideJustification`: a pencil showing the override's justification (see
+		:meth:`_CreateNote`).
 
 		:param requirement: The requirement naming the package.
 		:param project:     The project, or ``None`` if the index doesn't know it.
+		:param location:    Location the warnings about the justification are reported at, or ``None``.
 		:returns:           The table entry.
 		"""
 		entry = nodes.entry()
@@ -1302,7 +1307,7 @@ class DependencyTable(BaseDirective):
 			(justification := project.RepositoryJustification) is not None
 		):
 			paragraph += nodes.Text(" ")
-			paragraph += OverrideJustification("", _JUSTIFICATION_ICON, note=justification)
+			paragraph += cls._CreateNote(OverrideJustification, _JUSTIFICATION_ICON, justification, name, location)
 
 		return entry
 
@@ -1333,13 +1338,16 @@ class DependencyTable(BaseDirective):
 
 		return f"[{','.join(sorted(requirement.extras))}]"
 
-	@staticmethod
-	def _LicenseEntry(release: Nullable[Release]) -> nodes.entry:
+	@classmethod
+	def _LicenseEntry(cls, release: Nullable[Release], packageName: str, location: Nullable[str]) -> nodes.entry:
 		"""
 		Render a release's license, linked to its text where one is known.
 
 		The license' **name** is shown rather than its SPDX identifier - ``Apache License 2.0``, not ``Apache-2.0`` -
-		because the table is read by a person and the identifier is what an expression writes.
+		because the table is read by a person and the identifier is what an expression writes. A release under several
+		licenses gets one line per license it is under together with the others - per operand of ``AND`` -, so a choice
+		(``OR``) stays on its line: ``MIT AND (Apache-2.0 OR BSD-2-Clause)`` is ``MIT License`` and ``Apache License 2.0
+		or BSD 2-Clause Simplified License``.
 
 		A license that didn't resolve is an :class:`~pyTooling.Licensing.UnknownLicense`, never a blank cell, and it
 		is shown **as the index published it** - in italics, so it reads as a quotation rather than as an identifier.
@@ -1348,51 +1356,124 @@ class DependencyTable(BaseDirective):
 		A license stated by a license override (:attr:`~pyTooling.Dependency.PackageVersion.LicenseJustification`)
 		is followed by an :class:`~pyTooling.Sphinx.Node.OverrideJustification`: a pencil showing the override's
 		justification. A finding on the license (:attr:`~pyTooling.Dependency.PackageVersion.Finding`) follows as a
-		:class:`~pyTooling.Sphinx.Node.LicenseFinding`: a warning sign showing the finding.
+		:class:`~pyTooling.Sphinx.Node.LicenseFinding`: a warning sign showing the finding (see :meth:`_CreateNote`).
 
-		:param release: The release to render the license of, or ``None``.
-		:returns:       The table entry.
+		:param release:     The release to render the license of, or ``None``.
+		:param packageName: The package's name, which a warning about a note names.
+		:param location:    Location the warnings about the notes are reported at, or ``None``.
+		:returns:           The table entry.
 		"""
 		entry = nodes.entry()
 
-		if (text := DependencyTable._LicenseName(release)) is None:
-			entry += nodes.paragraph("", "", nodes.emphasis(text=DependencyTable._PublishedLicense(release)))
+		if (terms := cls._LicenseTerms(release)) is None:
+			entry += nodes.paragraph("", "", nodes.emphasis(text=cls._PublishedLicense(release)))
 
 			return entry
 
-		if (url := DependencyTable._LicenseURL(release)) is not None:
-			entry += (paragraph := nodes.paragraph("", "", nodes.reference("", text, refuri=url)))
+		lines: list[nodes.Node] = [nodes.Text(terms[0])]
+		for term in terms[1:]:
+			lines.append(LineBreak("", "\n"))
+			lines.append(nodes.Text(term))
+
+		if (url := cls._LicenseURL(release)) is not None:
+			entry += (paragraph := nodes.paragraph("", "", nodes.reference("", "", *lines, refuri=url)))
 		else:
-			entry += (paragraph := nodes.paragraph(text=text))
+			entry += (paragraph := nodes.paragraph("", "", *lines))
 
 		if release.LicenseJustification is not None:
 			paragraph += nodes.Text(" ")
-			paragraph += OverrideJustification("", _JUSTIFICATION_ICON, note=release.LicenseJustification)
+			paragraph += cls._CreateNote(
+				OverrideJustification, _JUSTIFICATION_ICON, release.LicenseJustification, packageName, location
+			)
 
 		if release.Finding is not None:
 			paragraph += nodes.Text(" ")
-			paragraph += LicenseFinding("", _FINDING_ICON, note=release.Finding)
+			paragraph += cls._CreateNote(LicenseFinding, _FINDING_ICON, release.Finding, packageName, location)
 
 		return entry
 
 	@staticmethod
-	def _LicenseName(release: Nullable[Release]) -> Nullable[str]:
+	def _CreateNote(
+		noteClass: type[OverrideNote],
+		sign: str,
+		text: str,
+		packageName: str,
+		location: Nullable[str]
+	) -> OverrideNote:
 		"""
-		Return the name(s) of the licenses a release is published under.
+		Create a note of a license override: the sign, followed by the note's text as paragraphs, lists and block quotes.
 
-		:param release: The release to name the license of, or ``None``.
-		:returns:       The license' name, or ``None`` if nothing resolved.
+		The text is Markdown, of the subset :class:`~pyTooling.Sphinx.Markdown.MarkdownSubset` converts. Another construct
+		is reported by a warning naming the package and the note's label, and kept as plain text.
+
+		:param noteClass:   The kind of note, :class:`~pyTooling.Sphinx.Node.OverrideJustification` or
+		                    :class:`~pyTooling.Sphinx.Node.LicenseFinding`.
+		:param sign:        The sign the note is shown as.
+		:param text:        The note's text, as the override states it.
+		:param packageName: The package's name, which a warning names.
+		:param location:    Location the warnings are reported at, or ``None``.
+		:returns:           The note.
+		"""
+		subject = f"Package '{packageName}', note '{noteClass._LABEL}'"
+		return noteClass("", sign, *MarkdownSubset().Convert(text, subject, location))
+
+	@staticmethod
+	def _LicenseTerms(release: Nullable[Release]) -> Nullable[list[str]]:
+		"""
+		Return the licenses a release is published under, named for a reader: one term per operand of ``AND``.
+
+		A term names a license, or the choice of licenses (``OR``) or a license with an exception (``WITH``) the
+		expression combines there: ``MIT AND (Apache-2.0 OR BSD-2-Clause)`` gives ``MIT License`` and ``Apache License
+		2.0 or BSD 2-Clause Simplified License``. A term is named once, even if the expression repeats it.
+
+		:param release: The release to name the licenses of, or ``None``.
+		:returns:       The terms, or ``None`` if nothing resolved.
 		"""
 		if release is None:
 			return None
 
 		# 'Licenses' never comes back empty: what didn't resolve is an 'UnknownLicense', which is SPDX's own way of
 		# saying so and keeps the published text
-		licenses = release.Licenses
-		if all(isinstance(license, UnknownLicense) for license in licenses):
+		if all(isinstance(license, UnknownLicense) for license in release.Licenses):
 			return None
 
-		return ", ".join(license.Name for license in licenses)
+		def andOperands(expression: LicenseExpression) -> Generator[LicenseExpression, None, None]:
+			"""
+			Nested function for recursion.
+
+			:param expression: The expression to split at ``AND``.
+			:returns:          A generator of the operands of ``AND`` - the expression itself, if it's no ``AND``.
+			"""
+			if isinstance(expression, AndOperator):
+				yield from andOperands(expression.Left)
+				yield from andOperands(expression.Right)
+			else:
+				yield expression
+
+		def name(expression: LicenseExpression, nested: bool) -> str:
+			"""
+			Nested function for recursion.
+
+			:param expression: The expression to name.
+			:param nested:     Whether the expression is an operand of another operator than its own kind.
+			:returns:          The expression's name; a nested choice or combination in parentheses.
+			"""
+			if isinstance(expression, BaseLicense):
+				return expression.Name
+			elif isinstance(expression, WithOperator):
+				return f"{name(expression.Left, True)} with {expression.Right.Identifier}"
+			elif isinstance(expression, OrLaterOperator):
+				return f"{name(expression.Operand, True)} or later"
+			elif isinstance(expression, OrOperator):
+				text = f"{name(expression.Left, not isinstance(expression.Left, OrOperator))} or " \
+				       f"{name(expression.Right, not isinstance(expression.Right, OrOperator))}"
+			else:
+				text = f"{name(expression.Left, not isinstance(expression.Left, AndOperator))} and " \
+				       f"{name(expression.Right, not isinstance(expression.Right, AndOperator))}"
+
+			return f"({text})" if nested else text
+
+		return list(dict.fromkeys(name(operand, False) for operand in andOperands(release.LicenseExpression)))
 
 	@staticmethod
 	def _PublishedLicense(release: Nullable[Release]) -> str:
@@ -1718,14 +1799,14 @@ class DependencyTable(BaseDirective):
 
 		if self._dependencyFormat.ShowsLicense:
 			paragraph += nodes.Text(" (")
-			if (license := self._LicenseName(release)) is None:
+			if (terms := self._LicenseTerms(release)) is None:
 				# the same statement the License column makes: what the index published, in italics, so it reads as
 				# a quotation rather than as an identifier
 				paragraph += nodes.emphasis(text=self._PublishedLicense(release))
 			elif (licenseURL := self._LicenseURL(release)) is not None:
-				paragraph += nodes.reference("", license, refuri=licenseURL)
+				paragraph += nodes.reference("", ", ".join(terms), refuri=licenseURL)
 			else:
-				paragraph += nodes.Text(license)
+				paragraph += nodes.Text(", ".join(terms))
 			paragraph += nodes.Text(")")
 
 		return paragraph
@@ -1768,8 +1849,10 @@ class ReplaceOverrideNotes(SphinxPostTransform):
 	and Texinfo.
 
 	The footnote reference takes the sign's place, the footnote follows the table; LaTeX moves a table's footnotes below
-	it anyway. A note opens with the label of its kind, as the box in HTML does. A sign following another sign - the
-	warning sign after the pencil of a license - adds its note as a paragraph to that sign's footnote.
+	it anyway. A note's paragraphs, lists and block quotes are moved into the footnote, which the writers write as
+	anywhere else; the note's first paragraph opens with the label of its kind, as the box in HTML does - a note starting
+	with a list or a block quote gets a paragraph of the label before it. A sign following another sign - the warning
+	sign after the pencil of a license - adds its note to that sign's footnote.
 	"""
 
 	default_priority = 200                                  #: Priority among the post-transforms.
@@ -1794,13 +1877,20 @@ class ReplaceOverrideNotes(SphinxPostTransform):
 		footnotes:  dict[nodes.table, list[nodes.footnote]]        = {}
 		references: dict[nodes.footnote_reference, nodes.footnote] = {}
 		for note in list(self.document.findall(OverrideNote)):
-			paragraph = nodes.paragraph("", "", nodes.strong(text=f"{note._LABEL}:"), nodes.Text(f" {note['note']}"))
+			bodyElements = note.children[1:]
+			note.clear()
+			label = nodes.strong(text=f"{note._LABEL}:")
+			if len(bodyElements) > 0 and isinstance(bodyElements[0], nodes.paragraph):
+				bodyElements[0].insert(0, nodes.Text(" "))
+				bodyElements[0].insert(0, label)
+			else:
+				bodyElements.insert(0, nodes.paragraph("", "", label))
 
 			# a sign right after another sign's footnote reference and a space joins that footnote
 			parent =   note.parent
 			position = parent.index(note)
 			if position >= 2 and (footnote := references.get(parent[position - 2])) is not None:
-				footnote += paragraph
+				footnote.extend(bodyElements)
 				del parent[position - 1:position + 1]
 				continue
 
@@ -1816,7 +1906,7 @@ class ReplaceOverrideNotes(SphinxPostTransform):
 			numbers[docname] = numbers.get(docname, 0) + 1
 			number =           str(numbers[docname])
 
-			footnote = nodes.footnote("", nodes.label(text=number), paragraph, docname=docname)
+			footnote = nodes.footnote("", nodes.label(text=number), *bodyElements, docname=docname)
 			self.document.set_id(footnote)
 			reference = nodes.footnote_reference(text=number, refid=footnote["ids"][0], docname=docname)
 			self.document.set_id(reference)

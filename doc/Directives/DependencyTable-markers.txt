@@ -1,0 +1,5 @@
+# Example of the dependency-table directive's markers (doc/Directives/DependencyTable.rst).
+autoapi == 2.0.1
+colorama == 0.4.6
+kiwisolver == 1.5.1
+pytest == 9.2.0

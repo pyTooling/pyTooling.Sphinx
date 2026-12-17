@@ -61,7 +61,6 @@ with WarningCollector() as warnings:
 					"pyEDAA.Reports ~= 1.0",
 				],
 				"markdown": [
-					"markdown-it-py ~= 4.2",
 					"mdit-py-plugins ~= 0.6",
 				],
 				"canvas": [

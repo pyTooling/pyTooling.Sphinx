@@ -10,6 +10,47 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.3.0 - 17.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
+
+   .. rubric:: New Features
+
+   * The justifications and findings of a :ref:`dependency-table <DIR/DependencyTable>` are Markdown, of a subset:
+     paragraphs, bullet and ordered lists, block quotes, inline code, emphasis, strong emphasis, links and hard line
+     breaks. Any other construct is reported by a warning ``pyTooling.unsupported_markdown`` naming the package, and
+     kept as plain text; a text without Markdown is one paragraph as before
+     (:ref:`Note Texts <DIR/DependencyTable/notes>`).
+
+   .. rubric:: Changes
+
+   * The License column of :rst:dir:`dependency-table` shows one line per license a release is under together with
+     the others - per operand of ``AND`` -, and a choice (``OR``) or an exception (``WITH``) on its line:
+     ``MIT AND (Apache-2.0 OR BSD-2-Clause)`` is ``MIT License`` and ``Apache License 2.0 or BSD 2-Clause Simplified
+     License``. Before, the licenses were one comma-separated list, which dropped the choice and repeated a license
+     named by two operands. The Dependencies column names them the same way, separated by commas.
+   * A dependency table's note box (✎, ⚠) looks like an admonition: a title bar with the sign and the label, then the
+     text in paragraphs. A justification takes sphinx_design's *info* colours, a finding its *warning* colours; without
+     sphinx_design, the Read the Docs theme's ``note`` and ``warning`` colours apply. The colors are CSS custom
+     properties. LaTeX, text, manual pages and Texinfo write the note's
+     paragraphs and bullet lists into its footnote.
+   * markdown-it-py is a mandatory dependency, as the notes of a dependency table are Markdown; the extra
+     :ref:`markdown <DEP/markdown>` installs mdit-py-plugins only.
+   * pyTooling v10.7 is required: its license identifiers parse the shared license overrides of networkx and igraph,
+     and it reads year-letter releases like pytz' ``2004b`` as versions.
+
+   .. rubric:: Bug Fixes
+
+   * The box of an abbreviation or of a dependency table's note (✎, ⚠) inside a table was clipped by the table's scroll
+     container, which the Read the Docs theme wraps around every table: a scrollbar appeared instead of the box. The
+     box is now positioned relative to the viewport.
+
+   .. rubric:: Documentation
+
+   * The dependency tables read only the license overrides shared by every repository
+     (:gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`): they state every package
+     :file:`doc/Dependency.PackageOverrides.yaml` named, so the file is removed.
+   * :ref:`DEP` opens with a hint where the licenses come from and what the pencil (✎) and the warning sign (⚠)
+     show.
+
 .. topic:: :gh:`v1.2.0 - 14.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.2.0>`
 
    .. rubric:: New Features

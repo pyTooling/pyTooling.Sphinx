@@ -49,8 +49,20 @@
   --pyTooling-abbreviation-shadow:     0 2px 6px rgba(0, 0, 0, 0.2);
   --pyTooling-abbreviation-max-width:  30em;
 
-  --pyTooling-finding-color:       #c60;
-  --pyTooling-justification-color: #666;
+  /* The note boxes take sphinx_design's colours of 'warning' and 'info', if the page loads sphinx_design; else the
+     Read the Docs theme's colours of a 'warning' and a 'note' admonition. A box floats over the table, so its text's
+     background is an opaque tint of the title bar's colour, not sphinx_design's transparent '--sd-color-*-bg'. */
+  --pyTooling-finding-color:                  #c60;
+  --pyTooling-finding-title-background:       var(--sd-color-warning, #f0b37e);
+  --pyTooling-finding-title-color:            var(--sd-color-warning-text, #fff);
+  --pyTooling-finding-background:             color-mix(in srgb, var(--pyTooling-finding-title-background) 20%, #fff);
+  --pyTooling-justification-color:            #666;
+  --pyTooling-justification-title-background: var(--sd-color-info, #6ab0de);
+  --pyTooling-justification-title-color:      var(--sd-color-info-text, #fff);
+  --pyTooling-justification-background:       color-mix(in srgb, var(--pyTooling-justification-title-background) 20%,
+                                                #fff);
+  --pyTooling-note-color:                     #404040;
+  --pyTooling-note-quote-border:              3px solid rgba(0, 0, 0, 0.2);
 
   --pyTooling-coverage-covered:          rgba(46, 160, 88, 0.14);
   --pyTooling-coverage-covered-marker:   #2e9e58;
@@ -396,7 +408,8 @@ span.pytooling-copy-status {
 /* Styles for the abbreviations the roles ':acs:', ':acf:' etc. write.
 
    A short form is an '<abbr>' holding a box with the short and the long form, hidden until the abbreviation is
-   hovered, or its link has the keyboard focus. */
+   hovered, or its link has the keyboard focus. The script 'pyTooling.js' positions a shown box fixed, so an ancestor
+   clipping its overflow - a table's scroll container - doesn't clip the box. */
 abbr.pytooling-abbreviation {
   position: relative;
   text-decoration: underline var(--pyTooling-abbreviation-underline);
@@ -438,8 +451,12 @@ abbr.pytooling-abbreviation span.pytooling-abbreviation-summary {
 /* Styles for the notes of a dependency table: a license's finding, and the justification of a license or repository
    link stated by a license override.
 
-   A note is a sign - a warning sign for a finding, a pencil for a justification - holding a box with the note, styled
-   like an abbreviation's box, hidden until the sign is hovered or has the keyboard focus. */
+   A note is a sign - a warning sign for a finding, a pencil for a justification - holding a box with the note, hidden
+   until the sign is hovered or has the keyboard focus, and positioned like an abbreviation's box. The box looks like an
+   admonition of the Read the Docs theme - a finding like a 'warning', a justification like a 'note': a title bar with
+   the sign and the label, then the note's paragraphs and bullet lists. The box is inside the table cell's paragraph,
+   so it holds phrasing content only: the title bar, the paragraphs, the lists and their items are spans, displayed as
+   blocks and list items. */
 span.pytooling-finding,
 span.pytooling-justification {
   position: relative;
@@ -463,16 +480,23 @@ span.pytooling-justification > span.pytooling-justification-box {
   z-index: 100;
   width: max-content;
   max-width: var(--pyTooling-abbreviation-max-width);
-  padding: 0.3em 0.6em;
-  background: var(--pyTooling-abbreviation-background);
-  border: var(--pyTooling-abbreviation-border);
+  padding: 0;
   box-shadow: var(--pyTooling-abbreviation-shadow);
-  color: initial;
+  color: var(--pyTooling-note-color);
   font-weight: normal;
   font-style: normal;
+  line-height: 1.5;
   white-space: normal;
   text-align: left;
   cursor: auto;
+}
+
+span.pytooling-finding > span.pytooling-finding-box {
+  background: var(--pyTooling-finding-background);
+}
+
+span.pytooling-justification > span.pytooling-justification-box {
+  background: var(--pyTooling-justification-background);
 }
 
 span.pytooling-finding:hover > span.pytooling-finding-box,
@@ -480,6 +504,91 @@ span.pytooling-finding:focus > span.pytooling-finding-box,
 span.pytooling-justification:hover > span.pytooling-justification-box,
 span.pytooling-justification:focus > span.pytooling-justification-box {
   display: block;
+}
+
+/* The title bar: the sign and the label, in bold, in the colours of the note's kind. */
+span.pytooling-note-title {
+  display: block;
+  padding: 0.3em 0.75em;
+  font-weight: bold;
+}
+
+span.pytooling-finding-box > span.pytooling-note-title {
+  color: var(--pyTooling-finding-title-color);
+  background: var(--pyTooling-finding-title-background);
+}
+
+span.pytooling-justification-box > span.pytooling-note-title {
+  color: var(--pyTooling-justification-title-color);
+  background: var(--pyTooling-justification-title-background);
+}
+
+span.pytooling-note-title > span.pytooling-note-sign {
+  margin-right: 0.4em;
+}
+
+span.pytooling-note-paragraph {
+  display: block;
+  margin: 0.5em 0;
+  padding: 0 0.75em;
+}
+
+/* A list: its items with a bullet or a number each, a nested list indented below its item. Each list counts its
+   items from 1, or from the number its 'style' attribute resets the counter to. */
+span.pytooling-note-list {
+  display: block;
+  margin: 0.5em 0;
+  padding: 0 0.75em 0 2.25em;
+  counter-reset: list-item;
+}
+
+span.pytooling-note-item > span.pytooling-note-list {
+  margin: 0;
+  padding: 0 0 0 1.5em;
+}
+
+span.pytooling-note-item {
+  display: list-item;
+  list-style: disc outside;
+}
+
+span.pytooling-note-item span.pytooling-note-item {
+  list-style-type: circle;
+}
+
+span.pytooling-note-ordered > span.pytooling-note-item {
+  list-style-type: decimal;
+}
+
+/* A block quote, e.g. a cited license text: indented behind a bar. */
+span.pytooling-note-quote {
+  display: block;
+  margin: 0.5em 0.75em;
+  padding: 0 0 0 0.6em;
+  border-left: var(--pyTooling-note-quote-border);
+}
+
+span.pytooling-note-quote > span.pytooling-note-paragraph,
+span.pytooling-note-quote > span.pytooling-note-list {
+  padding-right: 0;
+}
+
+span.pytooling-note-quote > span.pytooling-note-paragraph {
+  padding-left: 0;
+}
+
+span.pytooling-note-item > span.pytooling-note-paragraph {
+  margin: 0;
+  padding: 0;
+}
+
+span.pytooling-note-item > span.pytooling-note-paragraph + span.pytooling-note-paragraph {
+  margin-top: 0.5em;
+}
+
+/* Inline code - mostly an identifier - doesn't wrap, e.g. at the hyphen of 'BSD-3-Clause'. */
+span.pytooling-note-paragraph code.literal {
+  white-space: nowrap;
 }
 
 /* The long form opens an abbreviation's definition in the list, like a glossary's first line. */

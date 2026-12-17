@@ -34,6 +34,8 @@ Visitors writing pyTooling.Sphinx's nodes in HTML.
 Each node has a ``visit_*`` and a ``depart_*`` function and a ``translate*`` pair of both, which
 :data:`~pyTooling.Sphinx.NODES` registers.
 """
+from typing                import Iterable
+
 from docutils              import nodes
 from sphinx.writers.html5  import HTML5Translator
 
@@ -42,7 +44,7 @@ from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescr
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
                                   TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, \
-                                  OverrideJustification, CanvasDrawing, visitFunc, departFunc
+                                  OverrideJustification, OverrideNote, CanvasDrawing, visitFunc, departFunc
 
 
 __all__ = [
@@ -331,30 +333,101 @@ translateAbbreviation: tuple[visitFunc, departFunc] = (visit_Abbreviation, depar
 
 
 @export
-def visit_LicenseFinding(translator: HTML5Translator, node: LicenseFinding) -> None:
+def writeOverrideNoteBox(translator: HTML5Translator, node: OverrideNote, boxClass: str) -> None:
 	"""
-	Open a license finding in HTML: a ``<span>``, which the keyboard can focus, holding the warning sign.
+	Write the box of a dependency table's note in HTML: a title bar with the sign and the label, then the note's
+	paragraphs, lists and block quotes.
+
+	The box is inside the table cell's paragraph, so it holds phrasing content only: the title bar, a paragraph, a list,
+	a list item and a block quote are ``<span>`` elements with the classes ``pytooling-note-title``,
+	``pytooling-note-paragraph``, ``pytooling-note-list`` (plus ``pytooling-note-ordered`` for an ordered list),
+	``pytooling-note-item`` and ``pytooling-note-quote``, which the stylesheet displays as blocks and list items. An
+	ordered list not starting at 1 sets the counter of its items in a ``style`` attribute. The inline content - text,
+	inline code, emphasis, links and line breaks - is written by the translator, as anywhere on the page.
 
 	:param translator: The HTML translator writing the page.
-	:param node:       The finding.
+	:param node:       The note; its first child is the sign.
+	:param boxClass:   The CSS class of the box, naming the note's kind.
+	"""
+	translator.body.append(
+		f'<span class="{boxClass}" role="tooltip"><span class="pytooling-note-title">'
+		f'<span class="pytooling-note-sign" aria-hidden="true">{translator.encode(node[0].astext())}</span>'
+		f'{node._LABEL}</span>'
+	)
+
+	def writeBody(bodyElements: Iterable[nodes.Node]) -> None:
+		"""
+		Nested function for recursion.
+
+		:param bodyElements: The paragraphs, lists and block quotes to write.
+		"""
+		for element in bodyElements:
+			if isinstance(element, nodes.bullet_list):
+				translator.body.append('<span class="pytooling-note-list">')
+				for item in element.children:
+					translator.body.append('<span class="pytooling-note-item">')
+					writeBody(item.children)
+					translator.body.append("</span>")
+
+				translator.body.append("</span>")
+			elif isinstance(element, nodes.enumerated_list):
+				if (start := element.get("start", 1)) != 1:
+					translator.body.append(
+						'<span class="pytooling-note-list pytooling-note-ordered" '
+						f'style="counter-reset: list-item {start - 1}">'
+					)
+				else:
+					translator.body.append('<span class="pytooling-note-list pytooling-note-ordered">')
+
+				for item in element.children:
+					translator.body.append('<span class="pytooling-note-item">')
+					writeBody(item.children)
+					translator.body.append("</span>")
+
+				translator.body.append("</span>")
+			elif isinstance(element, nodes.block_quote):
+				translator.body.append('<span class="pytooling-note-quote">')
+				writeBody(element.children)
+				translator.body.append("</span>")
+			else:
+				translator.body.append('<span class="pytooling-note-paragraph">')
+				for child in element.children:
+					child.walkabout(translator)
+
+				translator.body.append("</span>")
+
+	writeBody(node.children[1:])
+	translator.body.append("</span>")
+
+
+@export
+def visit_LicenseFinding(translator: HTML5Translator, node: LicenseFinding) -> None:
+	"""
+	Write a license finding in HTML: a ``<span>``, which the keyboard can focus, holding the warning sign and the box the
+	stylesheet shows on hover or keyboard focus (see :func:`writeOverrideNoteBox`).
+
+	:param translator:    The HTML translator writing the page.
+	:param node:          The finding.
+	:raises SkipChildren: Always, as the box holds the finding's text.
 	"""
 	translator.body.append(translator.starttag(
 		node, "span", "", CLASS="pytooling-finding", tabindex="0", role="note", **{"aria-label": node._LABEL}
 	))
+	translator.body.append(translator.encode(node[0].astext()))
+	writeOverrideNoteBox(translator, node, "pytooling-finding-box")
+
+	raise nodes.SkipChildren
 
 
 @export
 def depart_LicenseFinding(translator: HTML5Translator, node: LicenseFinding) -> None:
 	"""
-	Close a license finding in HTML, behind the box the stylesheet shows on hover or keyboard focus.
+	Close a license finding in HTML.
 
 	:param translator: The HTML translator writing the page.
 	:param node:       The finding.
 	"""
-	translator.body.append(
-		f'<span class="pytooling-finding-box" role="tooltip"><strong>{node._LABEL}:</strong> '
-		f'{translator.encode(node["note"])}</span></span>'
-	)
+	translator.body.append("</span>")
 
 
 translateLicenseFinding: tuple[visitFunc, departFunc] = (visit_LicenseFinding, depart_LicenseFinding)
@@ -364,28 +437,31 @@ translateLicenseFinding: tuple[visitFunc, departFunc] = (visit_LicenseFinding, d
 @export
 def visit_OverrideJustification(translator: HTML5Translator, node: OverrideJustification) -> None:
 	"""
-	Open an override's justification in HTML: a ``<span>``, which the keyboard can focus, holding the pencil.
+	Write an override's justification in HTML: a ``<span>``, which the keyboard can focus, holding the pencil and the box
+	the stylesheet shows on hover or keyboard focus (see :func:`writeOverrideNoteBox`).
 
-	:param translator: The HTML translator writing the page.
-	:param node:       The justification.
+	:param translator:    The HTML translator writing the page.
+	:param node:          The justification.
+	:raises SkipChildren: Always, as the box holds the justification's text.
 	"""
 	translator.body.append(translator.starttag(
 		node, "span", "", CLASS="pytooling-justification", tabindex="0", role="note", **{"aria-label": node._LABEL}
 	))
+	translator.body.append(translator.encode(node[0].astext()))
+	writeOverrideNoteBox(translator, node, "pytooling-justification-box")
+
+	raise nodes.SkipChildren
 
 
 @export
 def depart_OverrideJustification(translator: HTML5Translator, node: OverrideJustification) -> None:
 	"""
-	Close an override's justification in HTML, behind the box the stylesheet shows on hover or keyboard focus.
+	Close an override's justification in HTML.
 
 	:param translator: The HTML translator writing the page.
 	:param node:       The justification.
 	"""
-	translator.body.append(
-		f'<span class="pytooling-justification-box" role="tooltip"><strong>{node._LABEL}:</strong> '
-		f'{translator.encode(node["note"])}</span></span>'
-	)
+	translator.body.append("</span>")
 
 
 translateOverrideJustification: tuple[visitFunc, departFunc] = (

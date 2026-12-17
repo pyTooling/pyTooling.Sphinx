@@ -6,13 +6,12 @@ Coverage ~= 7.18
 # Test Runner
 pytest ~= 9.2
 pytest-cov ~= 7.1
-pytest-xdist ~= 3.8
+pytest-xdist ~= 3.9
 
 # Report domain: extra 'reports'
 pyEDAA.Reports ~= 1.0
 
 # GitHub Markdown: extra 'markdown'
-markdown-it-py ~= 4.3
 mdit-py-plugins ~= 0.7
 
 # Drawings of domain 'pytooling' in LaTeX: extra 'canvas'

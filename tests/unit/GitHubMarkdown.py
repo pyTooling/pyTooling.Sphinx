@@ -222,19 +222,7 @@ class Converter(Testcase):
 
 @testsuite("Dependencies")
 class Dependencies(Testcase):
-	"""The extra ``markdown``: imported when a converter is created, not before."""
-
-	@testcase("Missing markdown-it-py")
-	def MissingMarkdownIt(self) -> None:
-		"""
-		Without markdown-it-py, creating a converter raises a MissingDependencyError naming the package and the extra.
-		"""
-		with patch.dict("sys.modules", {"markdown_it": None}), self.assertRaises(MissingDependencyError) as context:
-			GitHubMarkdown("a", "b")
-
-		self.assertEqual("Optional dependency 'markdown-it-py' not installed.", str(context.exception))
-		self.assertEqual("markdown", context.exception.Extra)
-		self.assertEqual("pyTooling.Sphinx", context.exception.Package)
+	"""markdown-it-py and the extra ``markdown``: imported when a converter is created, not before."""
 
 	@testcase("Missing mdit-py-plugins")
 	def MissingPlugins(self) -> None:

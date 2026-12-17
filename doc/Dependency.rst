@@ -3,6 +3,14 @@
 Dependencies
 ############
 
+.. hint::
+
+   The licenses and repositories in the dependency tables are what the package index publishes. Where it publishes one
+   wrongly or not at all, the license overrides shared by every repository correct it: the file of the latest release of
+   :gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`, read when this documentation is built. A corrected
+   entry is followed by a pencil (✎): hovering it shows the override's justification. A warning sign (⚠) shows a
+   finding on the license, e.g. a license text deviating from the license it names.
+
 .. _DEP/package:
 
 pyTooling.Sphinx Package (Mandatory)
@@ -30,6 +38,9 @@ PyPI (see :ref:`INSTALL`).
          pip install -U -r requirements.txt
 
 .. rubric:: Dependency List
+
+:pypi:`markdown-it-py` parses the Markdown of the notes in a dependency table, and the GitHub Markdown converter's
+Markdown (:ref:`DEP/markdown`).
 
 .. dependency-table:: package
    :caption: Mandatory dependencies of the pyTooling.Sphinx package.
@@ -73,8 +84,9 @@ packages. They are optional - only a project using a report needs them - and ins
 GitHub Markdown (Optional)
 **************************
 
-The converter of GitHub-flavoured Markdown into docutils nodes parses Markdown with these packages. They are
-optional - only a project converting Markdown needs them - and installed with the extra ``markdown``:
+The converter of GitHub-flavoured Markdown into docutils nodes parses Markdown with :pypi:`markdown-it-py`, a mandatory
+dependency, and the plugins of these packages. They are optional - only a project converting GitHub Markdown needs
+them - and installed with the extra ``markdown``:
 
 .. tab-set::
 
@@ -94,8 +106,8 @@ optional - only a project converting Markdown needs them - and installed with th
 
 .. rubric:: Dependency List
 
-:pypi:`markdown-it-py` parses CommonMark, tables, strikethrough, task lists and alerts; :pypi:`mdit-py-plugins`
-parses GitHub's autolinks and footnotes.
+markdown-it-py parses CommonMark, tables, strikethrough, task lists and alerts; :pypi:`mdit-py-plugins` adds GitHub's
+autolinks and footnotes.
 
 .. dependency-table:: markdown
    :caption: Dependencies added by the ``markdown`` extra.
