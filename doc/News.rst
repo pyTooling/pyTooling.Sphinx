@@ -12,6 +12,12 @@ Version 1.x (2026)
 
 .. topic:: :gh:`v1.3.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
 
+   .. rubric:: Bug Fixes
+
+   * The box of an abbreviation or of a dependency table's note (✎, ⚠) inside a table was clipped by the table's scroll
+     container, which the Read the Docs theme wraps around every table: a scrollbar appeared instead of the box. The
+     box is now positioned relative to the viewport.
+
    .. rubric:: Documentation
 
    * The dependency tables read only the license overrides shared by every repository

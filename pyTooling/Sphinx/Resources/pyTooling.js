@@ -51,3 +51,84 @@
     );
   });
 })();
+
+/* Script of pyTooling.Sphinx: the boxes of abbreviations and of a dependency table's notes.
+
+   A box is a '<span role="tooltip">', which the stylesheet shows below its sign - an '<abbr>' or a note's sign - while
+   the sign is hovered or has the keyboard focus. The stylesheet positions it absolutely, so an ancestor clipping its
+   overflow clips the box: e.g. the '<div class="wy-table-responsive">', which the Read the Docs theme wraps around
+   every table. When a box is shown, the script positions it fixed, relative to the viewport, below its sign; the box
+   moves left, if it overflows the viewport's right edge, and above the sign, if it overflows the bottom edge. */
+(() => {
+  "use strict";
+
+  /* The signs, each holding its box as a child. */
+  const SIGNS = "abbr.pytooling-abbreviation, span.pytooling-finding, span.pytooling-justification";
+
+  /* The space kept between a box and the viewport's edges, in pixels. */
+  const VIEWPORT_MARGIN = 8;
+
+  /* The sign, whose box is shown, or null. */
+  let shownSign = null;
+
+  /* The box of a sign. */
+  function boxOf(sign) {
+    return sign.querySelector(":scope > span[role='tooltip']");
+  }
+
+  /* Position a sign's box fixed, below the sign, inside the viewport; a hidden box is left as it is. */
+  function place(sign) {
+    const box = boxOf(sign);
+    if (box === null || getComputedStyle(box).display === "none") {
+      return;
+    }
+
+    const signRect = sign.getBoundingClientRect();
+    box.style.position = "fixed";
+    box.style.left =     `${signRect.left}px`;
+    box.style.top =      `${signRect.bottom}px`;
+
+    const boxRect =    box.getBoundingClientRect();
+    const rightEdge =  document.documentElement.clientWidth - VIEWPORT_MARGIN;
+    const bottomEdge = document.documentElement.clientHeight - VIEWPORT_MARGIN;
+    if (boxRect.right > rightEdge) {
+      box.style.left = `${Math.max(VIEWPORT_MARGIN, rightEdge - boxRect.width)}px`;
+    }
+
+    if (boxRect.bottom > bottomEdge && signRect.top - boxRect.height >= VIEWPORT_MARGIN) {
+      box.style.top = `${signRect.top - boxRect.height}px`;
+    }
+  }
+
+  /* Position the box of the sign, which an event entered, after the stylesheet showed it. */
+  function show(sign) {
+    shownSign = sign;
+    requestAnimationFrame(() => {
+      if (shownSign === sign) {
+        place(sign);
+      }
+    });
+  }
+
+  document.addEventListener("mouseover", (event) => {
+    const sign = event.target.closest(SIGNS);
+    if (sign !== null) {
+      show(sign);
+    }
+  });
+
+  /* An abbreviation's link takes the keyboard focus; a note's sign takes it itself. */
+  document.addEventListener("focusin", (event) => {
+    const sign = event.target.matches(SIGNS) ? event.target : event.target.querySelector(SIGNS);
+    if (sign !== null) {
+      show(sign);
+    }
+  });
+
+  /* A scrolled page or table moves the sign, but not the fixed box. */
+  document.addEventListener("scroll", () => {
+    if (shownSign !== null) {
+      place(shownSign);
+    }
+  }, {capture: true, passive: true});
+})();
