@@ -2204,21 +2204,63 @@ class NoteTexts(Testcase):
 		self.assertIsInstance(items[1][1], nodes.bullet_list)
 		self.assertEqual("more", items[1][1][0].astext())
 
+	@testcase("Ordered lists")
+	def OrderedLists(self) -> None:
+		"""
+		An ordered list is an enumerated list; one not starting at 1 keeps its start, and its items hold paragraphs.
+		"""
+		with self.assertNoLogs(MARKDOWN_LOGGER_NAME):
+			note = _note("Conditions:\n\n1. `first`\n2. second\n\n3) third")
+
+		self.assertEqual(4, len(note))
+		self.assertIsInstance(note[2], nodes.enumerated_list)
+		self.assertIsInstance(note[3], nodes.enumerated_list)
+		self.assertNotIn("start", note[2])
+		self.assertEqual(3, note[3]["start"])
+		self.assertEqual(")", note[3]["suffix"])
+		self.assertEqual(["first", "second"], [item[0].astext() for item in note[2].children])
+		self.assertIsInstance(note[2][0][0][0], nodes.literal)
+
+	@testcase("Block quotes")
+	def BlockQuotes(self) -> None:
+		"""
+		A block quote holds paragraphs and lists, e.g. a cited license clause.
+		"""
+		with self.assertNoLogs(MARKDOWN_LOGGER_NAME):
+			note = _note("The third clause reads:\n\n> Neither the name nor\n> the names of its contributors.\n>\n> - item")
+
+		self.assertEqual(3, len(note))
+		quote = note[2]
+		self.assertIsInstance(quote, nodes.block_quote)
+		self.assertIsInstance(quote[0], nodes.paragraph)
+		self.assertEqual("Neither the name nor the names of its contributors.", quote[0].astext())
+		self.assertIsInstance(quote[1], nodes.bullet_list)
+
+	@testcase("Hard line breaks")
+	def HardLineBreaks(self) -> None:
+		"""
+		A backslash at the end of a line breaks the line within the paragraph.
+		"""
+		with self.assertNoLogs(MARKDOWN_LOGGER_NAME):
+			note = _note("first line\\\nsecond line")
+
+		self.assertEqual(2, len(note))
+		paragraph = note[1]
+		self.assertEqual(1, len(list(paragraph.findall(LineBreak))))
+		self.assertEqual(
+			["first line", "second line"], [child.astext() for child in paragraph.children if isinstance(child, nodes.Text)]
+		)
+
 	@testcase("Block constructs outside the subset")
 	def RejectedBlocks(self) -> None:
 		"""
 		Each block construct outside the subset is warned about and kept as its Markdown lines.
 
-		Converts a heading, an ordered list, a block quote, a table, a code block, raw HTML and a horizontal rule, and
+		Converts a heading, a table, a code block, raw HTML and a horizontal rule, and
 		checks the warnings - naming the package, the note and the Markdown line - and the paragraphs.
 		"""
 		text = dedent("""\
 			# Heading
-
-			1. first
-			2. second
-
-			> quoted
 
 			| a | b |
 			|---|---|
@@ -2238,12 +2280,10 @@ class NoteTexts(Testcase):
 		self.assertEqual(
 			[
 				"Package 'colorama', note 'Stated by hand', Markdown line 1: heading not supported; kept as plain text.",
-				"Package 'colorama', note 'Stated by hand', Markdown line 3: ordered list not supported; kept as plain text.",
-				"Package 'colorama', note 'Stated by hand', Markdown line 6: block quote not supported; kept as plain text.",
-				"Package 'colorama', note 'Stated by hand', Markdown line 8: table not supported; kept as plain text.",
-				"Package 'colorama', note 'Stated by hand', Markdown line 12: code block not supported; kept as plain text.",
-				"Package 'colorama', note 'Stated by hand', Markdown line 16: raw HTML not supported; kept as plain text.",
-				"Package 'colorama', note 'Stated by hand', Markdown line 18: horizontal rule not supported; kept as plain "
+				"Package 'colorama', note 'Stated by hand', Markdown line 3: table not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 7: code block not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 11: raw HTML not supported; kept as plain text.",
+				"Package 'colorama', note 'Stated by hand', Markdown line 13: horizontal rule not supported; kept as plain "
 				"text.",
 			],
 			[record.getMessage() for record in logs.records]
@@ -2254,8 +2294,7 @@ class NoteTexts(Testcase):
 
 		self.assertEqual(
 			[
-				"# Heading", "1. first\n2. second", "> quoted", "| a | b |\n|---|---|\n| 1 | 2 |", "```\ncode\n```",
-				"<div>raw</div>", "---"
+				"# Heading", "| a | b |\n|---|---|\n| 1 | 2 |", "```\ncode\n```", "<div>raw</div>", "---"
 			],
 			[paragraph.astext() for paragraph in note.children[1:]]
 		)
@@ -2265,17 +2304,16 @@ class NoteTexts(Testcase):
 		"""
 		Each inline construct outside the subset is warned about and kept as its text.
 
-		Converts an image, raw HTML, a hard line break and strikethrough, and checks the warnings and the text: the
-		image's alternative text, the HTML as written, a space, the struck-through text.
+		Converts an image, raw HTML and strikethrough, and checks the warnings and the text: the image's alternative
+		text, the HTML as written, the struck-through text.
 		"""
 		with self.assertLogs(MARKDOWN_LOGGER_NAME, "WARNING") as logs:
-			note = _note("A ![logo](logo.png) and <b>bold</b>\\\nnext ~~old~~ text.")
+			note = _note("A ![logo](logo.png) and <b>bold</b>\nnext ~~old~~ text.")
 
 		self.assertEqual(
 			[
 				"Package 'colorama', note 'Stated by hand', Markdown line 1: image not supported; kept as plain text.",
 				"Package 'colorama', note 'Stated by hand', Markdown line 1: raw HTML not supported; kept as plain text.",
-				"Package 'colorama', note 'Stated by hand', Markdown line 1: line break not supported; kept as plain text.",
 				"Package 'colorama', note 'Stated by hand', Markdown line 2: strikethrough not supported; kept as plain "
 				"text.",
 			],
@@ -2438,6 +2476,40 @@ class NoteBoxes(Project):
 			'<span class="pytooling-note-item"><span class="pytooling-note-paragraph">'
 			'<code class="docutils literal notranslate"><span class="pre">zipp</span></code></span></span></span>'
 			'</span></span></p>',
+			self._html("index")
+		)
+
+	@testcase("HTML: ordered list, block quote and line break")
+	def HTMLOrderedQuoteBreak(self) -> None:
+		"""
+		An ordered list, a block quote and a line break are phrasing content in the box, too.
+
+		Builds a page with a justification holding an ordered list starting at 2, a block quote and a hard line break,
+		and checks the spans, the counter's reset and the ``<br />``.
+		"""
+		self._build(
+			dedent("""\
+				Index
+				#####
+
+				.. note-table::
+
+				   2. two
+				   3. three
+
+				   > quoted\\
+				   > text
+			"""),
+			conf=NOTE_TABLE_DIRECTIVE,
+			pyTooling_ExternalLink_Icons="none"
+		)
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn(
+			'<span class="pytooling-note-list pytooling-note-ordered" style="counter-reset: list-item 1">'
+			'<span class="pytooling-note-item"><span class="pytooling-note-paragraph">two</span></span>'
+			'<span class="pytooling-note-item"><span class="pytooling-note-paragraph">three</span></span></span>'
+			'<span class="pytooling-note-quote"><span class="pytooling-note-paragraph">quoted<br />\ntext</span></span>',
 			self._html("index")
 		)
 

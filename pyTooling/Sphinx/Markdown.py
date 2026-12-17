@@ -140,18 +140,15 @@ The HTML elements with a docutils counterpart: the node class, and the CSS class
 """
 
 UNSUPPORTED_CONSTRUCTS: dict[str, str] = {
-	"heading_open":      "heading",
-	"ordered_list_open": "ordered list",
-	"blockquote_open":   "block quote",
-	"table_open":        "table",
-	"fence":             "code block",
-	"code_block":        "code block",
-	"html_block":        "raw HTML",
-	"hr":                "horizontal rule",
-	"html_inline":       "raw HTML",
-	"image":             "image",
-	"hardbreak":         "line break",
-	"s_open":            "strikethrough",
+	"heading_open": "heading",
+	"table_open":   "table",
+	"fence":        "code block",
+	"code_block":   "code block",
+	"html_block":   "raw HTML",
+	"hr":           "horizontal rule",
+	"html_inline":  "raw HTML",
+	"image":        "image",
+	"s_open":       "strikethrough",
 }
 """
 The Markdown constructs outside the subset :class:`MarkdownSubset` converts, as a warning names them, by the type of the
@@ -723,16 +720,16 @@ class RawHTMLParser(HTMLParser):
 @export
 class MarkdownSubset(metaclass=ExtendedType, slots=True):
 	"""
-	A converter of a Markdown subset into docutils nodes: paragraphs, bullet lists, inline code, emphasis, strong
-	emphasis and links.
+	A converter of a Markdown subset into docutils nodes: paragraphs, bullet lists, ordered lists, block quotes, inline
+	code, emphasis, strong emphasis, links and hard line breaks.
 
 	A text without Markdown becomes one paragraph. A line break in a paragraph is a space; an empty line starts the next
-	paragraph.
+	paragraph. A hard line break - a backslash at the end of the line - is a :class:`~pyTooling.Sphinx.Node.LineBreak`.
 
-	Every other construct (see :data:`UNSUPPORTED_CONSTRUCTS`), e.g. a heading, an ordered list or raw HTML, is reported
-	by a warning of type ``pyTooling`` and subtype ``unsupported_markdown``, once per construct and text, and is kept as
-	plain text: a block's Markdown lines as a paragraph, an image's alternative text, raw HTML as written, a hard line
-	break as a space, struck-through text without its tildes.
+	Every other construct (see :data:`UNSUPPORTED_CONSTRUCTS`), e.g. a heading, a table or raw HTML, is reported by a
+	warning of type ``pyTooling`` and subtype ``unsupported_markdown``, once per construct and text, and is kept as plain
+	text: a block's Markdown lines as a paragraph, an image's alternative text, raw HTML as written, struck-through text
+	without its tildes.
 
 	.. attention::
 
@@ -836,8 +833,7 @@ class MarkdownSubset(metaclass=ExtendedType, slots=True):
 					case "em_close" | "strong_close" | "link_close":
 						inlineStack.pop()
 					case "hardbreak":
-						warn(child.type, line)
-						inlineStack[-1] += nodes.Text(" ")
+						inlineStack[-1] += LineBreak("\n", "\n")
 						line += 1
 					case "s_close":
 						pass  # the struck-through text stays; the opening token was warned about
@@ -855,10 +851,22 @@ class MarkdownSubset(metaclass=ExtendedType, slots=True):
 				case "bullet_list_open":
 					stack[-1] += (bulletList := nodes.bullet_list(bullet=token.markup))
 					stack.append(bulletList)
+				case "ordered_list_open":
+					enumeratedList = nodes.enumerated_list(enumtype="arabic", prefix="", suffix=token.markup)
+					if (start := int(token.attrs.get("start", 1))) != 1:
+						enumeratedList["start"] = start
+
+					stack[-1] += enumeratedList
+					stack.append(enumeratedList)
 				case "list_item_open":
 					stack[-1] += (item := nodes.list_item())
 					stack.append(item)
-				case "paragraph_close" | "bullet_list_close" | "list_item_close":
+				case "blockquote_open":
+					stack[-1] += (blockQuote := nodes.block_quote())
+					stack.append(blockQuote)
+				case (
+					"paragraph_close" | "bullet_list_close" | "ordered_list_close" | "list_item_close" | "blockquote_close"
+				):
 					stack.pop()
 				case "inline":
 					convertInline(token, stack[-1])

@@ -336,12 +336,14 @@ translateAbbreviation: tuple[visitFunc, departFunc] = (visit_Abbreviation, depar
 def writeOverrideNoteBox(translator: HTML5Translator, node: OverrideNote, boxClass: str) -> None:
 	"""
 	Write the box of a dependency table's note in HTML: a title bar with the sign and the label, then the note's
-	paragraphs and bullet lists.
+	paragraphs, lists and block quotes.
 
-	The box is inside the table cell's paragraph, so it holds phrasing content only: the title bar, a paragraph, a bullet
-	list and a list item are ``<span>`` elements with the classes ``pytooling-note-title``, ``pytooling-note-paragraph``,
-	``pytooling-note-list`` and ``pytooling-note-item``, which the stylesheet displays as blocks and list items. The
-	inline content - text, inline code, emphasis and links - is written by the translator, as anywhere on the page.
+	The box is inside the table cell's paragraph, so it holds phrasing content only: the title bar, a paragraph, a list,
+	a list item and a block quote are ``<span>`` elements with the classes ``pytooling-note-title``,
+	``pytooling-note-paragraph``, ``pytooling-note-list`` (plus ``pytooling-note-ordered`` for an ordered list),
+	``pytooling-note-item`` and ``pytooling-note-quote``, which the stylesheet displays as blocks and list items. An
+	ordered list not starting at 1 sets the counter of its items in a ``style`` attribute. The inline content - text,
+	inline code, emphasis, links and line breaks - is written by the translator, as anywhere on the page.
 
 	:param translator: The HTML translator writing the page.
 	:param node:       The note; its first child is the sign.
@@ -357,7 +359,7 @@ def writeOverrideNoteBox(translator: HTML5Translator, node: OverrideNote, boxCla
 		"""
 		Nested function for recursion.
 
-		:param bodyElements: The paragraphs and bullet lists to write.
+		:param bodyElements: The paragraphs, lists and block quotes to write.
 		"""
 		for element in bodyElements:
 			if isinstance(element, nodes.bullet_list):
@@ -367,6 +369,25 @@ def writeOverrideNoteBox(translator: HTML5Translator, node: OverrideNote, boxCla
 					writeBody(item.children)
 					translator.body.append("</span>")
 
+				translator.body.append("</span>")
+			elif isinstance(element, nodes.enumerated_list):
+				if (start := element.get("start", 1)) != 1:
+					translator.body.append(
+						'<span class="pytooling-note-list pytooling-note-ordered" '
+						f'style="counter-reset: list-item {start - 1}">'
+					)
+				else:
+					translator.body.append('<span class="pytooling-note-list pytooling-note-ordered">')
+
+				for item in element.children:
+					translator.body.append('<span class="pytooling-note-item">')
+					writeBody(item.children)
+					translator.body.append("</span>")
+
+				translator.body.append("</span>")
+			elif isinstance(element, nodes.block_quote):
+				translator.body.append('<span class="pytooling-note-quote">')
+				writeBody(element.children)
 				translator.body.append("</span>")
 			else:
 				translator.body.append('<span class="pytooling-note-paragraph">')

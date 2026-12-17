@@ -57,6 +57,7 @@
   --pyTooling-justification-background:       #e7f2fa;
   --pyTooling-note-title-color:               #fff;
   --pyTooling-note-color:                     #404040;
+  --pyTooling-note-quote-border:              3px solid rgba(0, 0, 0, 0.2);
 
   --pyTooling-coverage-covered:          rgba(46, 160, 88, 0.14);
   --pyTooling-coverage-covered-marker:   #2e9e58;
@@ -526,11 +527,13 @@ span.pytooling-note-paragraph {
   padding: 0 0.75em;
 }
 
-/* A bullet list: its items with a bullet each, a nested list indented below its item. */
+/* A list: its items with a bullet or a number each, a nested list indented below its item. Each list counts its
+   items from 1, or from the number its 'style' attribute resets the counter to. */
 span.pytooling-note-list {
   display: block;
   margin: 0.5em 0;
   padding: 0 0.75em 0 2.25em;
+  counter-reset: list-item;
 }
 
 span.pytooling-note-item > span.pytooling-note-list {
@@ -545,6 +548,27 @@ span.pytooling-note-item {
 
 span.pytooling-note-item span.pytooling-note-item {
   list-style-type: circle;
+}
+
+span.pytooling-note-ordered > span.pytooling-note-item {
+  list-style-type: decimal;
+}
+
+/* A block quote, e.g. a cited license text: indented behind a bar. */
+span.pytooling-note-quote {
+  display: block;
+  margin: 0.5em 0.75em;
+  padding: 0 0 0 0.6em;
+  border-left: var(--pyTooling-note-quote-border);
+}
+
+span.pytooling-note-quote > span.pytooling-note-paragraph,
+span.pytooling-note-quote > span.pytooling-note-list {
+  padding-right: 0;
+}
+
+span.pytooling-note-quote > span.pytooling-note-paragraph {
+  padding-left: 0;
 }
 
 span.pytooling-note-item > span.pytooling-note-paragraph {

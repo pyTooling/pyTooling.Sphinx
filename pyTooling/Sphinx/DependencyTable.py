@@ -1401,11 +1401,10 @@ class DependencyTable(BaseDirective):
 		location: Nullable[str]
 	) -> OverrideNote:
 		"""
-		Create a note of a license override: the sign, followed by the note's text as paragraphs and bullet lists.
+		Create a note of a license override: the sign, followed by the note's text as paragraphs, lists and block quotes.
 
-		The text is Markdown, of the subset :class:`~pyTooling.Sphinx.Markdown.MarkdownSubset` converts: paragraphs, bullet
-		lists, inline code, emphasis, strong emphasis and links. Another construct is reported by a warning naming the
-		package and the note's label, and kept as plain text.
+		The text is Markdown, of the subset :class:`~pyTooling.Sphinx.Markdown.MarkdownSubset` converts. Another construct
+		is reported by a warning naming the package and the note's label, and kept as plain text.
 
 		:param noteClass:   The kind of note, :class:`~pyTooling.Sphinx.Node.OverrideJustification` or
 		                    :class:`~pyTooling.Sphinx.Node.LicenseFinding`.
@@ -1850,10 +1849,10 @@ class ReplaceOverrideNotes(SphinxPostTransform):
 	and Texinfo.
 
 	The footnote reference takes the sign's place, the footnote follows the table; LaTeX moves a table's footnotes below
-	it anyway. A note's paragraphs and bullet lists are moved into the footnote, which the writers write as anywhere
-	else; the note's first paragraph opens with the label of its kind, as the box in HTML does - a note starting with a
-	bullet list gets a paragraph of the label before it. A sign following another sign - the warning sign after the
-	pencil of a license - adds its note to that sign's footnote.
+	it anyway. A note's paragraphs, lists and block quotes are moved into the footnote, which the writers write as
+	anywhere else; the note's first paragraph opens with the label of its kind, as the box in HTML does - a note starting
+	with a list or a block quote gets a paragraph of the label before it. A sign following another sign - the warning
+	sign after the pencil of a license - adds its note to that sign's footnote.
 	"""
 
 	default_priority = 200                                  #: Priority among the post-transforms.

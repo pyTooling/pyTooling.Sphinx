@@ -165,10 +165,11 @@ get no signs.
 
 .. rubric:: Note Texts
 
-A justification and a finding are Markdown, of a subset: paragraphs, bullet lists, inline code - e.g. a license's
-identifier or a file name -, emphasis, strong emphasis and links. A text without Markdown is one paragraph. In the
-override file, a text is best written as a literal block (``|-``): a single line break is a space, an empty line starts
-the next paragraph.
+A justification and a finding are Markdown, of a subset: paragraphs, bullet lists, ordered lists, block quotes - e.g.
+a cited clause of a license -, inline code - e.g. a license's identifier or a file name -, emphasis, strong emphasis,
+links and hard line breaks. A text without Markdown is one paragraph. In the override file, a text is best written as a
+literal block (``|-``): a single line break is a space, an empty line starts the next paragraph, and a backslash at the
+end of a line breaks the line (trailing spaces, Markdown's other way, are removed by editors).
 
 .. code-block:: YAML
 
@@ -180,16 +181,16 @@ the next paragraph.
 
        `LICENSE.txt` carries the three conditions of `BSD-3-Clause`, the third reworded (see the *finding*).
 
-Any other construct - a heading, an ordered list, a code block, a block quote, a table, raw HTML, an image, a hard line
-break, strikethrough - is reported by a warning naming the package, the note and the construct
+Any other construct - a heading, a code block, a table, raw HTML, an image, a horizontal rule, strikethrough - is
+reported by a warning naming the package, the note and the construct
 (``pyTooling.unsupported_markdown``, see :ref:`Warnings <DIR/DependencyTable/warnings>`), and kept as plain text: a
 block construct as its Markdown lines, an image as its alternative text, raw HTML as written.
 
 As the box sits inside the table cell's paragraph, HTML writes it as phrasing content only: the title bar, the
-paragraphs, the lists and their items are ``<span>`` elements with the classes ``pytooling-note-title``,
-``pytooling-note-paragraph``, ``pytooling-note-list`` and ``pytooling-note-item``, which the stylesheet displays as
-blocks and list items. A footnote holds the note as paragraphs and bullet lists, which each writer writes as anywhere
-else.
+paragraphs, the lists and their items, and the block quotes are ``<span>`` elements with the classes
+``pytooling-note-title``, ``pytooling-note-paragraph``, ``pytooling-note-list`` (plus ``pytooling-note-ordered``),
+``pytooling-note-item`` and ``pytooling-note-quote``, which the stylesheet displays as blocks and list items. A footnote
+holds the note as paragraphs, lists and block quotes, which each writer writes as anywhere else.
 
 .. rubric:: Example
 

@@ -174,10 +174,11 @@ class OverrideNote(nodes.inline):
 	A sign beside an entry of a dependency table, which HTML draws with a box showing what a license override states
 	about the entry, on hover or keyboard focus.
 
-	The node's first child is the sign's text; the children after it are the text the override states, as paragraphs
-	and bullet lists. HTML writes them into the box, below a title bar with the sign and the label of the node's kind.
-	LaTeX, text, manual pages and Texinfo have no hover: :class:`~pyTooling.Sphinx.DependencyTable.ReplaceOverrideNotes`
-	turns the node into a footnote there, which opens with the label.
+	The node's first child is the sign's text; the children after it are the text the override states, as paragraphs,
+	lists and block quotes. HTML writes them into the box, below a title bar with the sign and the label of the node's
+	kind. LaTeX, text, manual pages and Texinfo have no hover:
+	:class:`~pyTooling.Sphinx.DependencyTable.ReplaceOverrideNotes` turns the node into a footnote there, which opens with
+	the label.
 	"""
 
 	_LABEL: ClassVar[str]  #: Label of the box's title bar and the footnote, naming what the note is.

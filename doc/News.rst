@@ -15,9 +15,10 @@ Version 1.x (2026)
    .. rubric:: New Features
 
    * The justifications and findings of a :ref:`dependency-table <DIR/DependencyTable>` are Markdown, of a subset:
-     paragraphs, bullet lists, inline code, emphasis, strong emphasis and links. Any other construct is reported by a
-     warning ``pyTooling.unsupported_markdown`` naming the package, and kept as plain text; a text without Markdown is
-     one paragraph as before (:ref:`Note Texts <DIR/DependencyTable/notes>`).
+     paragraphs, bullet and ordered lists, block quotes, inline code, emphasis, strong emphasis, links and hard line
+     breaks. Any other construct is reported by a warning ``pyTooling.unsupported_markdown`` naming the package, and
+     kept as plain text; a text without Markdown is one paragraph as before
+     (:ref:`Note Texts <DIR/DependencyTable/notes>`).
 
    .. rubric:: Changes
 
