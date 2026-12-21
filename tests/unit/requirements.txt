@@ -12,7 +12,7 @@ pytest-xdist ~= 3.9
 pyEDAA.Reports ~= 1.0
 
 # GitHub Markdown: extra 'markdown'
-mdit-py-plugins ~= 0.7
+mdit-py-plugins ~= 0.8
 
 # Drawings of domain 'pytooling' in LaTeX: extra 'canvas'
 matplotlib ~= 3.11
