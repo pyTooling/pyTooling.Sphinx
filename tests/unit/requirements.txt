@@ -9,7 +9,7 @@ pytest-cov ~= 7.1
 pytest-xdist ~= 3.9
 
 # Report domain: extra 'reports'
-pyEDAA.Reports ~= 1.0
+pyEDAA.Reports ~= 1.1
 
 # GitHub Markdown: extra 'markdown'
 mdit-py-plugins ~= 0.8
