@@ -34,6 +34,7 @@ and the ``pytooling:canvas`` directive in built pages.
 """
 from os                            import utime
 from pathlib                       import Path
+from tempfile                      import TemporaryDirectory
 from traceback                     import extract_tb
 from unittest.mock                 import MagicMock, patch
 
@@ -44,6 +45,7 @@ from pyTooling.Testing             import Testcase, testsuite, testcase
 
 from pyTooling.Sphinx              import PyToolingDomain, setup
 from pyTooling.Sphinx.Canvas       import RENDERERS, Canvas, CanvasError, ReplaceCanvasDrawings, nonNegativeFloat
+from pyTooling.Sphinx.Node         import CanvasDrawing
 
 from tests.unit.Extension          import Project
 
@@ -106,6 +108,21 @@ class Code(Testcase):
 		self.assertIsInstance(canvas, Canvas2D)
 		self.assertEqual(1, len(canvas.Children))
 		self.assertIsInstance(canvas.Children[0], Drawing.Circle)
+
+	@testcase("Drawing of an old doctree")
+	def WriteImage_OldDoctree(self) -> None:
+		"""
+		A drawing pickled by v1.3.0 has no 'fileCode' and 'filePath'; it is rendered as a drawing without ':file:'.
+
+		Writes the image of a node without both attributes, and checks the file exists.
+		"""
+		node = CanvasDrawing("", code=CIRCLE, filename="<test>", margin=4.0, alt="Drawing")
+		with TemporaryDirectory() as directory:
+			builder = MagicMock(outdir=directory, imagedir="_images", imgpath="_images")
+			(Path(directory) / "_images").mkdir()
+			path =    Canvas.WriteImage(builder, node, "svg")
+
+			self.assertTrue((Path(directory) / path).exists())
 
 	@testcase("Rebound canvas")
 	def Execute_Rebound(self) -> None:

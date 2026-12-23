@@ -289,7 +289,8 @@ class Canvas(BaseDirective):
 
 		The file is named by a hash of the code, the code of ``:file:``, the margin, the suffix and pyTooling's version, so
 		a drawing is rendered again only when one of them changed. To render it, the code runs again (:meth:`_ExecuteCode`),
-		and the renderer of :data:`RENDERERS` writes the file.
+		and the renderer of :data:`RENDERERS` writes the file. A drawing without the attributes of ``:file:``, read from a
+		doctree of an earlier version, is rendered as a drawing without the option.
 
 		If the drawing can't be rendered, the error is logged at the drawing's location, and the drawing is skipped.
 
@@ -299,13 +300,14 @@ class Canvas(BaseDirective):
 		:returns:         The image file's path relative to the page, with ``/`` as separator.
 		:raises SkipNode: If the drawing couldn't be rendered.
 		"""
-		hashKey =   "\n".join((node["code"], node["fileCode"] or "", str(node["margin"]), suffix, pyToolingVersion))
+		fileCode =  node.get("fileCode", None)
+		hashKey =   "\n".join((node["code"], fileCode or "", str(node["margin"]), suffix, pyToolingVersion))
 		fileName =  f"canvas-{sha1(hashKey.encode('utf-8'), usedforsecurity=False).hexdigest()}.{suffix}"
 		imageFile = Path(builder.outdir) / builder.imagedir / fileName
 
 		if not imageFile.exists():
 			try:
-				canvas = cls._ExecuteCode(node["code"], node["filename"], node["fileCode"], node["filePath"])
+				canvas = cls._ExecuteCode(node["code"], node["filename"], fileCode, node.get("filePath", None))
 				RENDERERS[suffix](canvas, margin=node["margin"]).Write(imageFile)
 			except MissingDependencyError as ex:
 				getLogger(__name__).error(
