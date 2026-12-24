@@ -83,31 +83,47 @@ class Project(Testcase):
 		documents: Nullable[dict[str, str]] = None,
 		parallel: int = 0,
 		conf: str = "",
+		freshEnvironment: bool = True,
 		**config: Any
 	) -> "SphinxTestApp":
 		"""
 		Write the documents and build the project.
 
-		:param index:     Content of the document ``index``.
-		:param builder:   Optional, name of the builder. Default: ``"html"``.
-		:param documents: Optional, more documents, keyed by name; ``index`` lists them in a hidden toctree.
-		:param parallel:  Optional, number of processes reading in parallel; ``0`` reads serially.
-		:param conf:      Optional, Python code appended to :file:`conf.py`, e.g. a directive of the test. Default: ``""``.
-		:param config:    Configuration values overriding the defaults.
-		:returns:         The Sphinx application after the build.
+		A file whose content is unchanged isn't written again, so an incremental build doesn't read it again.
+
+		:param index:            Content of the document ``index``.
+		:param builder:          Optional, name of the builder. Default: ``"html"``.
+		:param documents:        Optional, more documents, keyed by name; ``index`` lists them in a hidden toctree.
+		:param parallel:         Optional, number of processes reading in parallel; ``0`` reads serially.
+		:param conf:             Optional, Python code appended to :file:`conf.py`, e.g. a directive of the test. Default:
+		                         ``""``.
+		:param freshEnvironment: Optional, ``False`` reads only the documents changed since the last build of the
+		                         testcase. Default: ``True``.
+		:param config:           Configuration values overriding the defaults.
+		:returns:                The Sphinx application after the build.
 		"""
+		def writeFile(file: Path, content: str) -> None:
+			"""
+			Nested function writing a file of the project, unless it holds the content already.
+
+			:param file:    The file.
+			:param content: The file's content.
+			"""
+			if not file.exists() or file.read_text(encoding="utf-8") != content:
+				file.write_text(content, encoding="utf-8")
+
 		source = self._path / "src"
-		(source / "conf.py").write_text(f'extensions = ["pyTooling.Sphinx"]\n{conf}', encoding="utf-8")
+		writeFile(source / "conf.py", f'extensions = ["pyTooling.Sphinx"]\n{conf}')
 		if documents is not None:
 			index += "\n.. toctree::\n   :hidden:\n\n" + "".join(f"   {name}\n" for name in documents)
 			for name, content in documents.items():
-				(source / f"{name}.rst").write_text(content, encoding="utf-8")
+				writeFile(source / f"{name}.rst", content)
 
-		(source / "index.rst").write_text(index, encoding="utf-8")
+		writeFile(source / "index.rst", index)
 
 		self._warnings = StringIO()
 		app = SphinxTestApp(
-			builder, source, self._path / "build", freshenv=True, confoverrides=config, status=StringIO(),
+			builder, source, self._path / "build", freshenv=freshEnvironment, confoverrides=config, status=StringIO(),
 			warning=self._warnings, parallel=parallel
 		)
 		try:
