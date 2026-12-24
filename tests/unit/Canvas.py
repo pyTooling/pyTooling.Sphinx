@@ -667,7 +667,8 @@ class Rendering(Project):
 		images = self._images()
 		self.assertEqual(1, len(images))
 		self.assertIn('width="24pt" height="24pt"', images[0].read_text(encoding="utf-8"))
-		self.assertIn(self._path / "src" / "example.py", {Path(path) for path in app.env.dependencies["index"]})
+		dependencies = {Path(path).resolve() for path in app.env.dependencies["index"]}
+		self.assertIn((self._path / "src" / "example.py").resolve(), dependencies)
 
 	@testcase("File without content")
 	def File_WithoutContent(self) -> None:
@@ -701,9 +702,9 @@ class Rendering(Project):
 
 		self.assertEqual([], self._warningLines())
 		self.assertEqual(2, len(self._images()))
-		dependencies = {Path(path) for path in app.env.dependencies["sub/page"]}
-		self.assertIn(self._path / "src" / "code" / "one.py", dependencies)
-		self.assertIn(self._path / "src" / "code" / "two.py", dependencies)
+		dependencies = {Path(path).resolve() for path in app.env.dependencies["sub/page"]}
+		self.assertIn((self._path / "src" / "code" / "one.py").resolve(), dependencies)
+		self.assertIn((self._path / "src" / "code" / "two.py").resolve(), dependencies)
 
 	@testcase("Changed file")
 	def File_Changed(self) -> None:
