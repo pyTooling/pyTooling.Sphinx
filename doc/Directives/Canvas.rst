@@ -15,7 +15,7 @@ pytooling:canvas
       geometry puts it, and moving a corner in the code moves everything derived from it.
 
       HTML gets an SVG image, LaTeX a PDF document. The **options** add a caption, an alternative text, a target, a
-      margin around the drawing, and the code below the drawing.
+      Python file whose code runs first, a margin around the drawing, and the code below the drawing.
 
    .. grid-item::
       :columns: 6
@@ -83,6 +83,67 @@ The code runs when the document is read, and again when an output format renders
 exists already.
 
 
+.. _DIR/Canvas/File:
+
+Code from a File
+****************
+
+Option ``:file:`` names a Python file, whose code runs before the content, in the same namespace. The file can be a
+module of its own, e.g. an example of the documentation, which builds the model and is shown beside its drawing by
+``literalinclude``; the content draws the model. Without content, the file's code draws on ``canvas`` itself.
+
+* A relative path is relative to the document, an absolute path relative to the source directory, as for
+  ``literalinclude``. The file is read as UTF-8; the whole file runs.
+* The document depends on the file: when the file changes, an incremental build reads the document again and draws the
+  drawing again.
+* ``:show-code:`` shows the content's code only.
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      :file:`Canvas/Triangle.py`:
+
+      .. literalinclude:: Canvas/Triangle.py
+         :language: python
+         :start-at: from pyTooling
+         :tab-width: 2
+
+      The directive:
+
+      .. code-block:: ReST
+
+         .. pytooling:canvas::
+            :file:   Canvas/Triangle.py
+            :margin: 4
+
+            canvas.AddChild(triangle)
+
+            altitude = triangle.Altitude(triangle.Points[2])
+            LineSegment2D(
+              altitude.Start, altitude.End,
+              stroke=Stroke(1, CurrentColor(), LineStyle.Dashed),
+              parent=canvas
+            )
+
+   .. grid-item::
+      :columns: 6
+
+      .. pytooling:canvas::
+         :file:   Canvas/Triangle.py
+         :margin: 4
+
+         canvas.AddChild(triangle)
+
+         altitude = triangle.Altitude(triangle.Points[2])
+         LineSegment2D(
+           altitude.Start, altitude.End,
+           stroke=Stroke(1, CurrentColor(), LineStyle.Dashed),
+           parent=canvas
+         )
+
+
 .. _DIR/Canvas/Output:
 
 Output
@@ -101,8 +162,8 @@ LaTeX
 text, manual pages and Texinfo
   |rarr| a paragraph ``[image: <alternative text>]``.
 
-An image file is named by a hash of the code, the margin and pyTooling's version, and written to the builder's image
-directory. An unchanged drawing isn't rendered again.
+An image file is named by a hash of the code, the code of ``:file:``, the margin and pyTooling's version, and written
+to the builder's image directory. An unchanged drawing isn't rendered again.
 
 
 .. _DIR/Canvas/Errors:
@@ -114,7 +175,11 @@ A mistake in the code doesn't stop the build:
 
 * An exception the code raises, or a syntax error, is reported as an error at the code's line in the document, e.g.
   ``index.rst:14: ERROR: pytooling:canvas: Line 2 of the code raised ZeroDivisionError: division by zero``.
-* Code binding ``canvas`` to something else than a canvas is reported at the directive's line.
+* An exception or a syntax error in the code of ``:file:`` is reported at the file's line, e.g.
+  ``Canvas/Triangle.py:9: ERROR: pytooling:canvas: Line 9 of file 'Canvas/Triangle.py' raised ZeroDivisionError:
+  division by zero``; the line below names the directive's location: ``Drawing at index.rst:14.``
+* A file of ``:file:``, which can't be read, and code binding ``canvas`` to something else than a canvas are reported
+  at the directive's line.
 
 The page shows the message in place of the drawing. A canvas without elements is reported as a warning of type
 ``pyTooling`` and subtype ``canvas``; nothing is drawn.
@@ -140,6 +205,11 @@ Options
    .. rst:directive:option:: name: <label>
 
       A target, which ``:ref:`` refers to: the figure, if a caption is given, else the drawing.
+
+   .. rst:directive:option:: file: <path>
+
+      A Python file, whose code runs before the content, in the same namespace (:ref:`DIR/Canvas/File`). A relative
+      path is relative to the document, an absolute path relative to the source directory.
 
    .. rst:directive:option:: margin: <number>
 

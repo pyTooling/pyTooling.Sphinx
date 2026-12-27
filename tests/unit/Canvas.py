@@ -32,7 +32,10 @@
 Unit tests for :mod:`pyTooling.Sphinx.Canvas`: the namespace the code runs in, running the code, the option converter,
 and the ``pytooling:canvas`` directive in built pages.
 """
+from os                            import utime
 from pathlib                       import Path
+from tempfile                      import TemporaryDirectory
+from traceback                     import extract_tb
 from unittest.mock                 import MagicMock, patch
 
 from pyTooling.Cartesian2D         import Angle, Drawing, Shapes
@@ -42,6 +45,7 @@ from pyTooling.Testing             import Testcase, testsuite, testcase
 
 from pyTooling.Sphinx              import PyToolingDomain, setup
 from pyTooling.Sphinx.Canvas       import RENDERERS, Canvas, CanvasError, ReplaceCanvasDrawings, nonNegativeFloat
+from pyTooling.Sphinx.Node         import CanvasDrawing
 
 from tests.unit.Extension          import Project
 
@@ -99,11 +103,26 @@ class Code(Testcase):
 
 		Runs code adding a circle, and checks the returned canvas holds it.
 		"""
-		canvas = Canvas._ExecuteCode(CIRCLE, "<test>")
+		canvas = Canvas._ExecuteCode(CIRCLE, "<test>", None, None)
 
 		self.assertIsInstance(canvas, Canvas2D)
 		self.assertEqual(1, len(canvas.Children))
 		self.assertIsInstance(canvas.Children[0], Drawing.Circle)
+
+	@testcase("Drawing of an old doctree")
+	def WriteImage_OldDoctree(self) -> None:
+		"""
+		A drawing pickled by v1.3.0 has no 'fileCode' and 'filePath'; it is rendered as a drawing without ':file:'.
+
+		Writes the image of a node without both attributes, and checks the file exists.
+		"""
+		node = CanvasDrawing("", code=CIRCLE, filename="<test>", margin=4.0, alt="Drawing")
+		with TemporaryDirectory() as directory:
+			builder = MagicMock(outdir=directory, imagedir="_images", imgpath="_images")
+			(Path(directory) / "_images").mkdir()
+			path =    Canvas.WriteImage(builder, node, "svg")
+
+			self.assertTrue((Path(directory) / path).exists())
 
 	@testcase("Rebound canvas")
 	def Execute_Rebound(self) -> None:
@@ -118,7 +137,7 @@ class Code(Testcase):
 		):
 			with self.subTest(code=code):
 				with self.assertRaises(CanvasError) as context:
-					Canvas._ExecuteCode(code, "<test>")
+					Canvas._ExecuteCode(code, "<test>", None, None)
 
 				self.assertEqual("Name 'canvas' isn't bound to a 'Canvas2D'.", str(context.exception))
 				self.assertEqual([f"Got type '{typeName}'."], context.exception.__notes__)
@@ -132,30 +151,76 @@ class Code(Testcase):
 		the syntax error.
 		"""
 		with self.assertRaises(ZeroDivisionError):
-			Canvas._ExecuteCode("x = 1 / 0", "<test>")
+			Canvas._ExecuteCode("x = 1 / 0", "<test>", None, None)
 
 		with self.assertRaises(SyntaxError) as context:
-			Canvas._ExecuteCode("x = (", "<test>")
+			Canvas._ExecuteCode("x = (", "<test>", None, None)
 
 		self.assertEqual("<test>", context.exception.filename)
+
+	@testcase("Running the code of a file")
+	def Execute_File(self) -> None:
+		"""
+		The file's code runs first, then the content's code, in the same namespace.
+
+		Runs a file's code binding 'center' and drawing a circle, and content drawing a second circle around 'center', and
+		checks both circles in order.
+		"""
+		canvas = Canvas._ExecuteCode(
+			"Circle(center, 5, stroke=Stroke(1, CurrentColor()), parent=canvas)",
+			"<test>",
+			"center = Point2D(3, 4)\n" + CIRCLE,
+			"/project/Example.py"
+		)
+
+		self.assertEqual(2, len(canvas.Children))
+		self.assertEqual(10, canvas.Children[0].Radius)
+		self.assertEqual(5, canvas.Children[1].Radius)
+		self.assertEqual((3, 4), (canvas.Children[1].Center.X, canvas.Children[1].Center.Y))
+
+	@testcase("Exceptions of the file's code")
+	def Execute_FileException(self) -> None:
+		"""
+		An exception the file's code raises, and a syntax error in it, name the file.
+
+		Runs a file's code dividing by zero and a file's code with an unclosed parenthesis, and checks the exceptions, the
+		file name and line of the traceback's last frame, and the file name of the syntax error.
+		"""
+		try:
+			Canvas._ExecuteCode(CIRCLE, "<test>", "x = 1\ny = x / 0", "/project/Example.py")
+		except ZeroDivisionError as ex:
+			frame = extract_tb(ex.__traceback__)[-1]
+		else:
+			self.fail("No ZeroDivisionError raised.")
+
+		self.assertEqual("/project/Example.py", frame.filename)
+		self.assertEqual(2, frame.lineno)
+
+		with self.assertRaises(SyntaxError) as context:
+			Canvas._ExecuteCode(CIRCLE, "<test>", "x = (", "/project/Example.py")
+
+		self.assertEqual("/project/Example.py", context.exception.filename)
 
 	@testcase("Parameter checks")
 	def Execute_Parameters(self) -> None:
 		"""
-		A missing or non-string code or file name is rejected.
+		A missing or non-string code or file name is rejected; a file's code needs the file's name.
 
 		Calls 'Canvas._ExecuteCode' with None and with an integer for each parameter, and checks the exceptions and
 		messages.
 		"""
-		for code, filename, exceptionType, message in (
-			(None,   "<test>", ValueError, "Parameter 'code' is None."),
-			(1,      "<test>", TypeError,  "Parameter 'code' is not of type 'str'."),
-			("pass", None,     ValueError, "Parameter 'filename' is None."),
-			("pass", 1,        TypeError,  "Parameter 'filename' is not of type 'str'."),
+		for code, filename, fileCode, filePath, exceptionType, message in (
+			(None,   "<test>", None,   None,     ValueError, "Parameter 'code' is None."),
+			(1,      "<test>", None,   None,     TypeError,  "Parameter 'code' is not of type 'str'."),
+			("pass", None,     None,   None,     ValueError, "Parameter 'filename' is None."),
+			("pass", 1,        None,   None,     TypeError,  "Parameter 'filename' is not of type 'str'."),
+			("pass", "<test>", 1,      "/a.py",  TypeError,  "Parameter 'fileCode' is not of type 'str'."),
+			("pass", "<test>", "pass", None,     ValueError, "Parameter 'filePath' is None, but parameter 'fileCode' isn't."),
+			("pass", "<test>", "pass", 1,        TypeError,  "Parameter 'filePath' is not of type 'str'."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
-					Canvas._ExecuteCode(code, filename)
+					Canvas._ExecuteCode(code, filename, fileCode, filePath)
 
 				self.assertEqual(message, str(context.exception))
 
@@ -572,3 +637,217 @@ class Rendering(Project):
 		)
 		self.assertEqual([], self._images())
 		self.assertNotIn('class="pytooling-canvas"', self._html("index"))
+
+	def _writeFile(self, name: str, code: str) -> Path:
+		"""
+		Write a Python file into the project's source directory, for option ':file:'.
+
+		:param name: The file's path relative to the source directory.
+		:param code: The file's code.
+		:returns:    The file.
+		"""
+		file = self._path / "src" / name
+		file.parent.mkdir(parents=True, exist_ok=True)
+		file.write_text(code, encoding="utf-8")
+
+		return file
+
+	@testcase("Code of a file")
+	def File(self) -> None:
+		"""
+		The file's code runs before the content's code, and the document depends on the file.
+
+		Builds a file binding 'center' and content drawing a circle around it, and checks there are no warnings, one SVG
+		image as wide as the circle plus the margin, and the file among the document's dependencies.
+		"""
+		self._writeFile("example.py", "center = Point2D(30, 40)\n")
+		app = self._build(self._document(CIRCLE.replace("Point2D(0, 0)", "center"), "   :file: example.py\n"))
+
+		self.assertEqual([], self._warningLines())
+		images = self._images()
+		self.assertEqual(1, len(images))
+		self.assertIn('width="24pt" height="24pt"', images[0].read_text(encoding="utf-8"))
+		dependencies = {Path(path).resolve() for path in app.env.dependencies["index"]}
+		self.assertIn((self._path / "src" / "example.py").resolve(), dependencies)
+
+	@testcase("File without content")
+	def File_WithoutContent(self) -> None:
+		"""
+		A file's code alone draws, without content.
+
+		Builds a file drawing the circle and a directive without content, and checks there are no warnings and one image.
+		"""
+		self._writeFile("example.py", CIRCLE)
+		self._build(self._document("", "   :file: example.py\n"))
+
+		self.assertEqual([], self._warningLines())
+		self.assertEqual(1, len(self._images()))
+
+	@testcase("File paths")
+	def File_Paths(self) -> None:
+		"""
+		A relative path is relative to the document, an absolute path relative to the source directory.
+
+		Builds a document in a subdirectory naming one file by a relative and one by an absolute path, and checks there
+		are no warnings, two images and both files among the document's dependencies.
+		"""
+		self._writeFile("code/one.py", CIRCLE)
+		self._writeFile("code/two.py", CIRCLE.replace("10", "20"))
+		(self._path / "src" / "sub").mkdir()
+		document = (
+			self._document("", "   :file: ../code/one.py\n") + "\n" +
+			self._document("", "   :file: /code/two.py\n").removeprefix("Index\n#####\n")
+		)
+		app = self._build("Index\n#####\n", documents={"sub/page": document.replace("Index\n#####", "Page\n####")})
+
+		self.assertEqual([], self._warningLines())
+		self.assertEqual(2, len(self._images()))
+		dependencies = {Path(path).resolve() for path in app.env.dependencies["sub/page"]}
+		self.assertIn((self._path / "src" / "code" / "one.py").resolve(), dependencies)
+		self.assertIn((self._path / "src" / "code" / "two.py").resolve(), dependencies)
+
+	@testcase("Changed file")
+	def File_Changed(self) -> None:
+		"""
+		A changed file is drawn again in an incremental build, while the document is unchanged.
+
+		Builds a file drawing the circle, changes its radius, builds again without a fresh environment, and checks the
+		page shows a new image 40 points wide.
+		"""
+		file =     self._writeFile("example.py", CIRCLE)
+		document = self._document("", "   :file: example.py\n")
+		self._build(document)
+		firstImage = self._images()[0]
+
+		file.write_text(CIRCLE.replace("10", "18"), encoding="utf-8")
+		modified = file.stat().st_mtime + 10
+		utime(file, (modified, modified))
+		self._build(document, freshEnvironment=False)
+
+		self.assertEqual([], self._warningLines())
+		newImages = [image for image in self._images() if image != firstImage]
+		self.assertEqual(1, len(newImages))
+		self.assertIn('width="40pt" height="40pt"', newImages[0].read_text(encoding="utf-8"))
+		self.assertIn(f'src="_images/{newImages[0].name}"', self._html("index"))
+
+	@testcase("Show code with a file")
+	def File_ShowCode(self) -> None:
+		"""
+		':show-code:' shows the content's code, not the file's.
+
+		Builds a file binding a radius and content drawing the circle with it, and checks the shown code.
+		"""
+		self._writeFile("example.py", "radius = 10\n")
+		self._build(self._document(CIRCLE.replace("10", "radius"), "   :file:      example.py\n   :show-code:\n"))
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("index")
+		self.assertIn('<span class="n">Circle</span>', html)
+		self.assertNotIn('<span class="mi">10</span>', html)
+
+	@testcase("Missing file")
+	def Error_FileMissing(self) -> None:
+		"""
+		A file that can't be read is reported at the directive, and its message replaces the drawing.
+
+		Builds a directive naming a missing file, and checks the error, the message on the page and that nothing is drawn.
+		"""
+		self._build(self._document("", "   :file: missing.py\n"))
+
+		self.assertEqual(
+			[
+				"src/index.rst:4: ERROR: pytooling:canvas: Couldn't read file 'missing.py': FileNotFoundError: No such file "
+				"or directory"
+			],
+			self._warningLines()
+		)
+		self.assertIn(
+			"<p>pytooling:canvas: Couldn’t read file ‘missing.py’: FileNotFoundError: No such file or directory</p>",
+			self._html("index")
+		)
+		self.assertEqual([], self._images())
+
+	@testcase("Exception in the file's code")
+	def Error_FileException(self) -> None:
+		"""
+		An exception of the file's code is reported at the file's line, naming the drawing's location.
+
+		Builds a file dividing by zero in its second line, and checks the error at line 2 of the file, the line naming the
+		directive, the message on the page and that nothing is drawn.
+		"""
+		self._writeFile("example.py", "x = 1\ny = x / 0\n")
+		self._build(self._document(CIRCLE, "   :file: example.py\n"))
+
+		self.assertEqual(
+			[
+				"src/example.py:2: ERROR: pytooling:canvas: Line 2 of file 'example.py' raised ZeroDivisionError: division "
+				"by zero",
+				"  Drawing at src/index.rst:4."
+			],
+			self._warningLines()
+		)
+		self.assertIn(
+			"<p>pytooling:canvas: Line 2 of file ‘example.py’ raised ZeroDivisionError: division by zero</p>",
+			self._html("index")
+		)
+		self.assertEqual([], self._images())
+
+	@testcase("Exception in a function of the file")
+	def Error_FileFunction(self) -> None:
+		"""
+		An exception raised in a function of the file, which the content calls, is reported at the function's line.
+
+		Builds a file defining a function, which raises a pyTooling exception with a note in its second line, and content
+		calling it, and checks the error at line 3 of the file with the note.
+		"""
+		self._writeFile("example.py", "def draw():\n\tpass\n\tPoint2D('a', 0)\n")
+		self._build(self._document("draw()", "   :file: example.py\n"))
+
+		self.assertEqual(
+			[
+				"src/example.py:3: ERROR: pytooling:canvas: Line 3 of file 'example.py' raised TypeError: Parameter 'x' is not "
+				"of type 'float' or 'int'.",
+				"  Got type 'str'.",
+				"  Drawing at src/index.rst:4."
+			],
+			self._warningLines()
+		)
+
+	@testcase("Syntax error in the file")
+	def Error_FileSyntax(self) -> None:
+		"""
+		A syntax error in the file is reported at the file's line.
+
+		Builds a file with an unclosed parenthesis in its second line, and checks the error at line 2 of the file.
+		"""
+		self._writeFile("example.py", "x = 1\ny = (\n")
+		self._build(self._document(CIRCLE, "   :file: example.py\n"))
+
+		self.assertEqual(
+			[
+				"src/example.py:2: ERROR: pytooling:canvas: Line 2 of file 'example.py' raised SyntaxError: '(' was never "
+				"closed",
+				"  Drawing at src/index.rst:4."
+			],
+			self._warningLines()
+		)
+		self.assertEqual([], self._images())
+
+	@testcase("File not in UTF-8")
+	def Error_FileEncoding(self) -> None:
+		"""
+		A file, which isn't UTF-8, is reported at the directive.
+
+		Builds a directive naming a file in Latin-1, and checks the error and that nothing is drawn.
+		"""
+		(self._path / "src" / "example.py").write_bytes(b"# \xe4\n")
+		self._build(self._document("", "   :file: example.py\n"))
+
+		self.assertEqual(
+			[
+				"src/index.rst:4: ERROR: pytooling:canvas: Couldn't read file 'example.py': UnicodeDecodeError: 'utf-8' "
+				"codec can't decode byte 0xe4 in position 2: invalid continuation byte"
+			],
+			self._warningLines()
+		)
+		self.assertEqual([], self._images())

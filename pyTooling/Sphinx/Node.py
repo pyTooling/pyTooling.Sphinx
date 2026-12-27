@@ -315,6 +315,7 @@ class CanvasDrawing(nodes.General, nodes.Element):
 	A drawing of the ``pytooling:canvas`` directive: the Python code drawing it, which a format's visitor runs and renders
 	into an image file - HTML into an SVG image, LaTeX into a PDF document.
 
-	Attribute ``code`` holds the code, ``filename`` the file name the code is compiled with, ``margin`` the space around
-	the drawing, and ``alt`` the alternative text.
+	Attribute ``code`` holds the content's code, ``filename`` the file name the code is compiled with, ``fileCode`` and
+	``filePath`` the code and the path of the file of ``:file:`` (``None`` without it), ``margin`` the space around the
+	drawing, and ``alt`` the alternative text.
 	"""
