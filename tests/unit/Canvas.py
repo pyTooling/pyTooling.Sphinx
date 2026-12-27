@@ -659,7 +659,7 @@ class Rendering(Project):
 		The file's code runs before the content's code, and the document depends on the file.
 
 		Builds a file binding 'center' and content drawing a circle around it, and checks there are no warnings, one SVG
-		image as wide as the circle plus the margin, and the file among the document's dependencies.
+		image as wide as the circle and its stroke plus the margin, and the file among the document's dependencies.
 		"""
 		self._writeFile("example.py", "center = Point2D(30, 40)\n")
 		app = self._build(self._document(CIRCLE.replace("Point2D(0, 0)", "center"), "   :file: example.py\n"))
@@ -667,7 +667,7 @@ class Rendering(Project):
 		self.assertEqual([], self._warningLines())
 		images = self._images()
 		self.assertEqual(1, len(images))
-		self.assertIn('width="24pt" height="24pt"', images[0].read_text(encoding="utf-8"))
+		self.assertIn('width="25pt" height="25pt"', images[0].read_text(encoding="utf-8"))
 		dependencies = {Path(path).resolve() for path in app.env.dependencies["index"]}
 		self.assertIn((self._path / "src" / "example.py").resolve(), dependencies)
 
@@ -728,23 +728,40 @@ class Rendering(Project):
 		self.assertEqual([], self._warningLines())
 		newImages = [image for image in self._images() if image != firstImage]
 		self.assertEqual(1, len(newImages))
-		self.assertIn('width="40pt" height="40pt"', newImages[0].read_text(encoding="utf-8"))
+		self.assertIn('width="41pt" height="41pt"', newImages[0].read_text(encoding="utf-8"))
 		self.assertIn(f'src="_images/{newImages[0].name}"', self._html("index"))
 
 	@testcase("Show code with a file")
 	def File_ShowCode(self) -> None:
 		"""
-		':show-code:' shows the content's code, not the file's.
+		':show-code:' shows the file's code and the content's code, below the drawing.
 
-		Builds a file binding a radius and content drawing the circle with it, and checks the shown code.
+		Builds a file binding a radius and content drawing the circle with it, and checks the two code blocks and their
+		order.
 		"""
 		self._writeFile("example.py", "radius = 10\n")
 		self._build(self._document(CIRCLE.replace("10", "radius"), "   :file:      example.py\n   :show-code:\n"))
 
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
+		self.assertEqual(2, html.count('<div class="highlight-python notranslate">'))
+		self.assertLess(html.index('class="pytooling-canvas"'), html.index('<div class="highlight-python notranslate">'))
+		self.assertLess(html.index('<span class="mi">10</span>'), html.index('<span class="n">Circle</span>'))
+
+	@testcase("Show code with a file, without content")
+	def File_ShowCode_WithoutContent(self) -> None:
+		"""
+		Without content, ':show-code:' shows the file's code only.
+
+		Builds a file drawing the circle, and checks there is one code block.
+		"""
+		self._writeFile("example.py", CIRCLE + "\n")
+		self._build(self._document("", "   :file:      example.py\n   :show-code:\n"))
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("index")
+		self.assertEqual(1, html.count('<div class="highlight-python notranslate">'))
 		self.assertIn('<span class="n">Circle</span>', html)
-		self.assertNotIn('<span class="mi">10</span>', html)
 
 	@testcase("Missing file")
 	def Error_FileMissing(self) -> None:

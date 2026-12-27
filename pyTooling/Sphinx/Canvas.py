@@ -144,8 +144,8 @@ class Canvas(BaseDirective):
 	be read is an error at the directive. A canvas without elements is warned about and not drawn.
 
 	``:caption:`` wraps the drawing into a figure, ``:alt:`` sets the alternative text, ``:name:`` makes the drawing - or
-	its figure - a target, ``:margin:`` adds space around the drawing, and ``:show-code:`` shows the content's code below
-	it.
+	its figure - a target, ``:margin:`` adds space around the drawing, and ``:show-code:`` shows the file's code and the
+	content's code below it.
 	"""
 
 	directiveName: str = "pytooling:canvas"  #: Name the directive is invoked by.
@@ -172,8 +172,8 @@ class Canvas(BaseDirective):
 		"""
 		Run the file's code and the content's code, and return a node drawing the canvas they leave in ``canvas``.
 
-		:returns: The drawing, wrapped in a figure when a caption was given, followed by the content's code if
-		          ``:show-code:`` was given, or the message of what went wrong in the code.
+		:returns: The drawing, wrapped in a figure when a caption was given, followed by the file's code and the content's
+		          code if ``:show-code:`` was given, or the message of what went wrong in the code.
 		"""
 		code =     "\n".join(self.content)
 		filename = f"<{self.directiveName} in {self.env.docname}>"
@@ -254,9 +254,17 @@ class Canvas(BaseDirective):
 				result.append(figure)
 
 		if "show-code" in self.options:
-			codeBlock = nodes.literal_block(code, code, language="python")
-			self.set_source_info(codeBlock)
-			result.append(codeBlock)
+			if fileCode is not None:
+				fileText =         fileCode.strip("\n")
+				codeBlock =        nodes.literal_block(fileText, fileText, language="python")
+				codeBlock.source = filePath
+				codeBlock.line =   1
+				result.append(codeBlock)
+
+			if code != "":
+				codeBlock = nodes.literal_block(code, code, language="python")
+				self.set_source_info(codeBlock)
+				result.append(codeBlock)
 
 		return result
 

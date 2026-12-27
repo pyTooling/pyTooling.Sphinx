@@ -96,7 +96,7 @@ module of its own, e.g. an example of the documentation, which builds the model 
   ``literalinclude``. The file is read as UTF-8; the whole file runs.
 * The document depends on the file: when the file changes, an incremental build reads the document again and draws the
   drawing again.
-* ``:show-code:`` shows the content's code only.
+* ``:show-code:`` shows the file's code and, below it, the content's code.
 
 .. grid:: 2
 
@@ -218,4 +218,5 @@ Options
 
    .. rst:directive:option:: show-code
 
-      Shows the code as a Python code block below the drawing.
+      Shows the code as a Python code block below the drawing. With ``:file:``, the file's code is shown in a code block
+      of its own above the content's code.
