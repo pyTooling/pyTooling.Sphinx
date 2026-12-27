@@ -324,8 +324,8 @@ class Rendering(Project):
 		"""
 		HTML gets an SVG image in the builder's image directory, shown by an '<img>' element.
 
-		Builds the circle and checks there are no warnings, one SVG image as wide as the circle plus the default margin of
-		2 points on each side, and the element showing it with the default alternative text.
+		Builds the circle and checks there are no warnings, one SVG image as wide as the circle and its stroke plus the
+		default margin of 2 points on each side, and the element showing it with the default alternative text.
 		"""
 		self._build(self._document())
 
@@ -333,7 +333,7 @@ class Rendering(Project):
 		images = self._images()
 		self.assertEqual(1, len(images))
 		self.assertEqual(".svg", images[0].suffix)
-		self.assertIn('width="24pt" height="24pt"', images[0].read_text(encoding="utf-8"))
+		self.assertIn('width="25pt" height="25pt"', images[0].read_text(encoding="utf-8"))
 		self.assertIn(
 			f'<img alt="Drawing" class="pytooling-canvas" src="_images/{images[0].name}" />', self._html("index")
 		)
@@ -459,12 +459,13 @@ class Rendering(Project):
 		"""
 		The margin is added on each side of the drawing.
 
-		Builds the circle with a margin of 5 and checks the image is 30 points wide and high.
+		Builds the circle with a margin of 5 and checks the image is 31 points wide and high: the circle, its
+		stroke of 1 point and the margins.
 		"""
 		self._build(self._document(options="   :margin: 5\n"))
 
 		self.assertEqual([], self._warningLines())
-		self.assertIn('width="30pt" height="30pt"', self._images()[0].read_text(encoding="utf-8"))
+		self.assertIn('width="31pt" height="31pt"', self._images()[0].read_text(encoding="utf-8"))
 
 	@testcase("Invalid margin")
 	def Margin_Invalid(self) -> None:
