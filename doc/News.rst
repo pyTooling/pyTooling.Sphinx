@@ -17,7 +17,8 @@ Version 1.x (2026)
    * Option ``:file:`` of :ref:`pytooling:canvas <DIR/Canvas>` names a Python file, whose code runs before the
      content, e.g. an example module shown beside its drawing. The drawing's image is named by a hash of the file's code
      too, and the document depends on the file: an incremental build draws a changed file's drawing again. A mistake in
-     the file's code is reported at the file's line (:ref:`Code from a File <DIR/Canvas/File>`).
+     the file's code is reported at the file's line (:ref:`Code from a File <DIR/Canvas/File>`). ``:show-code:`` shows
+     the file's code, too.
 
 .. topic:: :gh:`v1.3.0 - 17.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
 

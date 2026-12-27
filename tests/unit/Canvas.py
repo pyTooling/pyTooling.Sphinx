@@ -734,17 +734,34 @@ class Rendering(Project):
 	@testcase("Show code with a file")
 	def File_ShowCode(self) -> None:
 		"""
-		':show-code:' shows the content's code, not the file's.
+		':show-code:' shows the file's code and the content's code, below the drawing.
 
-		Builds a file binding a radius and content drawing the circle with it, and checks the shown code.
+		Builds a file binding a radius and content drawing the circle with it, and checks the two code blocks and their
+		order.
 		"""
 		self._writeFile("example.py", "radius = 10\n")
 		self._build(self._document(CIRCLE.replace("10", "radius"), "   :file:      example.py\n   :show-code:\n"))
 
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
+		self.assertEqual(2, html.count('<div class="highlight-python notranslate">'))
+		self.assertLess(html.index('class="pytooling-canvas"'), html.index('<div class="highlight-python notranslate">'))
+		self.assertLess(html.index('<span class="mi">10</span>'), html.index('<span class="n">Circle</span>'))
+
+	@testcase("Show code with a file, without content")
+	def File_ShowCode_WithoutContent(self) -> None:
+		"""
+		Without content, ':show-code:' shows the file's code only.
+
+		Builds a file drawing the circle, and checks there is one code block.
+		"""
+		self._writeFile("example.py", CIRCLE + "\n")
+		self._build(self._document("", "   :file:      example.py\n   :show-code:\n"))
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("index")
+		self.assertEqual(1, html.count('<div class="highlight-python notranslate">'))
 		self.assertIn('<span class="n">Circle</span>', html)
-		self.assertNotIn('<span class="mi">10</span>', html)
 
 	@testcase("Missing file")
 	def Error_FileMissing(self) -> None:
