@@ -37,6 +37,9 @@ Version 1.x (2026)
    .. rubric:: Changes
 
    * pyTooling 10.10 is required.
+   * :ref:`pytooling:canvas <DIR/Canvas>` draws an inline SVG image in HTML, whose lines have the text color of the
+     page, and a TikZ picture in LaTeX. LaTeX doesn't need the extra ``canvas`` any more, and the code runs only once.
+     ``CanvasDrawing``, the directive's former node, is replaced by :class:`~pyTooling.Sphinx.Node.Drawing`.
    * ``Shields.ShieldFormat`` is the former name of ``DrawingFormat``, and ``LegendPosition`` moved from ``Tree`` to
      ``Drawing``; both old names can still be imported.
 

@@ -324,18 +324,6 @@ class FoldedSummary(nodes.paragraph):
 
 
 @export
-class CanvasDrawing(nodes.General, nodes.Element):
-	"""
-	A drawing of the ``pytooling:canvas`` directive: the Python code drawing it, which a format's visitor runs and renders
-	into an image file - HTML into an SVG image, LaTeX into a PDF document.
-
-	Attribute ``code`` holds the content's code, ``filename`` the file name the code is compiled with, ``fileCode`` and
-	``filePath`` the code and the path of the file of ``:file:`` (``None`` without it), ``margin`` the space around the
-	drawing, and ``alt`` the alternative text.
-	"""
-
-
-@export
 class Drawing(nodes.General, nodes.Element):
 	"""
 	A finished drawing, which HTML writes as inline SVG image or as PNG image, LaTeX as TikZ picture or as PNG image.
