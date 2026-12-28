@@ -54,17 +54,16 @@ A Sphinx directive drawing the types of an XML schema, and the reader of the sch
 from __future__                   import annotations
 
 from pathlib                      import Path
+from re                           import escape as re_escape, sub as re_sub
 from typing                       import TYPE_CHECKING, Optional as Nullable, Union
-
-from sphinx.util.logging          import getLogger
 
 from pyTooling.Common             import getFullyQualifiedName
 from pyTooling.Decorators         import export
 from pyTooling.Exceptions         import MissingDependencyError
 from pyTooling.MetaClasses        import ExtendedType
 from pyTooling.Sphinx.SchemaGraph import SchemaDiagram
-from pyTooling.Sphinx.SchemaModel import CompositorKind, DerivationKind, MemberKind, Schema, SchemaCompositor, \
-                                         SchemaMember, SchemaType, TypeKind
+from pyTooling.Sphinx.SchemaModel import CompositorKind, ConstraintKind, DerivationKind, MemberKind, Schema, \
+                                         SchemaCompositor, SchemaConstraint, SchemaMember, SchemaType, TypeKind
 
 if TYPE_CHECKING:  # pragma: no cover
 	from xmlschema            import XMLSchema
@@ -87,17 +86,16 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 	an anonymous one: it's named by the element or attribute using it. A builtin type is only named, with the prefix
 	``xsd:``.
 
-	Substitution groups and identity constraints (``key``, ``keyref``, ``unique``) aren't part of the model. If a
-	schema has some, a warning ``pyTooling.schema_graph`` names the elements.
+	An identity constraint (``key``, ``keyref``, ``unique``) belongs to the global element or the anonymous type of the
+	element stating it. An element of a named type has no type of its own: its constraints belong to the type containing
+	the element, and their paths start with the element's name. An element of a substitution group is derived from the
+	group's head.
 	"""
 
-	_schemaFile:    Path                                   #: Path of the schema.
-	_xmlSchema:     XMLSchema                              #: The schema, as :mod:`xmlschema` reads it.
-	_schema:        Schema                                 #: The model.
-	_types:         dict[XsdComponent, SchemaType]         #: The model's types by the schema's component.
-	_unread:        list[tuple[XsdComponent, SchemaType]]  #: The types whose members aren't read yet.
-	_substitutions: list[str]                              #: Names of the elements substituting another one.
-	_constrained:   list[str]                              #: Names of the elements with identity constraints.
+	_xmlSchema: XMLSchema                              #: The schema, as :mod:`xmlschema` reads it.
+	_schema:    Schema                                 #: The model.
+	_types:     dict[XsdComponent, SchemaType]         #: The model's types by the schema's component.
+	_unread:    list[tuple[XsdComponent, SchemaType]]  #: The types whose members aren't read yet.
 
 	def __init__(self, schemaFile: Path) -> None:
 		"""
@@ -120,13 +118,10 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 		except ImportError as ex:  # pragma: no cover
 			raise MissingDependencyError(dependency="xmlschema", package="pyTooling.Sphinx") from ex
 
-		self._schemaFile =    schemaFile
-		self._xmlSchema =     XMLSchema(str(schemaFile))
-		self._schema =        Schema()
-		self._types =         {}
-		self._unread =        []
-		self._substitutions = []
-		self._constrained =   []
+		self._xmlSchema = XMLSchema(str(schemaFile))
+		self._schema =    Schema()
+		self._types =     {}
+		self._unread =    []
 
 	def Read(self) -> Schema:
 		"""
@@ -151,16 +146,6 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 				self._CreateMember(MemberKind.Unnamed, "", xsdType, (None, None), schemaType)
 
 		self._unread.clear()
-
-		for construct, elementNames in (
-			("Substitution groups",  self._substitutions),
-			("Identity constraints", self._constrained)
-		):
-			if len(elementNames) > 0:
-				getLogger(__name__).warning(
-					f"{construct} aren't drawn. Elements having them: {', '.join(dict.fromkeys(elementNames))}.",
-					location=str(self._schemaFile), type="pyTooling", subtype="schema_graph"
-				)
 
 		return self._schema
 
@@ -194,15 +179,54 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 				f"<{name}>", name, TypeKind.Element, element.abstract, self._Documentation(element), parent=self._schema
 			)
 			self._types[element] = schemaType
-			if element.substitution_group is not None:
-				self._substitutions.append(name)
-
-			if len(element.identities) > 0:
-				self._constrained.append(name)
-
 			self._unread.append((element, schemaType))
+			self._CreateConstraints(element, schemaType)
+			if element.substitution_group is not None:
+				head = self._CreateElement(self._xmlSchema.maps.elements[element.substitution_group])
+				schemaType.DeriveFrom(DerivationKind.Substitution, head.Name, head)
 
 		return schemaType
+
+	def _CreateConstraints(self, element: XsdElement, schemaType: SchemaType, elementName: str = "") -> None:
+		"""
+		Create the identity constraints of an element.
+
+		The prefix of the schema's namespace is left out in their paths, as in the names of elements.
+
+		:param element:     The element.
+		:param schemaType:  The type of the model holding the constraints.
+		:param elementName: Optional, the element's name, which the path of the selected elements starts with, if the type
+		                    contains the element. Default: an empty text.
+		"""
+		namespaces = self._xmlSchema.namespaces.items()
+		prefixes =   [prefix for prefix, uri in namespaces if prefix != "" and uri == self._xmlSchema.target_namespace]
+
+		def removePrefix(path: str) -> str:
+			"""
+			Nested function removing the prefix of the schema's namespace.
+
+			:param path: The path.
+			:returns:    The path without prefix.
+			"""
+			for prefix in prefixes:
+				path = re_sub(rf"(?<![\w.-]){re_escape(prefix)}:", "", path)
+
+			return path
+
+		for identity in element.identities:
+			kind =     ConstraintKind(identity.elem.tag.rpartition("}")[2])
+			selector = removePrefix(identity.selector.path)
+			if elementName != "":
+				paths =    (path.strip() for path in selector.split("|"))
+				selector = "|".join(
+					elementName if path == "." else f"{elementName}{path[1:] if path.startswith('./') else f'/{path}'}"
+					for path in paths
+				)
+
+			SchemaConstraint(
+				kind, identity.local_name, selector, [removePrefix(field.path) for field in identity.fields],
+				identity.refer.local_name if kind is ConstraintKind.KeyReference else None, parent=schemaType
+			)
 
 	def _CreateType(self, xsdType: XsdType, user: str = "", parentID: str = "") -> Nullable[SchemaType]:
 		"""
@@ -261,15 +285,20 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 		while isinstance(owner, SchemaCompositor):
 			owner = owner.Parent
 
-		if kind is MemberKind.Element and component.ref is None and len(component.identities) > 0:
-			self._constrained.append(name)
-
-		if component is not None and component.ref is not None and xsdType.is_complex() and xsdType.name is None:
+		if kind is MemberKind.Element and component.ref is not None and (
+			(xsdType.is_complex() and xsdType.name is None) or component.ref.name in self._xmlSchema.maps.substitution_groups
+		):
 			schemaType = self._CreateElement(component.ref)
 			typeName =   schemaType.Name
 		else:
+			isCreated =  xsdType not in self._types
 			schemaType = self._CreateType(xsdType, name or owner.Name, owner.ID)
 			typeName =   self._Name(xsdType)
+			if kind is MemberKind.Element and component.ref is None:
+				if typeName != "":
+					self._CreateConstraints(component, owner, name)
+				elif isCreated:
+					self._CreateConstraints(component, schemaType)
 
 		default = None
 		isFixed = False

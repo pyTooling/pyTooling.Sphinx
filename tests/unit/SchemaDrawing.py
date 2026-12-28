@@ -42,8 +42,8 @@ from pyTooling.Graph                    import Edge
 from pyTooling.Graph.Layout             import LayoutDirection
 from pyTooling.Sphinx.SchemaDrawing     import SchemaBox, SchemaGraphBuilder, SimpleTypes
 from pyTooling.Sphinx.SchemaGraph       import createSchemaGraph, selectTypes
-from pyTooling.Sphinx.SchemaModel       import CompositorKind, DerivationKind, MemberKind, Schema, SchemaCompositor, \
-                                               SchemaMember, SchemaType, TypeKind
+from pyTooling.Sphinx.SchemaModel       import CompositorKind, ConstraintKind, DerivationKind, MemberKind, Schema, \
+                                               SchemaCompositor, SchemaConstraint, SchemaMember, SchemaType, TypeKind
 from pyTooling.Testing                  import Testcase, testsuite, testcase
 
 
@@ -145,15 +145,27 @@ class Boxes(Testcase):
 	@testcase("Long texts")
 	def Shorten(self) -> None:
 		"""
-		A long pattern or default is shortened, and a long enumeration says how many values are left out.
+		A long pattern is continued in further rows, a long default is shortened, and a long enumeration says how many
+		values are left out.
 
-		Creates a type with a pattern of 40 characters and an empty default, and an enumeration of 15 values.
+		Creates a type with patterns of 40 and 200 characters, an empty and a long default, and an enumeration of 15 values.
 		"""
 		schemaType = SchemaType("a", "Type", TypeKind.SimpleType)
 		SchemaMember(MemberKind.Restriction, "pattern", "x" * 40, minimum=None, parent=schemaType)
+		SchemaMember(MemberKind.Restriction, "pattern", "y" * 200, minimum=None, parent=schemaType)
 		SchemaMember(MemberKind.Attribute, "a", "string", default="", parent=schemaType)
+		SchemaMember(MemberKind.Attribute, "b", "string", default="z" * 40, parent=schemaType)
 
-		self.assertListEqual(["x" * 31 + "…", 'string = ""'], [row.TypeName for row in SchemaBox(schemaType).IterateRows()])
+		self.assertListEqual([
+			("pattern", "x" * 32),
+			("",        "x" * 8),
+			("pattern", "y" * 32),
+			("",        "y" * 32),
+			("",        "y" * 32),
+			("",        "y" * 31 + "…"),
+			("@a",      'string = ""'),
+			("@b",      f"string = {'z' * 31}…")
+		], [(row.Name, row.TypeName) for row in SchemaBox(schemaType).IterateRows()])
 
 		enumeration = SchemaType("b", "Enumeration", TypeKind.Enumeration)
 		for value in range(15):
@@ -306,6 +318,34 @@ class Drawings(Testcase):
 					["tree", "«abstract complexType»", "choice", "0..*", "Tree", "tree", "Color", "color"],
 					texts[start:start + 8]
 				)
+
+	@testcase("Derived type and member of a type")
+	def Arrowheads_Mixed(self) -> None:
+		"""
+		The hollow arrowhead of a derived type and the filled one of a member are at different positions.
+
+		Draws a type, which another one extends and contains, in both directions, and checks both arrowheads.
+		"""
+		schema =  Schema()
+		base =    SchemaType("base", "base", TypeKind.ComplexType, parent=schema)
+		derived = SchemaType("derived", "derived", TypeKind.ComplexType, parent=schema)
+		SchemaConstraint(ConstraintKind.Unique, "U", ".", ("@a", ), parent=derived)
+		derived.DeriveFrom(DerivationKind.Extension, "base", base)
+		SchemaMember(MemberKind.Element, "Child", "base", base, parent=derived)
+
+		box = SchemaBox(derived)
+		self.assertListEqual(["unique U", "extends", "Child"], [row.Name for row in box.IterateRows()])
+		self.assertEqual("extends", box.BaseRow.Name)
+		self.assertIsNone(SchemaBox(base).BaseRow)
+		for direction in (LayoutDirection.TopToBottom, LayoutDirection.LeftToRight):
+			with self.subTest(direction=direction):
+				canvas =     SchemaGraphBuilder(direction).Draw(createSchemaGraph(schema))
+				arrowheads = [group.Children[1] for group in canvas.Children if isinstance(group.Value, Edge)]
+
+				self.assertEqual(2, len(arrowheads))
+				self.assertEqual(1, sum(1 for arrowhead in arrowheads if arrowhead.Fill is None))
+				tips = {(arrowhead.Points[0].X, arrowhead.Points[0].Y) for arrowhead in arrowheads}
+				self.assertEqual(2, len(tips))
 
 	@testcase("Dots, rings and loops")
 	def Dots(self) -> None:

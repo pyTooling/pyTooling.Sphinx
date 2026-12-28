@@ -61,12 +61,13 @@ The next example is drawn from :download:`Shapes.xsd <XMLSchemaGraph/Shapes.xsd>
   another one lists only the attributes and elements it adds.
 * A **dot** at a row's end is the start of an edge. A **ring** states that the type isn't drawn, because an option left
   it out. A **loop** states that the type contains itself.
-* A long pattern or default value is shortened, and an enumeration of more than 12 values says how many are left out.
-
-.. note::
-
-   Substitution groups and identity constraints (``key``, ``keyref``, ``unique``) aren't drawn. The directive warns
-   about them with the elements having them, as ``pyTooling.schema_graph``.
+* The **identity constraints** of an element, ``key``, ``keyref`` and ``unique``, are its first rows: the path of the
+  identified elements, ``/``, and the fields identifying them; ``→`` names the key a ``keyref`` refers to. A constraint
+  of an element, which has a named type, is in the box containing the element.
+* The row ``substitutes`` names the head of a **substitution group**: the element can be used in place of the head. Its
+  edge has a hollow arrowhead, too.
+* A long pattern is continued in up to four rows, a long default value is shortened, and an enumeration of more than 12
+  values says how many are left out.
 
 
 .. _DIR/XMLSchemaGraph/LargeSchema:

@@ -207,7 +207,8 @@ class SchemaBox(StructureBox):
 	}  #: Color of a box' header, by the kind of the type.
 	_MAXIMUM_VALUES:        ClassVar[int] = 12   #: Largest number of listed values of an enumeration.
 	_MAXIMUM_DOCUMENTATION: ClassVar[int] = 150  #: Largest number of characters of a documentation.
-	_MAXIMUM_TEXT:          ClassVar[int] = 32   #: Largest number of characters of a value or restriction.
+	_MAXIMUM_TEXT:          ClassVar[int] = 32   #: Largest number of characters of a value or restriction in a row.
+	_MAXIMUM_LINES:         ClassVar[int] = 4    #: Largest number of rows of a long text.
 
 	_type:        SchemaType           #: The drawn type.
 	_simpleTypes: SimpleTypes          #: How simple types are drawn.
@@ -279,9 +280,17 @@ class SchemaBox(StructureBox):
 		self._baseRow =     None
 
 		rows = []
+		for constraint in schemaType.Constraints:
+			text = f"{constraint.Selector} / {', '.join(constraint.Fields)}"
+			if constraint.KeyName is not None:
+				text += f" → {constraint.KeyName}"
+
+			rows.extend(self._CreateLines(f"{constraint.Kind.value} {constraint.Name}", text, isMember=False))
+
 		if schemaType.Derivation is not None:
 			self._baseRow = self._CreateRow(
-				schemaType.Derivation.value, schemaType.BaseName, "", schemaType.BaseType, isMember=False
+				schemaType.Derivation.value, schemaType.BaseName, "", schemaType.BaseType, isMember=False,
+				isSection=len(rows) > 0
 			)
 			rows.append(self._baseRow)
 
@@ -388,6 +397,10 @@ class SchemaBox(StructureBox):
 				valueCount += 1
 				if valueCount > self._MAXIMUM_VALUES:
 					continue
+			elif item.Kind is MemberKind.Restriction:
+				rows.extend(self._CreateLines(item.Name, item.TypeName, isSection=isSection))
+				isSection = False
+				continue
 
 			name =     f"@{item.Name}" if item.Kind is MemberKind.Attribute else item.Name
 			typeName = self._TypeText(item)
@@ -403,6 +416,27 @@ class SchemaBox(StructureBox):
 
 		return rows
 
+	def _CreateLines(self, name: str, text: str, *, isMember: bool = True, isSection: bool = False) -> list[SchemaRow]:
+		"""
+		Create a row, whose text is continued in further rows, if it's too long.
+
+		:param name:      Text of the first column.
+		:param text:      Text of the second column. A text longer than all rows ends with ``…``.
+		:param isMember:  Optional, ``False`` for the rows of a constraint. Default: ``True``.
+		:param isSection: Optional, if ``True``, a line is above the first row. Default: ``False``.
+		:returns:         The rows.
+		"""
+		length = self._MAXIMUM_TEXT
+		limit =  length * self._MAXIMUM_LINES
+		if len(text) > limit:
+			text = f"{text[:limit - 1]}…"
+
+		rows = [SchemaRow(name, text[:length], isMember=isMember, isSection=isSection)]
+		for start in range(length, len(text), length):
+			rows.append(SchemaRow("", text[start:start + length], isMember=isMember))
+
+		return rows
+
 	def _TypeText(self, member: SchemaMember) -> str:
 		"""
 		Return what the second column says about a member.
@@ -414,9 +448,7 @@ class SchemaBox(StructureBox):
 		"""
 		schemaType = member.Type
 		text =       member.TypeName
-		if member.Kind is MemberKind.Restriction:
-			text = self._Shorten(text)
-		elif schemaType is not None and self._simpleTypes.HasBox(schemaType):
+		if schemaType is not None and self._simpleTypes.HasBox(schemaType):
 			isSimple = schemaType.Kind is TypeKind.SimpleType or schemaType.Kind is TypeKind.Value
 			text =     text or (schemaType.BaseName if isSimple else "") or schemaType.Kind.value
 		elif schemaType is not None and (self._simpleTypes is SimpleTypes.Inline or text == ""):
@@ -568,6 +600,9 @@ class SchemaGraphBuilder(CanvasBuilder):
 		"""
 		Return the port of an edge's end: at its row, or at the header of the type it refers to.
 
+		If a type is referred to by derived types and by members, the edges of the derived types have a port of their own,
+		as their arrowhead is another one.
+
 		:param vertex: The vertex.
 		:param edge:   The edge.
 		:returns:      The port.
@@ -575,10 +610,30 @@ class SchemaGraphBuilder(CanvasBuilder):
 		box: SchemaBox = vertex.Value
 		if vertex is edge.Source:
 			return Port(self._rowSide, offset=box.RowPosition(edge.Value))
-		elif self._direction.IsHorizontal:
-			return Port(self._typeSide, offset=box.RowPosition(None))
+
+		isMixed = len({self._IsDerivation(other) for other in vertex.IterateInboundEdges()}) > 1
+		if self._direction.IsHorizontal:
+			middle = box.RowPosition(None)
+			if not isMixed:
+				return Port(self._typeSide, offset=middle)
+
+			return Port(self._typeSide, offset=(0.5 if self._IsDerivation(edge) else 1.5) * middle)
+		elif isMixed and self._IsDerivation(edge):
+			return Port(self._typeSide, offset=0.15 * box.Size.Width)
 
 		return Port(self._typeSide)
+
+	@staticmethod
+	def _IsDerivation(edge: Edge) -> bool:
+		"""
+		Return whether an edge refers from a derived type to its base type.
+
+		:param edge: The edge.
+		:returns:    ``True``, if the edge starts at the row of the base type.
+		"""
+		baseRow = edge.Source.Value.BaseRow
+
+		return baseRow is not None and edge.Value == baseRow.ID
 
 	def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
 		"""
@@ -596,12 +651,7 @@ class SchemaGraphBuilder(CanvasBuilder):
 		:param route: The edge's route.
 		:returns:     The marker.
 		"""
-		edge =    route.Edge
-		baseRow = edge.Source.Value.BaseRow
-		if baseRow is not None and edge.Value == baseRow.ID:
-			return self._BASE_MARKER
-
-		return super()._EdgeEndMarker(route)
+		return self._BASE_MARKER if self._IsDerivation(route.Edge) else super()._EdgeEndMarker(route)
 
 	def _DrawBox(self, vertex: Vertex, layout: GraphLayout, offset: Offset2D[float]) -> Group2D[float]:
 		"""
