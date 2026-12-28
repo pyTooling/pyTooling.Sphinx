@@ -138,6 +138,26 @@ class Boxes(Testcase):
 		self.assertEqual(13, len(rows))
 		self.assertEqual("… 3 more", rows[-1].Name)
 
+	@testcase("Union drawn inline")
+	def Describe(self) -> None:
+		"""
+		A union drawn inline names its types, and describes those without a name.
+
+		Creates an attribute of a union of a named type, an anonymous pattern and a constant, and checks its row.
+		"""
+		pattern = SchemaType("p", "", TypeKind.Value)
+		pattern.DeriveFrom(DerivationKind.Restriction, "string")
+		SchemaMember(MemberKind.Restriction, "pattern", "[a-z]", minimum=None, parent=pattern)
+		union = SchemaType("u", "u", TypeKind.Value)
+		anyOf = SchemaCompositor(CompositorKind.AnyOf, minimum=None, parent=union)
+		SchemaMember(MemberKind.Unnamed, "", "number", minimum=None, parent=anyOf)
+		SchemaMember(MemberKind.Unnamed, "", "", pattern, None, parent=anyOf)
+		SchemaMember(MemberKind.Unnamed, "", "string", None, None, default="A", isFixed=True, parent=anyOf)
+		type = SchemaType("t", "t", TypeKind.Object)
+		SchemaMember(MemberKind.Element, "a", "", union, parent=type)
+
+		self.assertEqual("number | string {[a-z]} | strin…", SchemaBox(type).Rows[0].TypeName)
+
 	@testcase("Types with box")
 	def HasBox(self) -> None:
 		"""

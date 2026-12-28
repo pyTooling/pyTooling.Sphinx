@@ -56,6 +56,8 @@ from __future__                   import annotations
 from pathlib                      import Path
 from typing                       import TYPE_CHECKING, Optional as Nullable, Union
 
+from sphinx.util.logging          import getLogger
+
 from pyTooling.Decorators         import export
 from pyTooling.Exceptions         import MissingDependencyError
 from pyTooling.MetaClasses        import ExtendedType
@@ -83,12 +85,18 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 	Every global element and every global type of the schema is a type of the model, and every type they refer to, also
 	an anonymous one: it's named by the element or attribute using it. A builtin type is only named, with the prefix
 	``xsd:``.
+
+	Substitution groups and identity constraints (``key``, ``keyref``, ``unique``) aren't part of the model. If a
+	schema has some, a warning ``pyTooling.schema_graph`` names the elements.
 	"""
 
-	_xmlSchema: XMLSchema                             #: The schema, as :mod:`xmlschema` reads it.
-	_schema:    Schema                                #: The model.
-	_types:     dict[XsdComponent, SchemaType]        #: The model's types by the schema's component.
-	_unread:    list[tuple[XsdComponent, SchemaType]] #: The types whose members aren't read yet.
+	_schemaFile:    Path                                   #: Path of the schema.
+	_xmlSchema:     XMLSchema                              #: The schema, as :mod:`xmlschema` reads it.
+	_schema:        Schema                                 #: The model.
+	_types:         dict[XsdComponent, SchemaType]         #: The model's types by the schema's component.
+	_unread:        list[tuple[XsdComponent, SchemaType]]  #: The types whose members aren't read yet.
+	_substitutions: list[str]                              #: Names of the elements substituting another one.
+	_constrained:   list[str]                              #: Names of the elements with identity constraints.
 
 	def __init__(self, schemaFile: Path) -> None:
 		"""
@@ -102,10 +110,13 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 		except ImportError as ex:  # pragma: no cover
 			raise MissingDependencyError(dependency="xmlschema") from ex
 
-		self._xmlSchema = XMLSchema(str(schemaFile))
-		self._schema =    Schema()
-		self._types =     {}
-		self._unread =    []
+		self._schemaFile =    schemaFile
+		self._xmlSchema =     XMLSchema(str(schemaFile))
+		self._schema =        Schema()
+		self._types =         {}
+		self._unread =        []
+		self._substitutions = []
+		self._constrained =   []
 
 	def Read(self) -> Schema:
 		"""
@@ -130,6 +141,16 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 				self._CreateMember(MemberKind.Unnamed, "", xsdType, (None, None), schemaType)
 
 		self._unread.clear()
+
+		for construct, elementNames in (
+			("Substitution groups",  self._substitutions),
+			("Identity constraints", self._constrained)
+		):
+			if len(elementNames) > 0:
+				getLogger(__name__).warning(
+					f"{construct} aren't drawn. Elements having them: {', '.join(dict.fromkeys(elementNames))}.",
+					location=str(self._schemaFile), type="pyTooling", subtype="schema_graph"
+				)
 
 		return self._schema
 
@@ -163,6 +184,12 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 				f"<{name}>", name, TypeKind.Element, element.abstract, self._Documentation(element), parent=self._schema
 			)
 			self._types[element] = schemaType
+			if element.substitution_group is not None:
+				self._substitutions.append(name)
+
+			if len(element.identities) > 0:
+				self._constrained.append(name)
+
 			self._unread.append((element, schemaType))
 
 		return schemaType
@@ -223,6 +250,9 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 		owner = parent
 		while isinstance(owner, SchemaCompositor):
 			owner = owner.Parent
+
+		if kind is MemberKind.Element and component.ref is None and len(component.identities) > 0:
+			self._constrained.append(name)
 
 		if component is not None and component.ref is not None and xsdType.is_complex() and xsdType.name is None:
 			schemaType = self._CreateElement(component.ref)

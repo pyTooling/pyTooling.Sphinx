@@ -61,7 +61,7 @@ from docutils.parsers.rst           import directives
 from sphinx.ext.graphviz            import figure_wrapper, graphviz
 from sphinx.util.logging            import getLogger
 
-from pyTooling.Common               import StringEnum, getFullyQualifiedName, getResourceFile
+from pyTooling.Common               import StringEnum, getFullyQualifiedName, getResourceFile, getTypeName
 from pyTooling.Decorators           import export
 from pyTooling.Exceptions           import ToolingException
 from pyTooling.Graph                import Graph as DirectedGraph, Vertex
@@ -210,6 +210,13 @@ class SchemaGraph(BaseDirective):
 
 		try:
 			node = self._CreateNode(schemaFile)
+		except OSError as ex:
+			message = f"{self.directiveName}: Couldn't read schema '{schemaFile}'."
+			getLogger(__name__).error(
+				f"{message}\n  {getTypeName(ex)}: {ex}",
+				location=self.get_location(), type="pyTooling", subtype="schema_graph"
+			)
+			return [nodes.container("", nodes.paragraph(text=message))]
 		except Exception as ex:
 			return self._internalError(
 				nodes.container(),
@@ -447,11 +454,11 @@ class SchemaDiagram(SchemaGraph):
 				texts = (text for text in (row.Name, row.TypeName, row.Occurrence) if text != "")
 				lines.append(f"{'  ' * (row.Indent + 1)}{'  '.join(texts)}")
 
-		return Drawing(
-			"",
-			canvas=builder.Draw(graph, vertices),
-			format=self.options.get("format", DrawingFormat.DEFAULT),
-			alt=self.options.get("alt", f"Diagram of {schemaFile.name}"),
+		return Drawing.FromCanvas(
+			builder.Draw(graph, vertices),
+			self.options.get("format", DrawingFormat.DEFAULT),
+			self.options.get("alt", f"Diagram of {schemaFile.name}"),
+			location=self.get_location(),
 			text="\n".join(lines)
 		)
 

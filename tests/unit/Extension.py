@@ -1332,6 +1332,20 @@ class SchemaGraphRendering(Project):
 		self.assertEqual("Diagram of TestReport-v0.1.xsd", graphs[0]["alt"])
 		self.assertEqual(str(DotGraph()), graphs[0]["code"])
 
+	@testcase("Schema file missing")
+	def File_Missing(self) -> None:
+		"""
+		A schema file that can't be read is an error at the directive, and the build goes on.
+
+		Builds a document naming a file that doesn't exist, and checks the error's location, and the message on the page.
+		"""
+		app = self._build("Index\n#####\n\n.. xmlschema-graph:: Missing.xsd\n", builder="dummy")
+
+		errors = [line for line in self._warningLines() if "Couldn't read schema" in line]
+		self.assertEqual(1, len(errors))
+		self.assertTrue(errors[0].startswith("src/index.rst:4: ERROR: xmlschema-graph: Couldn't read schema '"), errors[0])
+		self.assertIn("read schema", app.env.get_doctree("index").astext())
+
 	@testcase("Schema missing in a package")
 	def Package_Missing(self) -> None:
 		"""

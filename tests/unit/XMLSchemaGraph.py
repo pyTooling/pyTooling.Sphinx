@@ -35,6 +35,7 @@ schema graph.
 from pathlib                         import Path
 from tempfile                        import TemporaryDirectory
 from textwrap                        import dedent
+from unittest.mock                   import patch
 
 from pyTooling                       import Resources
 from pyTooling.Common                import getResourceFile
@@ -306,6 +307,47 @@ class Details(SchemaTestcase):
 		)
 		self._AssertRows("either", (0, "union", "", ""), (1, "color", "", ""), (1, "xsd:integer", "", ""))
 		self._AssertRows("circle/line", (0, "restricts", "xsd:string", ""), (0, "solid", "", ""))
+
+	@testcase("Constructs left out")
+	def Warnings(self) -> None:
+		"""
+		Substitution groups and identity constraints are warned about.
+
+		Reads a schema, where 'Circle' substitutes 'Shape', and 'Root' and its element 'Item' have identity constraints, and
+		checks the warnings; then checks the schema above, which has neither, isn't warned about.
+		"""
+		source = dedent("""\
+			<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+				<xs:element name="Shape" type="xs:string"/>
+				<xs:element name="Circle" type="xs:string" substitutionGroup="Shape"/>
+				<xs:element name="Root">
+					<xs:complexType><xs:sequence>
+						<xs:element name="Item" type="item">
+							<xs:unique name="U"><xs:selector xpath="."/><xs:field xpath="@a"/></xs:unique>
+						</xs:element>
+					</xs:sequence></xs:complexType>
+					<xs:key name="K"><xs:selector xpath="Item"/><xs:field xpath="@a"/></xs:key>
+				</xs:element>
+				<xs:complexType name="item"><xs:attribute name="a" type="xs:string"/></xs:complexType>
+			</xs:schema>
+			""")
+		for schema, messages in (
+			(source, [
+				"Substitution groups aren't drawn. Elements having them: Circle.",
+				"Identity constraints aren't drawn. Elements having them: Root, Item."
+			]),
+			(self._SOURCE, [])
+		):
+			with self.subTest(messages=messages), TemporaryDirectory() as directory:
+				schemaFile = Path(directory) / "Warnings.xsd"
+				schemaFile.write_text(schema, encoding="utf-8")
+				with patch("pyTooling.Sphinx.XMLSchemaGraph.getLogger") as getLogger:
+					XMLSchemaReader(schemaFile).Read()
+
+				calls = getLogger.return_value.warning.call_args_list
+				self.assertListEqual(messages, [call.args[0] for call in calls])
+				for call in calls:
+					self.assertEqual(str(schemaFile), call.kwargs["location"])
 
 	@testcase("Simple types inline")
 	def SimpleTypes_Inline(self) -> None:

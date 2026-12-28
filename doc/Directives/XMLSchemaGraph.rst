@@ -61,6 +61,11 @@ The next example is drawn from :download:`Shapes.xsd <XMLSchemaGraph/Shapes.xsd>
   it out. A **loop** states that the type contains itself.
 * A long pattern or default value is shortened, and an enumeration of more than 12 values says how many are left out.
 
+.. note::
+
+   Substitution groups and identity constraints (``key``, ``keyref``, ``unique``) aren't drawn. The directive warns
+   about them with the elements having them, as ``pyTooling.schema_graph``.
+
 
 .. _DIR/XMLSchemaGraph/LargeSchema:
 

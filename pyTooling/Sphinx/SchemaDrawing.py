@@ -345,8 +345,8 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 
 		:param member: The member.
 		:returns:      The type's name, or the kind of an anonymous type, followed by the default value. An anonymous simple
-		               type without box, and with :attr:`SimpleTypes.Inline` every simple type, is described by its values or
-		               restrictions.
+		               type without box, and every simple type with :attr:`SimpleTypes.Inline`, is described by its values
+		               or restrictions.
 		"""
 		type = member.Type
 		text = member.TypeName
@@ -368,18 +368,19 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 		Describe a simple type in one line.
 
 		:param type: The simple type.
-		:returns:    The values of an enumeration or the types of a union separated by ``|``, otherwise the name of the base
-		             type and the restrictions.
+		:returns:    The values or types separated by ``|``, otherwise the name of the base type; then the restrictions.
 		"""
 		names =        []
 		restrictions = []
-		for item in type.Content:
+		content =      list(type.Content)
+		for item in content:
 			if isinstance(item, SchemaCompositor):
-				names.extend(member.TypeName for member in item.Content if isinstance(member, SchemaMember))
+				content.extend(item.Content)
 			elif item.Kind is MemberKind.Value:
 				names.append(item.Name)
 			elif item.Kind is MemberKind.Unnamed:
-				names.append(f"{item.TypeName} [{item.Occurrence}]")
+				name = item.TypeName if item.TypeName != "" and item.Default is None else self._TypeText(item)
+				names.append(name if item.Occurrence == "" else f"{name} [{item.Occurrence}]")
 			elif item.Name == "pattern":
 				restrictions.append(item.TypeName)
 			elif item.Name != "whiteSpace":
