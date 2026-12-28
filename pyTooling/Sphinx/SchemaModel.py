@@ -208,12 +208,15 @@ class BaseWithOccurrence(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the number of occurrences as a text.
 
-		It's a number or a range, e.g. ``1`` or ``2..*``.
+		Content occurring once is ``required``, and content occurring at most once ``optional``. Any other number is written
+		as number or range, e.g. ``3`` or ``2..*``.
 
 		:returns: The text, which is empty for content that isn't counted.
 		"""
 		if self._minimum is None:
 			return ""
+		elif self._maximum == 1:
+			return "optional" if self._minimum == 0 else "required"
 		elif self._minimum == self._maximum:
 			return str(self._minimum)
 

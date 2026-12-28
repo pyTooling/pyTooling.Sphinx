@@ -109,8 +109,8 @@ class Model(Testcase):
 		Creates a member per pair of numbers, and checks the numbers and the text.
 		"""
 		for minimum, maximum, text in (
-			(1,    1,    "1"),
-			(0,    1,    "0..1"),
+			(1,    1,    "required"),
+			(0,    1,    "optional"),
 			(2,    None, "2..*"),
 			(None, None, "")
 		):
