@@ -29,7 +29,7 @@
 # ==================================================================================================================== #
 #
 """
-Drawings of directives, also of other extensions: registering the node of a finished drawing, and the options these
+Drawings of directives, also of other extensions: the transforms of a finished drawing, and the options these
 directives share.
 
 Every directive reads option ``:format:`` as :class:`DrawingFormat`, and option ``:legend:`` as :class:`LegendPosition`,
@@ -37,13 +37,14 @@ so the options have the same values everywhere. A directive, whose legend can't 
 :func:`legendAboveOrBelow`.
 
 A directive drawing with :mod:`pyTooling.Cartesian2D` - e.g. a graph laid out by :mod:`pyTooling.Graph.Layout` -
-returns a :class:`~pyTooling.Sphinx.Node.Drawing` holding the drawing. Its extension registers the node and its
-transforms by :func:`registerDrawings`, whether the extension ``pyTooling.Sphinx`` is loaded or not:
+returns a :class:`~pyTooling.Sphinx.Node.Drawing` holding the drawing. Its extension loads the extension
+``pyTooling.Sphinx``, which registers the node. Sphinx loads an extension only once, so :file:`conf.py` may list it,
+too:
 
 .. code-block:: python
 
    from pyTooling.Sphinx.Node    import Drawing
-   from pyTooling.Sphinx.Drawing import DrawingFormat, registerDrawings
+   from pyTooling.Sphinx.Drawing import DrawingFormat
 
    class GraphDirective(SphinxDirective):
      option_spec = {"format": DrawingFormat.Parse}
@@ -53,7 +54,7 @@ transforms by :func:`registerDrawings`, whether the extension ``pyTooling.Sphinx
        return [Drawing("", canvas=canvas, format=self.options.get("format", DrawingFormat.DEFAULT), alt="A graph.")]
 
    def setup(sphinx: Sphinx) -> dict[str, Any]:
-     registerDrawings(sphinx)
+     sphinx.setup_extension("pyTooling.Sphinx")
      sphinx.add_directive("graph", GraphDirective)
 """
 from __future__                        import annotations
@@ -64,16 +65,13 @@ from posixpath                         import join as joinPosixPath
 from typing                            import Any, Optional as Nullable
 
 from docutils                          import nodes
-from sphinx.application                import Sphinx
 from sphinx.builders                   import Builder
 from sphinx.transforms.post_transforms import SphinxPostTransform
-from sphinx.util.docutils              import is_node_registered
 from sphinx.util.logging               import getLogger
 
 from pyTooling.Common                  import StringEnum
 from pyTooling.Decorators              import export
 from pyTooling.Exceptions              import MissingDependencyError
-from pyTooling.Sphinx                  import NODES, registerNodes, registerPostTransformations
 from pyTooling.Sphinx.Node             import Drawing, Landscape
 
 
@@ -148,8 +146,11 @@ def writeRasterImage(builder: Builder, node: Drawing) -> Nullable[str]:
 	"""
 	Write a drawing's PNG image into the builder's image directory, if its format is a raster format.
 
-	The file is named by a hash of its content, and written only if no file of that name exists: an unchanged drawing is
-	written once. Without matplotlib - the extra ``canvas`` -, the drawing is warned about, and drawn as vector graphic.
+	The file is named by a hash of its content. If a file of that name and size exists, it's kept: it has the same
+	content. A file of another size, left by an aborted build, is written again.
+
+	Without matplotlib - the extra ``canvas`` -, the drawing is warned about, and drawn as vector graphic. So is a
+	drawing, whose file can't be written, but it's reported as an error.
 
 	:param builder: The builder writing the document.
 	:param node:    The drawing.
@@ -171,10 +172,17 @@ def writeRasterImage(builder: Builder, node: Drawing) -> Nullable[str]:
 
 	fileName =  f"drawing-{sha1(content, usedforsecurity=False).hexdigest()}.png"
 	imageFile = Path(builder.outdir) / builder.imagedir / fileName
-	if not imageFile.exists():
-		imageFile.parent.mkdir(parents=True, exist_ok=True)
-		with imageFile.open("wb") as file:
-			file.write(content)
+	try:
+		if not imageFile.exists() or imageFile.stat().st_size != len(content):
+			imageFile.parent.mkdir(parents=True, exist_ok=True)
+			with imageFile.open("wb") as file:
+				file.write(content)
+	except OSError as ex:
+		getLogger(__name__).error(
+			f"Couldn't write image file '{imageFile}': {ex.strerror}. Drawn as vector graphic.",
+			location=node, type="pyTooling", subtype="drawing"
+		)
+		return None
 
 	return joinPosixPath(builder.imgpath, fileName)
 
@@ -198,7 +206,7 @@ class ReplaceDrawings(SphinxPostTransform):
 
 		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
 		"""
-		for drawing in list(self.document.findall(Drawing)):
+		for drawing in self.document.findall(Drawing):
 			if (text := drawing.get("text", "")) == "":
 				drawing.replace_self(nodes.paragraph("", f"[image: {drawing['alt']}]"))
 			else:
@@ -214,8 +222,7 @@ class PutDrawingsOnLandscapePages(SphinxPostTransform):
 	wider than high, and had to be scaled below :data:`MINIMUM_SCALE` to fit a line of :data:`LINE_WIDTH`. A drawing in a
 	figure is put there with the figure's caption.
 
-	The landscape page is a :class:`~pyTooling.Sphinx.Node.Landscape` container, which the extension ``pyTooling.Sphinx``
-	registers. Without that extension, attribute ``landscape`` is warned about.
+	The landscape page is a :class:`~pyTooling.Sphinx.Node.Landscape` container.
 	"""
 
 	default_priority = 200          #: Priority among the post-transforms.
@@ -227,36 +234,15 @@ class PutDrawingsOnLandscapePages(SphinxPostTransform):
 
 		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
 		"""
-		isRegistered = is_node_registered(Landscape)
-		for drawing in list(self.document.findall(Drawing)):
+		for drawing in self.document.findall(Drawing):
 			if (landscape := drawing.get("landscape", None)) is None:
 				size =      drawing["canvas"].Size
-				landscape = size.Width > size.Height and LINE_WIDTH / size.Width < MINIMUM_SCALE and isRegistered
+				landscape = size.Width > size.Height and LINE_WIDTH / size.Width < MINIMUM_SCALE
 
 			if not landscape:
-				continue
-			elif not isRegistered:
-				getLogger(__name__).warning(
-					"No landscape page: extension 'pyTooling.Sphinx' isn't loaded.",
-					location=drawing, type="pyTooling", subtype="drawing"
-				)
 				continue
 
 			content =   drawing.parent if isinstance(drawing.parent, nodes.figure) else drawing
 			container = Landscape()
 			content.parent.replace(content, container)
 			container += content
-
-
-@export
-def registerDrawings(sphinx: Sphinx) -> None:
-	"""
-	Register the node of a finished drawing and its transforms with Sphinx, unless they are registered.
-
-	The extension ``pyTooling.Sphinx`` does it itself. An extension using the node calls this function in its ``setup``,
-	so its drawings don't depend on the extensions ``conf.py`` loads, and on their order.
-
-	:param sphinx: The Sphinx application to register with.
-	"""
-	registerNodes(sphinx, [registeredNode for registeredNode in NODES if registeredNode["node"] is Drawing])
-	registerPostTransformations(sphinx, (ReplaceDrawings, PutDrawingsOnLandscapePages))

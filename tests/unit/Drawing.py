@@ -32,15 +32,14 @@
 Unit tests for :mod:`pyTooling.Sphinx.Drawing`: the options shared by the directives with a drawing, and the node
 of a finished drawing.
 """
+from os                       import utime
 from pathlib                  import Path
 from textwrap                 import dedent
-from unittest.mock            import MagicMock, patch
+from unittest.mock            import patch
 
 from pyTooling.Testing        import Testcase, testsuite, testcase
 
-from pyTooling.Sphinx         import NODES
-from pyTooling.Sphinx.Drawing import DrawingFormat, LegendPosition, PutDrawingsOnLandscapePages, ReplaceDrawings, \
-                                     legendAboveOrBelow, registerDrawings
+from pyTooling.Sphinx.Drawing import DrawingFormat, LegendPosition, legendAboveOrBelow
 from pyTooling.Sphinx.Node    import Drawing
 from pyTooling.Sphinx.Shields import ShieldFormat
 from pyTooling.Sphinx.Tree    import LegendPosition as TreeLegendPosition
@@ -175,7 +174,7 @@ CONF = dedent("""\
 	from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
 
 	from pyTooling.Sphinx.Node         import Drawing
-	from pyTooling.Sphinx.Drawing      import DrawingFormat, registerDrawings
+	from pyTooling.Sphinx.Drawing      import DrawingFormat
 
 
 	class RectangleDirective(Directive):
@@ -215,7 +214,7 @@ CONF = dedent("""\
 
 
 	def setup(sphinx):
-		registerDrawings(sphinx)
+		sphinx.setup_extension("pyTooling.Sphinx")
 		sphinx.add_directive("rectangle", RectangleDirective)
 """)
 
@@ -306,6 +305,48 @@ class HTML(DrawingProject):
 				"pip install pyTooling.Sphinx[canvas] [pyTooling.drawing]"
 			],
 			self._warningLines()
+		)
+		self.assertIn("<svg", html)
+
+	@testcase("Existing image file")
+	def Raster_Existing(self) -> None:
+		"""
+		An image file of the same content is kept, and an incomplete one is written again.
+
+		Builds three times, sets the file's time in between, then truncates the file, and checks time and content.
+		"""
+		self._draw(options="   :format: raster\n")
+		image =   self._images()[0]
+		content = image.read_bytes()
+
+		utime(image, (1000, 1000))
+		self._draw(options="   :format: raster\n")
+		self.assertEqual(1000, image.stat().st_mtime)
+
+		image.write_bytes(content[:20])
+		self._draw(options="   :format: raster\n")
+		self.assertEqual([image], self._images())
+		self.assertEqual(content, image.read_bytes())
+
+	@testcase("Image file can't be written")
+	def Raster_WriteError(self) -> None:
+		"""
+		An image file, which can't be written, is an error in the log, and the drawing is a vector graphic.
+
+		Builds with a file in place of the image directory, and checks the error and the SVG image.
+		"""
+		directory = self._path / "build" / "html"
+		directory.mkdir(parents=True)
+		(directory / "_images").write_text("", encoding="utf-8")
+
+		html = self._draw(options="   :format: raster\n")
+
+		warnings = self._warningLines()
+		self.assertEqual(1, len(warnings))
+		self.assertRegex(
+			warnings[0],
+			r"^src/index\.rst:4: ERROR: Couldn't write image file '.+\.png': .+\. Drawn as vector graphic\. "
+			r"\[pyTooling\.drawing\]$"
 		)
 		self.assertIn("<svg", html)
 
@@ -429,66 +470,46 @@ class Text(DrawingProject):
 		self.assertIn("\n   100 x 50\n", self._draw(options="   :text: 100 x 50\n", builder="text"))
 		self.assertIn("\n[image: A <rectangle>.]\n", self._draw(builder="text"))
 
+	@testcase("Adjacent drawings")
+	def Adjacent(self) -> None:
+		"""
+		Every one of several adjacent drawings is replaced, or put on a landscape page.
 
-@testsuite("Register drawings")
-class Register(DrawingProject):
-	"""Another extension registers the node, with and without the extension 'pyTooling.Sphinx'."""
+		Builds four drawings in text and in LaTeX, and counts the replacements and landscape pages.
+		"""
+		index = "Index\n#####\n\n" + ".. rectangle:: 760 100\n\n" * 4
+		self._build(index, "text", conf=CONF)
+		self.assertEqual(4, (self._path / "build" / "text" / "index.txt").read_text(encoding="utf-8").count("[image: "))
+
+		self._build(index, "latex", conf=CONF)
+		tex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+		self.assertEqual(4, tex.count("\\begin{landscape}"))
+
+
+@testsuite("Drawing of another extension")
+class OtherExtension(DrawingProject):
+	"""Another extension returns the node, and loads the extension 'pyTooling.Sphinx'."""
 
 	@testcase("Order of extensions")
 	def Order(self) -> None:
 		"""
-		The node is registered once, whichever extension is loaded first.
+		The node is registered once, whichever extension is loaded first, and if only the other one is listed.
 
-		Builds with an extension module loaded before and after 'pyTooling.Sphinx', and checks there is no warning.
+		Builds with each list of extensions, and checks there is no warning, neither in HTML nor in LaTeX.
 		"""
 		(self._path / "src" / "drawing.py").write_text(CONF, encoding="utf-8")
 		prolog = "from sys import path\npath.insert(0, __import__('os').path.dirname(__file__))\n"
-		for extensions in ('["drawing", "pyTooling.Sphinx"]', '["pyTooling.Sphinx", "drawing"]'):
+		for extensions in ('["drawing", "pyTooling.Sphinx"]', '["pyTooling.Sphinx", "drawing"]', '["drawing"]'):
+			conf = f"{prolog}extensions = {extensions}\n"
 			with self.subTest(extensions=extensions):
-				self._build("Index\n#####\n\n.. rectangle:: 100 50\n", conf=f"{prolog}extensions = {extensions}\n")
-
+				self._build("Index\n#####\n\n.. rectangle:: 760 100\n", conf=conf)
 				self.assertEqual([], self._warningLines())
 				self.assertIn('<div class="test pytooling-drawing"', self._html("index"))
 
-	@testcase("Registered by another extension")
-	def Registered(self) -> None:
-		"""
-		A node or a post-transform registered already is skipped, but not a foreign node of the same name.
-
-		Registers with a mocked application, whose registry holds the drawing's visitors, those of another node, or none.
-		"""
-		drawing = NODES[-1]
-		self.assertIs(Drawing, drawing["node"])
-
-		for visitors, count in ((drawing["html"], 0), (NODES[0]["html"], 1), (None, 1)):
-			with self.subTest(visitors=visitors):
-				app =                                           MagicMock()
-				app.registry.translation_handlers =             {"html": {} if visitors is None else {"Drawing": visitors}}
-				app.registry.get_post_transforms.return_value = [ReplaceDrawings]
-				registerDrawings(app)
-
-				self.assertEqual(count, app.add_node.call_count)
-				app.add_post_transform.assert_called_once_with(PutDrawingsOnLandscapePages)
-
-	@testcase("Without pyTooling.Sphinx")
-	def Alone(self) -> None:
-		"""
-		The node works without the extension 'pyTooling.Sphinx', but has no landscape page.
-
-		Builds with that extension not loaded, and checks HTML, LaTeX and the warning about the landscape page.
-		"""
-		conf = "\nextensions = []\n"
-
-		self.assertIn('<div class="test pytooling-drawing"', self._draw(conf=conf))
-		self.assertNotIn("\\begin{landscape}", self._draw("760 100", "", "latex", conf))
-		self.assertEqual([], self._warningLines())
-		self.assertNotIn("\\begin{landscape}", self._draw("760 100", "   :landscape:\n", "latex", conf))
-		self.assertEqual(
-			[
-				"src/index.rst:4: WARNING: No landscape page: extension 'pyTooling.Sphinx' isn't loaded. [pyTooling.drawing]"
-			],
-			self._warningLines()
-		)
+				self._build("Index\n#####\n\n.. rectangle:: 760 100\n", "latex", conf=conf)
+				self.assertEqual([], self._warningLines())
+				tex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+				self.assertEqual(1, tex.count("\\begin{landscape}"))
 
 	@testcase("Attributes")
 	def Attributes(self) -> None:

@@ -326,8 +326,7 @@ class Drawing(nodes.General, nodes.Element):
 	"""
 	A finished drawing, which HTML writes as inline SVG image or as PNG image, LaTeX as TikZ picture or as PNG image.
 
-	It's returned by a directive drawing something itself, e.g. a laid out graph. Its extension registers the node by
-	:func:`~pyTooling.Sphinx.Drawing.registerDrawings`.
+	It's returned by a directive drawing something itself, e.g. a laid out graph.
 
 	Attribute ``canvas`` holds the drawing, a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` with a size, ``format``
 	the :class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, and ``alt`` the alternative text. Attribute ``text`` is

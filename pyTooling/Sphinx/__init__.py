@@ -146,7 +146,6 @@ from sphinx.domains          import Domain, ObjType
 from sphinx.environment      import BuildEnvironment
 from sphinx.errors           import ExtensionError, NoUri
 from sphinx.roles            import XRefRole
-from sphinx.transforms       import SphinxTransform
 from sphinx.util.logging     import getLogger
 from sphinx.util.nodes       import make_refnode
 
@@ -1067,39 +1066,6 @@ def readReports(sphinx: Sphinx) -> None:
 
 
 @export
-def registerNodes(sphinx: Sphinx, registeredNodes: Iterable[RegisteredNode]) -> None:
-	"""
-	Register nodes with their visitors, except those another extension registered with the same visitors.
-
-	:param sphinx:          The Sphinx application to register with.
-	:param registeredNodes: The nodes, e.g. entries of :data:`NODES`.
-	"""
-	handlers = sphinx.registry.translation_handlers.get("html", {})
-	for registeredNode in registeredNodes:
-		if handlers.get(registeredNode["node"].__name__, None) == registeredNode["html"]:
-			continue
-
-		if "latex" in registeredNode:
-			sphinx.add_node(registeredNode["node"], html=registeredNode["html"], latex=registeredNode["latex"])
-		else:
-			sphinx.add_node(registeredNode["node"], html=registeredNode["html"])
-
-
-@export
-def registerPostTransformations(sphinx: Sphinx, transformations: Iterable[type[SphinxTransform]]) -> None:
-	"""
-	Register post-transforms, except those another extension registered.
-
-	:param sphinx:          The Sphinx application to register with.
-	:param transformations: The post-transforms. Those of the same priority run in this order.
-	"""
-	registered = sphinx.registry.get_post_transforms()
-	for transformation in transformations:
-		if transformation not in registered:
-			sphinx.add_post_transform(transformation)
-
-
-@export
 def setup(sphinx: Sphinx) -> dict[str, Any]:
 	"""
 	Register the roles, the nodes, the directives and the domains ``report`` and ``pytooling`` with Sphinx.
@@ -1183,8 +1149,14 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_directive_to_domain(PyToolingDomain.name, "canvas", Canvas)
 	sphinx.add_directive_to_domain(PyToolingDomain.name, "zoom-box", ZoomBox)
 
-	registerNodes(sphinx, NODES)
-	registerPostTransformations(sphinx, (
+	for entry in NODES:
+		if "latex" in entry:
+			sphinx.add_node(entry["node"], html=entry["html"], latex=entry["latex"])
+		else:
+			sphinx.add_node(entry["node"], html=entry["html"])
+
+	# those of the same priority run in this order
+	for transformation in (
 		ReplaceDrawings,
 		PutDrawingsOnLandscapePages,
 		FixLatexTableWidths,
@@ -1199,7 +1171,8 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		MarkIntersphinxLinks,
 		MarkDownloadLinks,
 		AddDownloadSizes
-	))
+	):
+		sphinx.add_post_transform(transformation)
 
 	# the report tables are put into 'Landscape' nodes, whose LaTeX environment is package 'pdflscape''s
 	sphinx.add_latex_package("pdflscape")

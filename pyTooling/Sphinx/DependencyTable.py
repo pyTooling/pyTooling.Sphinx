@@ -1830,14 +1830,14 @@ class ReplaceFoldedDependencies(SphinxPostTransform):
 
 		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
 		"""
-		for duplicate in list(self.document.findall(FoldedDependencies)):
+		for duplicate in self.document.findall(FoldedDependencies):
 			summary = duplicate.children[0]
 			item = nodes.list_item("", nodes.paragraph("", "", *summary.children), classes=["dependency-duplicate"])
 			duplicate.replace_self(nodes.bullet_list("", item))
 
-		for item in list(self.document.findall(nodes.list_item)):
+		for item in self.document.findall(nodes.list_item):
 			if "dependency-duplicate" in item["classes"]:
-				for reference in list(item.findall(nodes.reference)):
+				for reference in item.findall(nodes.reference):
 					reference.replace_self(nodes.Text(reference.astext()))
 
 
@@ -1876,6 +1876,7 @@ class ReplaceOverrideNotes(SphinxPostTransform):
 
 		footnotes:  dict[nodes.table, list[nodes.footnote]]        = {}
 		references: dict[nodes.footnote_reference, nodes.footnote] = {}
+		# a list, as removing a sign makes the generator skip its next sibling
 		for note in list(self.document.findall(OverrideNote)):
 			bodyElements = note.children[1:]
 			note.clear()
