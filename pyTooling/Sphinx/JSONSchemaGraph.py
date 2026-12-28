@@ -53,6 +53,8 @@ from pathlib                      import Path
 from typing                       import Any, ClassVar, Optional as Nullable, Union
 from urllib.parse                 import unquote
 
+from sphinx.util.logging          import getLogger
+
 from pyTooling.Common             import getFullyQualifiedName
 from pyTooling.Decorators         import export
 from pyTooling.MetaClasses        import ExtendedType
@@ -68,16 +70,27 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 
 	The schema itself, every definition (``$defs``, ``definitions``) and every anonymous type with members are types of
 	the model. A type's ID is its JSON pointer, e.g. ``#/$defs/File``, and its name the last part; the schema itself is
-	named by its ``title``. An array is written as its items' type followed by ``[]``. A keyword the model doesn't
-	represent, e.g. ``not`` or ``if``, becomes a restriction with the value ``…``.
+	named by its ``title``. An array is written as its items' type followed by ``[]``. A condition, e.g. ``not`` or
+	``if``, becomes a restriction with the value ``…``.
+
+	Any other keyword, a keyword beside a reference, and a reference to another file aren't part of the model. If a schema
+	has some, a warning ``pyTooling.schema_graph`` names them.
 	"""
+
+	_ANNOTATIONS:  ClassVar[frozenset[str]] = frozenset((
+		"$schema", "$id", "$anchor", "$comment", "$defs", "definitions", "title", "description", "default", "examples",
+		"deprecated", "readOnly", "writeOnly"
+	))  #: Keywords, which don't restrict a value.
+	_BOUNDS:       ClassVar[tuple[str, ...]] = (
+		"minItems", "maxItems", "uniqueItems"
+	)  #: Keywords restricting an array, which are written behind the items' type.
 
 	_RESTRICTIONS: ClassVar[tuple[str, ...]] = (
 		"format", "pattern", "minLength", "maxLength", "minimum", "exclusiveMinimum", "maximum", "exclusiveMaximum",
 		"multipleOf", "minItems", "maxItems", "uniqueItems", "minProperties", "maxProperties"
 	)  #: Keywords restricting a value, whose value is written.
 	_CONDITIONS:   ClassVar[tuple[str, ...]] = (
-		"not", "if", "dependentRequired", "dependentSchemas", "contains"
+		"not", "if", "then", "else", "dependentRequired", "dependentSchemas", "contains"
 	)  #: Keywords restricting a value, whose value isn't written.
 	_COMPOSITORS:  ClassVar[tuple[CompositorKind, ...]] = (
 		CompositorKind.AllOf, CompositorKind.AnyOf, CompositorKind.OneOf
@@ -90,11 +103,11 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		str: "string", bool: "boolean", int: "integer", float: "number", type(None): "null", list: "array", dict: "object"
 	}  #: The name of a constant's type in JSON, by its type in Python.
 
-	_document: dict[str, Any]                           #: The schema, as :mod:`json` reads it.
-	_title:    str                                      #: The name of a schema without title.
-	_schema:   Schema                                   #: The model.
-	_types:    dict[str, SchemaType]                    #: The model's types by JSON pointer.
-	_unread:   list[tuple[dict[str, Any], SchemaType]]  #: The types whose members aren't read yet.
+	_schemaFile: Path                                     #: Path of the schema.
+	_document:   dict[str, Any]                           #: The schema, as :mod:`json` reads it.
+	_schema:     Schema                                   #: The model.
+	_types:      dict[str, SchemaType]                    #: The model's types by JSON pointer.
+	_unread:     list[tuple[dict[str, Any], SchemaType]]  #: The types whose members aren't read yet.
 
 	def __init__(self, schemaFile: Path) -> None:
 		"""
@@ -118,10 +131,10 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		if not isinstance(self._document, dict):
 			raise ValueError("JSON schema is not an object.")
 
-		self._title =  schemaFile.name.removesuffix(".json").removesuffix(".schema")
-		self._schema = Schema()
-		self._types =  {}
-		self._unread = []
+		self._schemaFile = schemaFile
+		self._schema =     Schema()
+		self._types =      {}
+		self._unread =     []
 
 	def Read(self) -> Schema:
 		"""
@@ -129,7 +142,10 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 
 		:returns: The model.
 		"""
-		self._CreateType("#", self._document.get("title", self._title), self._document)
+		self._ReportOmissions()
+
+		fileName = self._schemaFile.name.removesuffix(".json").removesuffix(".schema")
+		self._CreateType("#", self._document.get("title", fileName), self._document)
 		for keyword in ("$defs", "definitions"):
 			for name, definition in self._document.get(keyword, {}).items():
 				self._CreateType(f"#/{keyword}/{self._Escape(name)}", name, definition)
@@ -141,6 +157,54 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		self._unread.clear()
 
 		return self._schema
+
+	def _ReportOmissions(self) -> None:
+		"""
+		Warn about the keywords and references of the schema, which aren't part of the model.
+		"""
+		drawn = self._ANNOTATIONS | frozenset((
+			*self._RESTRICTIONS, *self._CONDITIONS, *(kind.value for kind in self._COMPOSITORS), "$ref", "type", "enum",
+			"const", "properties", "required", "patternProperties", "additionalProperties", "propertyNames", "items",
+			"prefixItems"
+		))
+		keywords:   list[str] = []
+		siblings:   list[str] = []
+		references: list[str] = []
+
+		definitions = [self._document]
+		for definition in definitions:
+			if not isinstance(definition, dict):
+				continue
+
+			keywords.extend(keyword for keyword in definition if keyword not in drawn)
+			if (reference := definition.get("$ref", None)) is not None:
+				siblings.extend(keyword for keyword in definition if keyword != "$ref" and keyword not in self._ANNOTATIONS)
+				if not reference.startswith("#"):
+					references.append(reference)
+
+			for keyword in ("$defs", "definitions", "properties", "patternProperties"):
+				definitions.extend(definition.get(keyword, {}).values())
+
+			for keyword in ("prefixItems", *(kind.value for kind in self._COMPOSITORS)):
+				definitions.extend(definition.get(keyword, ()))
+
+			if isinstance(items := definition.get("items", None), list):
+				keywords.append("items (as a list)")
+			else:
+				definitions.append(items)
+
+			definitions.append(definition.get("additionalProperties", None))
+
+		for message, names in (
+			("Keywords aren't drawn", keywords),
+			("Keywords beside a reference aren't drawn", siblings),
+			("References to other files aren't followed", references)
+		):
+			if len(names) > 0:
+				getLogger(__name__).warning(
+					f"{message}: {', '.join(dict.fromkeys(names))}.",
+					location=str(self._schemaFile), type="pyTooling", subtype="schema_graph"
+				)
 
 	@staticmethod
 	def _Escape(name: str) -> str:
@@ -190,10 +254,12 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		"""
 		Return the kind of a schema.
 
+		A schema with properties, or a union with one, is an object. An array of listed items or of objects is an array. Any
+		other schema without listed values is a value.
+
 		:param definition: The schema.
 		:param visited:    Optional, the references followed so far. Default: an empty tuple.
-		:returns:          ``Object`` for a schema with properties, or a union with one; ``Array`` for an array of listed
-		                   items or of objects; ``Enumeration``; or ``Value`` for any other schema.
+		:returns:          The kind.
 		"""
 		if not isinstance(definition, dict):
 			return TypeKind.Value
@@ -207,7 +273,7 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		elif "prefixItems" in definition or self._KindOf(definition.get("items", None), visited) in self._BOX_KINDS:
 			return TypeKind.Array
 		elif (
-			"properties" in definition or "patternProperties" in definition
+			"properties" in definition or "patternProperties" in definition or len(definition.get("required", ())) > 0
 			or isinstance(definition.get("additionalProperties", None), dict)
 		):
 			return TypeKind.Object
@@ -263,36 +329,38 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 				schemaType = self._CreateType(reference, referredName, referred)
 
 			return schemaType.Name, schemaType
-		elif isinstance(definition.get("items", None), dict) and "prefixItems" not in definition:
+
+		types =    definition.get("type", "any")
+		types =    [types] if isinstance(types, str) else types
+		keywords = definition.keys() - self._ANNOTATIONS
+		if isinstance(definition.get("items", None), dict) and keywords <= {"type", "items", *self._BOUNDS}:
 			itemName, itemType = self._TypeOf(definition["items"], f"{pointer}/items", name)
-			return f"({itemName})[]" if " | " in itemName else f"{itemName}[]", itemType
+			names =              [f"({itemName})[]" if " | " in itemName else f"{itemName}[]"]
+			names.extend(type for type in types if type != "array" and type != "any")
+			typeName = " | ".join(names)
+			bounds =   [f"{bound}={self._Text(definition[bound])}" for bound in self._BOUNDS if bound in definition]
+			return typeName if len(bounds) == 0 else f"{typeName} {{{', '.join(bounds)}}}", itemType
 
 		for kind in (CompositorKind.AnyOf, CompositorKind.OneOf):
-			if "properties" not in definition and "prefixItems" not in definition and kind.value in definition:
+			if keywords == {kind.value}:
 				alternatives = [
 					self._TypeOf(alternative, f"{pointer}/{kind.value}/{index}", name)
 					for index, alternative in enumerate(definition[kind.value])
 					if isinstance(alternative, dict) and ("type" in alternative or "$ref" in alternative)
 				]
-				types = [type for _, type in alternatives if type is not None]
+				alternativeTypes = [type for _, type in alternatives if type is not None]
 				if len(alternatives) == len(definition[kind.value]):
 					typeName = " | ".join(typeName for typeName, _ in alternatives)
-					if len(types) == 0:
+					if len(alternativeTypes) == 0:
 						return typeName, None
-					elif len(types) == 1 and types[0].Kind in self._BOX_KINDS:
-						return typeName, types[0]
+					elif len(alternativeTypes) == 1 and alternativeTypes[0].Kind in self._BOX_KINDS:
+						return typeName, alternativeTypes[0]
 
-		kind =     self._KindOf(definition)
-		typeText = definition.get("type", "any")
-		if isinstance(typeText, list):
-			typeText = " | ".join(typeText)
+		if keywords <= {"type"}:
+			return " | ".join(types), None
 
-		if kind is TypeKind.Value and not any(
-			keyword in definition for keyword in (*self._RESTRICTIONS, *self._CONDITIONS, *self._COMPOSITORS)
-		):
-			return typeText, None
-
-		return "", self._CreateType(pointer, name, definition)
+		schemaType = self._CreateType(pointer, name, definition)
+		return " | ".join(types) if len(types) > 1 and schemaType.Kind in self._BOX_KINDS else "", schemaType
 
 	def _ReadMember(
 		self,
@@ -323,10 +391,17 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			default = self._Text(keywords["const" if isFixed else "default"])
 
 		if isFixed:
-			typeName =   keywords.get("type", self._TYPE_NAMES[type(keywords["const"])])
+			typeName =   self._TYPE_NAMES[type(keywords["const"])]
 			schemaType = None
 		elif kind is MemberKind.Unnamed and len(keywords) > 0 and set(keywords) <= {"required", "not", "$comment"}:
-			typeName =   f"required {', '.join(keywords['required'])}" if "required" in keywords else "not …"
+			texts = []
+			if "required" in keywords:
+				texts.append(f"required {', '.join(keywords['required'])}")
+
+			if "not" in keywords:
+				texts.append("not …")
+
+			typeName =   " ".join(texts)
 			schemaType = None
 		else:
 			anonymousName = name
@@ -354,8 +429,10 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		for value in definition.get("enum", ()):
 			SchemaMember(MemberKind.Value, self._Text(value), "", None, None, None, parent=schemaType)
 
-		required = definition.get("required", ())
-		for name, member in definition.get("properties", {}).items():
+		required =   definition.get("required", ())
+		properties = definition.get("properties", {})
+		undeclared = {name: True for name in required if name not in properties}
+		for name, member in {**properties, **undeclared}.items():
 			occurrence = (1 if name in required else 0, 1)
 			self._ReadMember(
 				MemberKind.Element, name, member, occurrence, f"{pointer}/properties/{self._Escape(name)}", schemaType
@@ -367,7 +444,7 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 				schemaType
 			)
 
-		if isinstance(additional := definition.get("additionalProperties", None), dict):
+		if (additional := definition.get("additionalProperties", False)) is not False:
 			self._ReadMember(
 				MemberKind.Wildcard, "*", additional, (0, None), f"{pointer}/additionalProperties", schemaType
 			)
@@ -378,7 +455,7 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			occurrence = (1 if index < minimumItems else 0, 1)
 			self._ReadMember(MemberKind.Unnamed, "", item, occurrence, f"{pointer}/prefixItems/{index}", schemaType)
 
-		if isinstance(items := definition.get("items", None), dict):
+		if isinstance(items := definition.get("items", None), dict) or items is True:
 			self._ReadMember(MemberKind.Unnamed, "", items, (0, None), f"{pointer}/items", schemaType)
 
 		for kind in self._COMPOSITORS:
@@ -390,9 +467,13 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 					)
 
 		restrictions = [(name, self._Text(definition[name])) for name in self._RESTRICTIONS if name in definition]
+		if schemaType.Kind in self._BOX_KINDS and isinstance(types := definition.get("type", None), list):
+			restrictions.append(("type", " | ".join(types)))
+
 		restrictions.extend((name, "…") for name in self._CONDITIONS if name in definition)
 		if isinstance(names := definition.get("propertyNames", None), dict):
-			restrictions.append(("propertyNames", names.get("pattern", "…")))
+			isPattern = names.keys() - self._ANNOTATIONS == {"pattern"}
+			restrictions.append(("propertyNames", names["pattern"] if isPattern else "…"))
 
 		for name, value in restrictions:
 			SchemaMember(MemberKind.Restriction, name, value, None, None, None, parent=schemaType)

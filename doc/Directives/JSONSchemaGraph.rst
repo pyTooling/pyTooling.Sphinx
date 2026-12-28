@@ -39,10 +39,10 @@ Reading a Box
   ``definitions`` is named by its key, and an object without a name by the property holding it.
 * A **property** occurs once (``1``), if it's ``required``, otherwise ``0..1``. A constant (``const``) is written as
   fixed value.
-* The type of an **array** is the type of its items followed by ``[]``. An array of listed items (``prefixItems``) is a
-  box with a row per item.
-* The row ``*`` is any **other property** (``additionalProperties``); a pattern (``patternProperties``) is written
-  instead of a name.
+* The type of an **array** is the type of its items followed by ``[]``, and its bounds in braces. An array of listed
+  items (``prefixItems``) is a box with a row per item.
+* The row ``*`` is any **other property**, if ``additionalProperties`` states its schema; a pattern
+  (``patternProperties``) is written instead of a name.
 * ``allOf``, ``anyOf`` and ``oneOf`` hold a row per **alternative**. If at most one alternative is an object, they are
   written in one row, e.g. ``Style | null``.
 * **Restrictions** of a value, e.g. ``minimum`` or ``pattern``, are in braces, or below the properties of an object.
@@ -50,7 +50,9 @@ Reading a Box
 .. note::
 
    Conditions like ``not``, ``if`` or ``dependentSchemas`` are named, but their content isn't drawn: their value is
-   ``…``. A reference to another file is named, but the file isn't read.
+   ``…``. Any other keyword and a keyword beside a reference aren't drawn, and the file of a reference to another file
+   isn't read: the directive warns about them as ``pyTooling.schema_graph``. ``additionalProperties: false`` isn't
+   written.
 
 
 .. _DIR/JSONSchemaGraph/Reference:

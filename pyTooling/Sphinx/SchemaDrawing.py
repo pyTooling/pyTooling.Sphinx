@@ -454,15 +454,15 @@ class SchemaBox(StructureBox):
 		schemaType = member.Type
 		text =       member.TypeName
 		if schemaType is not None:
-			name =   text.rstrip("[]")
-			arrays = text[len(name):]
+			# the brackets of an array, and what follows them, are kept
+			name, brackets, suffix = text.partition("[]")
 			if self._simpleTypes.HasBox(schemaType):
 				isSimple = schemaType.Kind is TypeKind.SimpleType or schemaType.Kind is TypeKind.Value
 				name =     name or (schemaType.BaseName if isSimple else "") or schemaType.Kind.value
 			elif self._simpleTypes is SimpleTypes.Inline or name == "":
 				name = self._Describe(schemaType)
 
-			text = f"{name}{arrays}"
+			text = f"{name}{brackets}{suffix}"
 
 		if member.Default is not None:
 			default = '""' if member.Default == "" else self._Shorten(member.Default)

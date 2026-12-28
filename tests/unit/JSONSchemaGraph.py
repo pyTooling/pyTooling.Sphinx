@@ -36,6 +36,7 @@ from json                             import dumps
 from pathlib                          import Path
 from tempfile                         import TemporaryDirectory
 from typing                           import Any
+from unittest.mock                    import patch
 
 from pyTooling                        import Resources
 from pyTooling.Common                 import getResourceFile
@@ -136,10 +137,12 @@ class Reader(Testcase):
 		"""
 		A property has its type, default value, restrictions and occurrence.
 
-		Reads an object with a property per kind of type, and checks the rows with and without boxes for simple types.
+		Reads an object with a property per kind of type, and a required property without schema, and checks the rows with
+		and without boxes for simple types.
 		"""
 		schema = self._Read({
-			"required":   ["constant", "text"],
+			"type":       ["object", "null"],
+			"required":   ["constant", "text", "other"],
 			"properties": {
 				"constant": {"const": 1},
 				"text":     {"type": "string", "default": "a"},
@@ -148,6 +151,7 @@ class Reader(Testcase):
 				"never":    False,
 				"limited":  {"type": "integer", "minimum": 0},
 				"list":     {"type": "array", "items": {"type": "integer", "minimum": 0}},
+				"pair":     {"type": ["array", "null"], "items": {"type": "string"}, "minItems": 2, "maxItems": 2},
 				"unit":     {"enum": ["mm", None]},
 				"object":   {"properties": {}},
 				"remote":   {"$ref": "https://example.org/Other.json"}
@@ -163,9 +167,12 @@ class Reader(Testcase):
 			(0, "never",    "none",                  "0..1"),
 			(0, "limited",  "integer {minimum=0}",   "0..1"),
 			(0, "list",     "integer {minimum=0}[]", "0..1"),
+			(0, "pair",     "string[] | null {minItems=2, maxItems=2}", "0..1"),
 			(0, "unit",     "mm | null",             "0..1"),
 			(0, "object",   "object",                "0..1"),
 			(0, "remote",   "Other.json",            "0..1"),
+			(0, "other",    "any",                   "1"),
+			(0, "type",     "object | null",         ""),
 			simpleTypes=SimpleTypes.Inline
 		)
 		self._AssertRows(
@@ -246,6 +253,34 @@ class Reader(Testcase):
 			schema, "#/properties/required",
 			(0, "a", "any", "0..1"), (0, "oneOf", "", ""), (1, "required a", "", ""), (1, "not …", "", "")
 		)
+
+	@testcase("Constructs left out")
+	def Warnings(self) -> None:
+		"""
+		Unknown keywords, keywords beside a reference and references to other files are warned about.
+
+		Reads a schema having them, and a schema shipped by pyTooling, which has none, and checks the warnings.
+		"""
+		document = {
+			"unevaluatedProperties": False,
+			"properties": {
+				"a": {"$ref": "#/$defs/A", "description": "A reference.", "minimum": 1},
+				"b": {"items": [{"type": "string"}]},
+				"c": {"additionalProperties": {"$ref": "Other.json"}}
+			},
+			"$defs": {"A": {"anyOf": [{"type": "string", "contentEncoding": "base64"}]}}
+		}
+		with patch("pyTooling.Sphinx.JSONSchemaGraph.getLogger") as getLogger:
+			self._Read(document)
+			JSONSchemaReader(getResourceFile(Resources, "PackageOverrides-v0.2.schema.json")).Read()
+
+		calls = getLogger.return_value.warning.call_args_list
+		self.assertListEqual([
+			"Keywords aren't drawn: unevaluatedProperties, items (as a list), contentEncoding.",
+			"Keywords beside a reference aren't drawn: minimum.",
+			"References to other files aren't followed: Other.json."
+		], [call.args[0] for call in calls])
+		self.assertTrue(calls[0].kwargs["location"].endswith("Test.schema.json"))
 
 	@testcase("Mistakes")
 	def Mistakes(self) -> None:
