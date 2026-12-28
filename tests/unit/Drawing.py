@@ -32,19 +32,22 @@
 Unit tests for :mod:`pyTooling.Sphinx.Drawing`: the options shared by the directives with a drawing, and the node
 of a finished drawing.
 """
-from os                       import utime
-from pathlib                  import Path
-from textwrap                 import dedent
-from unittest.mock            import patch
+from os                            import utime
+from pathlib                       import Path
+from textwrap                      import dedent
+from unittest.mock                 import patch
 
-from pyTooling.Testing        import Testcase, testsuite, testcase
+from pyTooling.Cartesian2D         import Point2D
+from pyTooling.Cartesian2D.Drawing import LineSegment2D
+from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
+from pyTooling.Testing             import Testcase, testsuite, testcase
 
-from pyTooling.Sphinx.Drawing import DrawingFormat, LegendPosition, legendAboveOrBelow
-from pyTooling.Sphinx.Node    import Drawing
-from pyTooling.Sphinx.Shields import ShieldFormat
-from pyTooling.Sphinx.Tree    import LegendPosition as TreeLegendPosition
+from pyTooling.Sphinx.Drawing      import DrawingFormat, LegendPosition, legendAboveOrBelow
+from pyTooling.Sphinx.Node         import Drawing
+from pyTooling.Sphinx.Shields      import ShieldFormat
+from pyTooling.Sphinx.Tree         import LegendPosition as TreeLegendPosition
 
-from tests.unit.Extension     import Project
+from tests.unit.Extension          import Project
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -167,7 +170,8 @@ class Legend(Testcase):
 #: A :file:`conf.py` with an extension, whose directive ``rectangle`` draws a rectangle of the given width and height.
 CONF = dedent("""\
 	from docutils                      import nodes
-	from docutils.parsers.rst          import Directive, directives
+	from docutils.parsers.rst          import directives
+	from sphinx.util.docutils          import SphinxDirective
 
 	from pyTooling.Cartesian2D         import Point2D, Size2D
 	from pyTooling.Cartesian2D.Drawing import Rectangle
@@ -177,7 +181,7 @@ CONF = dedent("""\
 	from pyTooling.Sphinx.Drawing      import DrawingFormat
 
 
-	class RectangleDirective(Directive):
+	class RectangleDirective(SphinxDirective):
 		required_arguments = 2
 		option_spec = {
 			"format":       DrawingFormat.Parse,
@@ -193,11 +197,11 @@ CONF = dedent("""\
 			canvas = Canvas2D(YAxisDirection.Down, Size2D(width, height), [
 				Rectangle(Point2D(1, 1), Point2D(width - 1, 1), Point2D(width - 1, height - 1), Point2D(1, height - 1))
 			])
-			drawing = Drawing(
-				"", canvas=canvas, format=self.options.get("format", DrawingFormat.DEFAULT), alt="A <rectangle>.",
+			drawing = Drawing.FromCanvas(
+				canvas, self.options.get("format", DrawingFormat.DEFAULT), "A <rectangle>.", location=self.get_location(),
 				classes=["test"]
 			)
-			drawing.source, drawing.line = self.state_machine.get_source_and_line(self.lineno)
+			self.set_source_info(drawing)
 			if "text" in self.options:
 				drawing["text"] = self.options["text"]
 
@@ -511,14 +515,81 @@ class OtherExtension(DrawingProject):
 				tex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
 				self.assertEqual(1, tex.count("\\begin{landscape}"))
 
+	@testcase("Unloadable model")
+	def Model(self) -> None:
+		"""
+		A drawing's elements may refer to objects Sphinx can't store, e.g. of a class defined in a function.
+
+		Builds with such an object as value of the rectangle, and checks the image, and that it isn't in the stored file.
+		"""
+		conf = CONF.replace("Point2D(1, height - 1))", "Point2D(1, height - 1), value=type('Unstorable', (), {})())")
+		self.assertNotEqual(CONF, conf)
+
+		self._build("Index\n#####\n\n.. rectangle:: 100 50\n", conf=conf)
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn("<svg", self._html("index"))
+		doctree = next(self._path.rglob("index.doctree")).read_bytes()
+		self.assertIn(b"tikzpicture", doctree)
+		self.assertNotIn(b"Unstorable", doctree)
+
+
+@testsuite("Drawing from a canvas")
+class FromCanvas(Testcase):
+	"""Creating the node from a canvas."""
+
+	_canvas: Canvas2D  #: A canvas holding a line from (0, 0) to (30, 20).
+
+	def setUp(self) -> None:
+		"""Create the canvas."""
+		self._canvas = Canvas2D(YAxisDirection.Down, None, [LineSegment2D(Point2D(0, 0), Point2D(30, 20))])
+
 	@testcase("Attributes")
 	def Attributes(self) -> None:
 		"""
-		The optional attributes are missing, unless a directive sets them.
+		The node holds the pictures and the size, and the further attributes passed.
 
-		Creates a node and checks them.
+		Creates a node with and without margin and attributes, and checks them.
 		"""
-		drawing = Drawing("", canvas=None, format=DrawingFormat.Auto, alt="")
+		drawing = Drawing.FromCanvas(self._canvas, DrawingFormat.Auto, "A line.")
 
-		self.assertNotIn("text", drawing)
-		self.assertNotIn("landscape", drawing)
+		self.assertIn("<title>A line.</title>", drawing["svg"])
+		self.assertIn("tikzpicture", drawing["tikz"])
+		self.assertIsNone(drawing["png"])
+		self.assertEqual("A line.", drawing["alt"])
+		self.assertIs(DrawingFormat.Auto, drawing["format"])
+		self.assertEqual([30, 20], [drawing["width"], drawing["height"]])
+		for name in ("canvas", "text", "landscape"):
+			self.assertNotIn(name, drawing)
+
+		drawing = Drawing.FromCanvas(self._canvas, DrawingFormat.PNG, "A line.", margin=5, text="line", landscape=True)
+
+		self.assertEqual([40, 30], [drawing["width"], drawing["height"]])
+		self.assertEqual(b"\x89PNG", drawing["png"][:4])
+		self.assertEqual("line", drawing["text"])
+		self.assertTrue(drawing["landscape"])
+
+	@testcase("Parameters")
+	def Parameters(self) -> None:
+		"""
+		A wrong parameter is rejected.
+
+		Passes None and an object of a wrong type for each parameter, and checks the exception and its message.
+		"""
+		arguments = {"canvas": self._canvas, "drawingFormat": DrawingFormat.Auto, "alt": "A line."}
+		for name, typeName in (
+			("canvas",        "Canvas2D"),
+			("drawingFormat", "DrawingFormat"),
+			("alt",           "str")
+		):
+			with self.subTest(parameter=name):
+				with self.assertRaises(ValueError) as context:
+					Drawing.FromCanvas(**{**arguments, name: None})
+
+				self.assertEqual(f"Parameter '{name}' is None.", str(context.exception))
+
+				with self.assertRaises(TypeError) as context:
+					Drawing.FromCanvas(**{**arguments, name: 5})
+
+				self.assertEqual(f"Parameter '{name}' is not of type '{typeName}'.", str(context.exception))
+				self.assertEqual(["Got type 'int'."], context.exception.__notes__)

@@ -37,7 +37,7 @@ so the options have the same values everywhere. A directive, whose legend can't 
 :func:`legendAboveOrBelow`.
 
 A directive drawing with :mod:`pyTooling.Cartesian2D` - e.g. a graph laid out by :mod:`pyTooling.Graph.Layout` -
-returns a :class:`~pyTooling.Sphinx.Node.Drawing` holding the drawing. Its extension loads the extension
+returns a :class:`~pyTooling.Sphinx.Node.Drawing` created from its canvas. Its extension loads the extension
 ``pyTooling.Sphinx``, which registers the node. Sphinx loads an extension only once, so :file:`conf.py` may list it,
 too:
 
@@ -51,7 +51,9 @@ too:
 
      def run(self) -> list[Node]:
        canvas = CanvasBuilder().Build(LayeredLayout().Compute(graph))
-       return [Drawing("", canvas=canvas, format=self.options.get("format", DrawingFormat.DEFAULT), alt="A graph.")]
+       drawing = Drawing.FromCanvas(canvas, self.options.get("format", DrawingFormat.DEFAULT), "A graph.")
+       self.set_source_info(drawing)
+       return [drawing]
 
    def setup(sphinx: Sphinx) -> dict[str, Any]:
      sphinx.setup_extension("pyTooling.Sphinx")
@@ -71,7 +73,6 @@ from sphinx.util.logging               import getLogger
 
 from pyTooling.Common                  import StringEnum
 from pyTooling.Decorators              import export
-from pyTooling.Exceptions              import MissingDependencyError
 from pyTooling.Sphinx.Node             import Drawing, Landscape
 
 
@@ -144,30 +145,18 @@ def legendAboveOrBelow(option: Nullable[str]) -> LegendPosition:
 @export
 def writeRasterImage(builder: Builder, node: Drawing) -> Nullable[str]:
 	"""
-	Write a drawing's PNG image into the builder's image directory, if its format is a raster format.
+	Write a drawing's PNG image into the builder's image directory, if it has one.
 
 	The file is named by a hash of its content. If a file of that name and size exists, it's kept: it has the same
 	content. A file of another size, left by an aborted build, is written again.
 
-	Without matplotlib - the extra ``canvas`` -, the drawing is warned about, and drawn as vector graphic. So is a
-	drawing, whose file can't be written, but it's reported as an error.
+	If the file can't be written, it's reported as an error, and the drawing is a vector graphic.
 
 	:param builder: The builder writing the document.
 	:param node:    The drawing.
 	:returns:       The image file's path relative to the page, with ``/`` as separator, or ``None`` for a vector graphic.
 	"""
-	if node["format"] is not DrawingFormat.Raster and node["format"] is not DrawingFormat.PNG:
-		return None
-
-	from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
-
-	try:
-		content = MatplotlibRenderer(node["canvas"]).Render(MatplotlibFormat.PNG)
-	except MissingDependencyError:
-		getLogger(__name__).warning(
-			"Drawn as vector graphic, as matplotlib isn't installed. Install it with: pip install pyTooling.Sphinx[canvas]",
-			location=node, type="pyTooling", subtype="drawing"
-		)
+	if (content := node["png"]) is None:
 		return None
 
 	fileName =  f"drawing-{sha1(content, usedforsecurity=False).hexdigest()}.png"
@@ -236,8 +225,8 @@ class PutDrawingsOnLandscapePages(SphinxPostTransform):
 		"""
 		for drawing in self.document.findall(Drawing):
 			if (landscape := drawing.get("landscape", None)) is None:
-				size =      drawing["canvas"].Size
-				landscape = size.Width > size.Height and LINE_WIDTH / size.Width < MINIMUM_SCALE
+				width =     drawing["width"]
+				landscape = width > drawing["height"] and LINE_WIDTH / width < MINIMUM_SCALE
 
 			if not landscape:
 				continue

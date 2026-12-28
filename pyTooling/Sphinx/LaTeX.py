@@ -377,8 +377,7 @@ def visit_Drawing(translator: LaTeXTranslator, node: Drawing) -> None:
 	:raises SkipNode:  Always, so the node's children aren't visited.
 	"""
 	# pyTooling.Sphinx.Drawing imports this module
-	from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
-	from pyTooling.Sphinx.Drawing          import DrawingFormat, writeRasterImage
+	from pyTooling.Sphinx.Drawing import DrawingFormat, writeRasterImage
 
 	if node["format"] is DrawingFormat.SVG:
 		getLogger(__name__).warning(
@@ -394,9 +393,8 @@ def visit_Drawing(translator: LaTeXTranslator, node: Drawing) -> None:
 
 		width =  r"\ifdim\width>\linewidth\linewidth\else\width\fi"
 		height = r"\ifdim\totalheight>0.85\vsize 0.85\vsize\else\totalheight\fi"
-		tikz =   TikZRenderer(node["canvas"]).Render()
 		translator.body.append(
-			f"\n\\noindent{target}\\resizebox*{{!}}{{{height}}}{{\\resizebox{{{width}}}{{!}}{{%\n{tikz}%\n}}}}\n\n"
+			f"\n\\noindent{target}\\resizebox*{{!}}{{{height}}}{{\\resizebox{{{width}}}{{!}}{{%\n{node['tikz']}%\n}}}}\n\n"
 		)
 	else:
 		translator.body.append(f"\n\\noindent{target}\\sphinxincludegraphics{{{source}}}\n\n")

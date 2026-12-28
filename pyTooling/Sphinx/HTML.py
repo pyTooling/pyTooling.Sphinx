@@ -861,14 +861,13 @@ def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 	:raises SkipNode:  Always, so the node's children aren't visited.
 	"""
 	# pyTooling.Sphinx.Drawing imports this module
-	from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
-	from pyTooling.Sphinx.Drawing         import writeRasterImage
+	from pyTooling.Sphinx.Drawing import writeRasterImage
 
 	translator.body.append(translator.starttag(node, "div", "", CLASS="pytooling-drawing", style="overflow-x: auto;"))
 	if (source := writeRasterImage(translator.builder, node)) is None:
-		translator.body.append(SVGRenderer(node["canvas"], title=node["alt"]).Render())
+		translator.body.append(node["svg"])
 	else:
-		style = f"width: {node['canvas'].Size.Width:g}pt; max-width: none;"
+		style = f"width: {node['width']:g}pt; max-width: none;"
 		translator.body.append(f"<img src=\"{source}\" alt=\"{translator.attval(node['alt'])}\" style=\"{style}\" />")
 
 	translator.body.append("</div>\n")

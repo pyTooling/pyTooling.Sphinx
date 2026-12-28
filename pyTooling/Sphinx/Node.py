@@ -35,11 +35,21 @@ A node is a class here; the functions writing it are in a module per output form
 and :mod:`~pyTooling.Sphinx.LaTeX` - and :data:`~pyTooling.Sphinx.NODES` pairs both for :func:`~pyTooling.Sphinx.setup`.
 A node without visitors for a format is written by the visitors of its base-class there.
 """
-from typing               import Any, Callable, ClassVar, NotRequired, TypedDict
+from __future__                     import annotations
 
-from docutils             import nodes
+from typing                         import TYPE_CHECKING, Any, Callable, ClassVar, NotRequired, \
+                                           Optional as Nullable, Self, TypedDict
 
-from pyTooling.Decorators import export
+from docutils                       import nodes
+from sphinx.util.logging            import getLogger
+
+from pyTooling.Common               import getFullyQualifiedName
+from pyTooling.Decorators           import export
+from pyTooling.Exceptions           import MissingDependencyError
+
+if TYPE_CHECKING:
+	from pyTooling.Cartesian2D.Groups import Canvas2D
+	from pyTooling.Sphinx.Drawing     import DrawingFormat
 
 
 __all__ = ["visitFunc", "departFunc", "COVERAGE_STATES", "DOCUMENTATION_STATES"]
@@ -326,14 +336,104 @@ class Drawing(nodes.General, nodes.Element):
 	"""
 	A finished drawing, which HTML writes as inline SVG image or as PNG image, LaTeX as TikZ picture or as PNG image.
 
-	It's returned by a directive drawing something itself, e.g. a laid out graph.
+	A directive drawing something itself returns it, e.g. a laid out graph. :meth:`FromCanvas` renders a canvas and
+	creates the node.
 
-	Attribute ``canvas`` holds the drawing, a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` with a size, ``format``
-	the :class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, and ``alt`` the alternative text. Attribute ``text`` is
-	optional: the text replacing the drawing in text, manual pages and Texinfo, e.g. a listing of a graph's vertices and
-	edges. Attribute ``landscape`` is optional, too: whether LaTeX puts the drawing on a landscape page, by default if
-	it's too wide for a line.
+	Attributes ``svg`` and ``tikz`` hold the rendered SVG image and TikZ picture, ``png`` the content of the PNG image, or
+	``None``, if the format isn't a raster format. ``format`` holds the
+	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, ``width`` and ``height`` the drawing's size in points, and ``alt``
+	the alternative text. Attribute ``text`` is optional: the text replacing the drawing in text, manual pages and
+	Texinfo, e.g. a listing of a graph's vertices and edges. Attribute ``landscape`` is optional, too: whether LaTeX puts
+	the drawing on a landscape page, by default if it's too wide for a line.
 	"""
+
+	@classmethod
+	def FromCanvas(
+		cls,
+		canvas:        Canvas2D,
+		drawingFormat: DrawingFormat,
+		alt:           str,
+		*,
+		margin:        float = 0.0,
+		location:      Nullable[str] = None,
+		**attributes:  Any
+	) -> Self:
+		"""
+		Render a canvas and create the drawing's node.
+
+		The node holds the rendered pictures, not the canvas: Sphinx stores the nodes of each document in a file, and a
+		canvas refers to the model it was drawn from.
+
+		If matplotlib - the extra ``canvas`` - isn't installed, a raster format is warned about, and the drawing is a vector
+		graphic.
+
+		:param canvas:           The canvas.
+		:param drawingFormat:    The drawing's format.
+		:param alt:              The alternative text, which is the SVG image's title, too.
+		:param margin:           Optional, space around the drawing in points. Default: ``0.0``.
+		:param location:         Optional, location the warning is reported at. Default: ``None``.
+		:param attributes:       Further attributes of the node.
+		:returns:                The node.
+		:raises ValueError:      If parameter 'canvas' is None.
+		:raises TypeError:       If parameter 'canvas' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:      If parameter 'drawingFormat' is None.
+		:raises TypeError:       If parameter 'drawingFormat' is not of type
+		                         :class:`~pyTooling.Sphinx.Drawing.DrawingFormat`.
+		:raises ValueError:      If parameter 'alt' is None.
+		:raises TypeError:       If parameter 'alt' is not of type :class:`str`.
+		:raises EmptyGroupError: If the canvas has neither a size nor children.
+		"""
+		# imported here, as this module is imported by projects without a drawing, too
+		from pyTooling.Cartesian2D.Groups            import Canvas2D
+		from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
+		from pyTooling.Cartesian2D.Render.SVG        import SVGRenderer
+		from pyTooling.Cartesian2D.Render.TikZ       import TikZRenderer
+		from pyTooling.Sphinx.Drawing                import DrawingFormat
+
+		if canvas is None:
+			raise ValueError("Parameter 'canvas' is None.")
+		elif not isinstance(canvas, Canvas2D):
+			ex = TypeError("Parameter 'canvas' is not of type 'Canvas2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(canvas)}'.")
+			raise ex
+
+		if drawingFormat is None:
+			raise ValueError("Parameter 'drawingFormat' is None.")
+		elif not isinstance(drawingFormat, DrawingFormat):
+			ex = TypeError("Parameter 'drawingFormat' is not of type 'DrawingFormat'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(drawingFormat)}'.")
+			raise ex
+
+		if alt is None:
+			raise ValueError("Parameter 'alt' is None.")
+		elif not isinstance(alt, str):
+			ex = TypeError("Parameter 'alt' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(alt)}'.")
+			raise ex
+
+		renderer = SVGRenderer(canvas, margin=margin, title=alt)
+		png =      None
+		if drawingFormat is DrawingFormat.Raster or drawingFormat is DrawingFormat.PNG:
+			try:
+				png = MatplotlibRenderer(canvas, margin=margin).Render(MatplotlibFormat.PNG)
+			except MissingDependencyError:
+				getLogger(__name__).warning(
+					"Drawn as vector graphic, as matplotlib isn't installed. Install it with: pip install "
+					"pyTooling.Sphinx[canvas]",
+					location=location, type="pyTooling", subtype="drawing"
+				)
+
+		return cls(
+			"",
+			svg=renderer.Render(),
+			tikz=TikZRenderer(canvas, margin=margin).Render(),
+			png=png,
+			format=drawingFormat,
+			width=renderer.Extent.Width,
+			height=renderer.Extent.Height,
+			alt=alt,
+			**attributes
+		)
 
 
 @export
