@@ -37,15 +37,15 @@ Reading a Box
 
 * The **schema itself** is a box named by its ``title``, or by the file's name. Each definition in ``$defs`` or
   ``definitions`` is named by its key, and an object without a name by the property holding it.
-* A **property** occurs once (``1``), if it's ``required``, otherwise ``0..1``. A constant (``const``) is written as
-  fixed value.
+* A **property** is ``required`` or ``optional``. A constant (``const``) is written as fixed value.
 * The type of an **array** is the type of its items followed by ``[]``, and its bounds in braces. An array of listed
   items (``prefixItems``) is a box with a row per item.
 * The row ``*`` is any **other property**, if ``additionalProperties`` states its schema; a pattern
   (``patternProperties``) is written instead of a name.
 * ``allOf``, ``anyOf`` and ``oneOf`` hold a row per **alternative**. If at most one alternative is an object, they are
   written in one row, e.g. ``Style | null``.
-* **Restrictions** of a value, e.g. ``minimum`` or ``pattern``, are in braces, or below the properties of an object.
+* A value with **restrictions**, e.g. ``minimum`` or ``pattern``, has a box of its own. With ``:simple-types:
+  enumerations``, a property's restrictions are in braces behind its type. Those of an object are below its properties.
 
 .. note::
 

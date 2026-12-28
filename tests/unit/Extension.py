@@ -1256,7 +1256,7 @@ class SchemaGraphRendering(Project):
 
 		self.assertEqual([], self._warningLines())
 		drawing = next(iter(app.env.get_doctree("index").findall(Drawing)))
-		self.assertTrue(drawing["text"].startswith("pyTooling table «object»\n  format  string = 1.0 (fixed)  1\n"))
+		self.assertTrue(drawing["text"].startswith("pyTooling table «object»\n  format  string = 1.0 (fixed)  required\n"))
 
 	@testcase("Options")
 	def Options(self) -> None:

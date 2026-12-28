@@ -113,12 +113,12 @@ class Reader(Testcase):
 		}, {schemaType.Name: schemaType.Kind for schemaType in schema.Types if schemaType.ID.count("/") <= 2})
 		self._AssertRows(
 			schema, "#/$defs/row",
-			(0, "id",                  "id",                  "0..1"),
-			(0, "value",               "value",               "0..1"),
-			(0, "horizontalAlignment", "horizontalAlignment", "0..1"),
-			(0, "verticalAlignment",   "verticalAlignment",   "0..1"),
-			(0, "keyValuePairs",       "keyValuePairs",       "0..1"),
-			(0, "cells",               "(cell | null)[]",     "0..1")
+			(0, "id",                  "id",                  "optional"),
+			(0, "value",               "value",               "optional"),
+			(0, "horizontalAlignment", "horizontalAlignment", "optional"),
+			(0, "verticalAlignment",   "verticalAlignment",   "optional"),
+			(0, "keyValuePairs",       "keyValuePairs",       "optional"),
+			(0, "cells",               "(cell | null)[]",     "optional")
 		)
 
 	@testcase("Name of the schema")
@@ -160,18 +160,18 @@ class Reader(Testcase):
 
 		self._AssertRows(
 			schema, "#",
-			(0, "constant", "integer = 1 (fixed)",   "1"),
-			(0, "text",     "string = a",            "1"),
-			(0, "union",    "string | null",         "0..1"),
-			(0, "any",      "any",                   "0..1"),
-			(0, "never",    "none",                  "0..1"),
-			(0, "limited",  "integer {minimum=0}",   "0..1"),
-			(0, "list",     "integer {minimum=0}[]", "0..1"),
-			(0, "pair",     "string[] | null {minItems=2, maxItems=2}", "0..1"),
-			(0, "unit",     "mm | null",             "0..1"),
-			(0, "object",   "object",                "0..1"),
-			(0, "remote",   "Other.json",            "0..1"),
-			(0, "other",    "any",                   "1"),
+			(0, "constant", "integer = 1 (fixed)",   "required"),
+			(0, "text",     "string = a",            "required"),
+			(0, "union",    "string | null",         "optional"),
+			(0, "any",      "any",                   "optional"),
+			(0, "never",    "none",                  "optional"),
+			(0, "limited",  "integer {minimum=0}",   "optional"),
+			(0, "list",     "integer {minimum=0}[]", "optional"),
+			(0, "pair",     "string[] | null {minItems=2, maxItems=2}", "optional"),
+			(0, "unit",     "mm | null",             "optional"),
+			(0, "object",   "object",                "optional"),
+			(0, "remote",   "Other.json",            "optional"),
+			(0, "other",    "any",                   "required"),
 			(0, "type",     "object | null",         ""),
 			simpleTypes=SimpleTypes.Inline
 		)
@@ -221,7 +221,7 @@ class Reader(Testcase):
 			[schemaType.Kind for schemaType in schema.Types]
 		)
 		self._AssertRows(
-			schema, "#/definitions/Pair", (0, "number", "", "1"), (0, "Item", "", "0..1"), (0, "minItems", "1", "")
+			schema, "#/definitions/Pair", (0, "number", "", "required"), (0, "Item", "", "optional"), (0, "minItems", "1", "")
 		)
 		self._AssertRows(schema, "#/definitions/Items", (0, "Item", "", "0..*"))
 		self._AssertRows(schema, "#/definitions/Numbers", (0, "number", "", "0..*"))
@@ -244,14 +244,14 @@ class Reader(Testcase):
 
 		self._AssertRows(
 			schema, "#",
-			(0, "self",     "Test | null", "0..1"),
-			(0, "escaped",  "a/b",         "0..1"),
-			(0, "required", "object",      "0..1")
+			(0, "self",     "Test | null", "optional"),
+			(0, "escaped",  "a/b",         "optional"),
+			(0, "required", "object",      "optional")
 		)
 		self._AssertRows(schema, "#/$defs/a~1b", (0, "allOf", "", ""), (1, "Test", "", ""), (1, "object", "", ""))
 		self._AssertRows(
 			schema, "#/properties/required",
-			(0, "a", "any", "0..1"), (0, "oneOf", "", ""), (1, "required a", "", ""), (1, "not …", "", "")
+			(0, "a", "any", "optional"), (0, "oneOf", "", ""), (1, "required a", "", ""), (1, "not …", "", "")
 		)
 
 	@testcase("Constructs left out")
