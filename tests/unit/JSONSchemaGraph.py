@@ -85,8 +85,8 @@ class Reader(Testcase):
 		:param rows:        Per row its indentation, name, type and occurrence.
 		:param simpleTypes: Optional, how simple types are drawn. Default: ``SimpleTypes.Enumerations``.
 		"""
-		type = {type.ID: type for type in schema.Types}[identifier]
-		self.assertListEqual(list(rows), [row[0:4] for row in SchemaBox(type, simpleTypes).Rows])
+		schemaType = {schemaType.ID: schemaType for schemaType in schema.Types}[identifier]
+		self.assertListEqual(list(rows), [row[0:4] for row in SchemaBox(schemaType, simpleTypes).Rows])
 
 	@testcase("Shipped schema")
 	def Table(self) -> None:
@@ -110,7 +110,7 @@ class Reader(Testcase):
 			"rowGroup":            TypeKind.Object,
 			"row":                 TypeKind.Object,
 			"cell":                TypeKind.Object
-		}, {type.Name: type.Kind for type in schema.Types if type.ID.count("/") <= 2})
+		}, {schemaType.Name: schemaType.Kind for schemaType in schema.Types if schemaType.ID.count("/") <= 2})
 		self._AssertRows(
 			schema, "#/$defs/row",
 			(0, "id",                  "id",                  "0..1"),
@@ -218,7 +218,7 @@ class Reader(Testcase):
 
 		self.assertListEqual(
 			[TypeKind.Value, TypeKind.Array, TypeKind.Object, TypeKind.Array, TypeKind.Value],
-			[type.Kind for type in schema.Types]
+			[schemaType.Kind for schemaType in schema.Types]
 		)
 		self._AssertRows(
 			schema, "#/definitions/Pair", (0, "number", "", "1"), (0, "Item", "", "0..1"), (0, "minItems", "1", "")

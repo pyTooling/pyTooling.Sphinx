@@ -336,7 +336,7 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		if isinstance(definition.get("items", None), dict) and keywords <= {"type", "items", *self._BOUNDS}:
 			itemName, itemType = self._TypeOf(definition["items"], f"{pointer}/items", name)
 			names =              [f"({itemName})[]" if " | " in itemName else f"{itemName}[]"]
-			names.extend(type for type in types if type != "array" and type != "any")
+			names.extend(typeText for typeText in types if typeText != "array" and typeText != "any")
 			typeName = " | ".join(names)
 			bounds =   [f"{bound}={self._Text(definition[bound])}" for bound in self._BOUNDS if bound in definition]
 			return typeName if len(bounds) == 0 else f"{typeName} {{{', '.join(bounds)}}}", itemType
@@ -348,7 +348,7 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 					for index, alternative in enumerate(definition[kind.value])
 					if isinstance(alternative, dict) and ("type" in alternative or "$ref" in alternative)
 				]
-				alternativeTypes = [type for _, type in alternatives if type is not None]
+				alternativeTypes = [schemaType for _, schemaType in alternatives if schemaType is not None]
 				if len(alternatives) == len(definition[kind.value]):
 					typeName = " | ".join(typeName for typeName, _ in alternatives)
 					if len(alternativeTypes) == 0:

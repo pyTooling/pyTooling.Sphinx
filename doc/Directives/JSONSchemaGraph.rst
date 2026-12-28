@@ -51,8 +51,10 @@ Reading a Box
 
    Conditions like ``not``, ``if`` or ``dependentSchemas`` are named, but their content isn't drawn: their value is
    ``…``. Any other keyword and a keyword beside a reference aren't drawn, and the file of a reference to another file
-   isn't read: the directive warns about them as ``pyTooling.schema_graph``. ``additionalProperties: false`` isn't
-   written.
+   isn't read: the directive warns about them as ``pyTooling.schema_graph``.
+
+   ``additionalProperties: false`` isn't drawn. A row ``*`` states the opposite: other properties are allowed. An object
+   without this keyword has no row ``*``, either.
 
 
 .. _DIR/JSONSchemaGraph/Reference:
