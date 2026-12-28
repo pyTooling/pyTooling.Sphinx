@@ -26,7 +26,8 @@ Version 1.x (2026)
    * New node :class:`~pyTooling.Sphinx.Node.Drawing` for a finished drawing of :mod:`pyTooling.Cartesian2D`, e.g. a
      laid out graph, which a directive of another extension returns: inline SVG or PNG in HTML, TikZ or PNG in LaTeX -
      a wide drawing on a landscape page -, and a text in other formats. The other extension loads
-     ``pyTooling.Sphinx`` by ``sphinx.setup_extension("pyTooling.Sphinx")``.
+     ``pyTooling.Sphinx`` by ``sphinx.setup_extension("pyTooling.Sphinx")``. The PNG image of an unchanged drawing is
+     kept beside Sphinx' stored documents, and isn't rendered again.
 
    * Directive :ref:`pytooling:zoom-box <DIR/ZoomBox>` puts any content into a box, which a reader of the HTML page
      zooms and moves, e.g. a large drawing or table: with buttons, mouse, keyboard or touch screen, in full size, and

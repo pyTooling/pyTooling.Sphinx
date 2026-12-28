@@ -34,6 +34,7 @@ of a finished drawing.
 """
 from os                            import utime
 from pathlib                       import Path
+from tempfile                      import TemporaryDirectory
 from textwrap                      import dedent
 from unittest.mock                 import patch
 
@@ -169,6 +170,8 @@ class Legend(Testcase):
 
 #: A :file:`conf.py` with an extension, whose directive ``rectangle`` draws a rectangle of the given width and height.
 CONF = dedent("""\
+	from pathlib                       import Path
+
 	from docutils                      import nodes
 	from docutils.parsers.rst          import directives
 	from sphinx.util.docutils          import SphinxDirective
@@ -199,7 +202,7 @@ CONF = dedent("""\
 			])
 			drawing = Drawing.FromCanvas(
 				canvas, self.options.get("format", DrawingFormat.DEFAULT), "A <rectangle>.", location=self.get_location(),
-				classes=["test"]
+				cacheDirectory=Path(self.env.doctreedir), classes=["test"]
 			)
 			self.set_source_info(drawing)
 			if "text" in self.options:
@@ -587,6 +590,56 @@ class FromCanvas(Testcase):
 		self.assertEqual("line", drawing["text"])
 		self.assertTrue(drawing["landscape"])
 
+	@testcase("Kept PNG image")
+	def Cache(self) -> None:
+		"""
+		A PNG image is rendered once, and kept for an unchanged drawing.
+
+		Creates a node twice, the second time with rendering forbidden, and checks both have the same image; then checks a
+		changed drawing and another version of matplotlib are rendered.
+		"""
+		renderer = "pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibRenderer.Render"
+		with TemporaryDirectory() as directory:
+			parameters = {"cacheDirectory": Path(directory) / "cache"}
+			png =        Drawing.FromCanvas(self._canvas, DrawingFormat.PNG, "A line.", **parameters)["png"]
+			images =     list(Path(directory).rglob("*"))
+			self.assertEqual(["cache", ".png"], [images[0].name, images[1].suffix])
+			self.assertEqual(png, images[1].read_bytes())
+
+			with patch(renderer, side_effect=AssertionError("Rendered again.")):
+				self.assertEqual(png, Drawing.FromCanvas(self._canvas, DrawingFormat.PNG, "A line.", **parameters)["png"])
+
+			with patch(renderer, return_value=b"new") as render:
+				Drawing.FromCanvas(self._canvas, DrawingFormat.PNG, "A line.", margin=5, **parameters)
+				with patch("pyTooling.Sphinx.Node.version", return_value="0.0"):
+					Drawing.FromCanvas(self._canvas, DrawingFormat.PNG, "A line.", **parameters)
+
+				self.assertEqual(2, render.call_count)
+
+	@testcase("Image can't be kept")
+	def Cache_Error(self) -> None:
+		"""
+		An image, which can't be kept or read, is rendered and warned about.
+
+		Passes a file as directory, then replaces the kept image by a directory, and checks the image and the warnings.
+		"""
+		with TemporaryDirectory() as directory, patch("pyTooling.Sphinx.Node.getLogger") as getLogger:
+			noDirectory = Path(directory) / "file"
+			noDirectory.write_text("", encoding="utf-8")
+			png = Drawing.FromCanvas(self._canvas, DrawingFormat.PNG, "A line.", cacheDirectory=noDirectory)["png"]
+			self.assertEqual(b"\x89PNG", png[:4])
+
+			Drawing.FromCanvas(self._canvas, DrawingFormat.PNG, "A line.", cacheDirectory=Path(directory))
+			image = next(Path(directory).glob("*.png"))
+			image.unlink()
+			image.mkdir()
+			png = Drawing.FromCanvas(self._canvas, DrawingFormat.PNG, "A line.", cacheDirectory=Path(directory))["png"]
+			self.assertEqual(b"\x89PNG", png[:4])
+
+		messages = [call.args[0] for call in getLogger.return_value.warning.call_args_list]
+		self.assertTrue(messages[0].startswith("Couldn't write image file"))
+		self.assertTrue(messages[1].startswith("Couldn't read image file"))
+
 	@testcase("Parameters")
 	def Parameters(self) -> None:
 		"""
@@ -611,3 +664,8 @@ class FromCanvas(Testcase):
 
 				self.assertEqual(f"Parameter '{name}' is not of type '{typeName}'.", str(context.exception))
 				self.assertEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(TypeError) as context:
+			Drawing.FromCanvas(**arguments, cacheDirectory="cache")
+
+		self.assertEqual("Parameter 'cacheDirectory' is not of type 'Path'.", str(context.exception))

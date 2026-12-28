@@ -37,13 +37,17 @@ A node without visitors for a format is written by the visitors of its base-clas
 """
 from __future__                     import annotations
 
+from hashlib                        import sha1
+from importlib.metadata             import PackageNotFoundError, version
+from os                             import getpid
+from pathlib                        import Path
 from typing                         import TYPE_CHECKING, Any, Callable, ClassVar, NotRequired, \
                                            Optional as Nullable, Self, TypedDict
 
 from docutils                       import nodes
 from sphinx.util.logging            import getLogger
 
-from pyTooling.Common               import getFullyQualifiedName
+from pyTooling.Common               import __version__ as pyToolingVersion, getFullyQualifiedName
 from pyTooling.Decorators           import export
 from pyTooling.Exceptions           import MissingDependencyError
 
@@ -352,13 +356,14 @@ class Drawing(nodes.General, nodes.Element):
 	@classmethod
 	def FromCanvas(
 		cls,
-		canvas:        Canvas2D,
-		drawingFormat: DrawingFormat,
-		alt:           str,
+		canvas:         Canvas2D,
+		drawingFormat:  DrawingFormat,
+		alt:            str,
 		*,
-		margin:        float = 0.0,
-		location:      Nullable[str] = None,
-		**attributes:  Any
+		margin:         float = 0.0,
+		location:       Nullable[str] = None,
+		cacheDirectory: Nullable[Path] = None,
+		**attributes:   Any
 	) -> Self:
 		"""
 		Render a canvas and create the drawing's node.
@@ -375,6 +380,8 @@ class Drawing(nodes.General, nodes.Element):
 		:param alt:              The alternative text, which is the SVG image's title, too.
 		:param margin:           Optional, space around the drawing in points. Default: ``0.0``.
 		:param location:         Optional, location the warning is reported at. Default: ``None``.
+		:param cacheDirectory:   Optional, directory the PNG image is kept in. The image of an unchanged drawing is read from
+		                         there instead of being rendered again. Default: ``None``.
 		:param attributes:       Further attributes of the node.
 		:returns:                The node.
 		:raises ValueError:      If parameter 'canvas' is None.
@@ -384,15 +391,15 @@ class Drawing(nodes.General, nodes.Element):
 		                         :class:`~pyTooling.Sphinx.Drawing.DrawingFormat`.
 		:raises ValueError:      If parameter 'alt' is None.
 		:raises TypeError:       If parameter 'alt' is not of type :class:`str`.
+		:raises TypeError:       If parameter 'cacheDirectory' is not of type :class:`~pathlib.Path`.
 		:raises EmptyGroupError: If the canvas has neither a size nor children.
 		"""
 		# imported here, as this module is imported by projects without a drawing, too
-		from pyTooling.Cartesian2D                   import Size2D
-		from pyTooling.Cartesian2D.Groups            import Canvas2D
-		from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
-		from pyTooling.Cartesian2D.Render.SVG        import SVGRenderer
-		from pyTooling.Cartesian2D.Render.TikZ       import TikZRenderer
-		from pyTooling.Sphinx.Drawing                import DrawingFormat
+		from pyTooling.Cartesian2D             import Size2D
+		from pyTooling.Cartesian2D.Groups      import Canvas2D
+		from pyTooling.Cartesian2D.Render.SVG  import SVGRenderer
+		from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
+		from pyTooling.Sphinx.Drawing          import DrawingFormat
 
 		if canvas is None:
 			raise ValueError("Parameter 'canvas' is None.")
@@ -415,20 +422,18 @@ class Drawing(nodes.General, nodes.Element):
 			ex.add_note(f"Got type '{getFullyQualifiedName(alt)}'.")
 			raise ex
 
+		if cacheDirectory is not None and not isinstance(cacheDirectory, Path):
+			ex = TypeError("Parameter 'cacheDirectory' is not of type 'Path'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(cacheDirectory)}'.")
+			raise ex
+
 		svgRenderer = SVGRenderer(canvas, margin=margin, title=alt)
 		extent =      svgRenderer.Extent
 		svg =         svgRenderer.Render()
 		tikz =        TikZRenderer(canvas, margin=margin).Render()
 		png =         None
 		if drawingFormat is DrawingFormat.Raster or drawingFormat is DrawingFormat.PNG:
-			try:
-				png = MatplotlibRenderer(canvas, margin=margin).Render(MatplotlibFormat.PNG)
-			except MissingDependencyError:
-				getLogger(__name__).warning(
-					"Drawn as vector graphic, as matplotlib isn't installed. Install it with: pip install "
-					"pyTooling.Sphinx[canvas]",
-					location=location, type="pyTooling", subtype="drawing"
-				)
+			png = cls._RenderPNG(canvas, margin, svg, location, cacheDirectory)
 
 		return cls(
 			"",
@@ -440,6 +445,71 @@ class Drawing(nodes.General, nodes.Element):
 			alt=alt,
 			**attributes
 		)
+
+	@staticmethod
+	def _RenderPNG(
+		canvas:         Canvas2D,
+		margin:         float,
+		svg:            str,
+		location:       Nullable[str],
+		cacheDirectory: Nullable[Path]
+	) -> Nullable[bytes]:
+		"""
+		Render a canvas as PNG image, or read the image kept by an earlier build.
+
+		The image's file is named by a hash of the SVG image, which describes the same drawing, and of the versions of
+		pyTooling and matplotlib. If the file can't be read or written, it's warned about: the image is rendered again.
+
+		:param canvas:         The canvas.
+		:param margin:         Space around the drawing in points.
+		:param svg:            The SVG image of the canvas.
+		:param location:       Location a warning is reported at, or ``None``.
+		:param cacheDirectory: Directory the image is kept in, or ``None``.
+		:returns:              The image's content, or ``None``, if matplotlib isn't installed.
+		"""
+		from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
+
+		imageFile = None
+		try:
+			if cacheDirectory is not None:
+				hashKey =   "\n".join((svg, pyToolingVersion, version("matplotlib")))
+				imageFile = cacheDirectory / f"drawing-{sha1(hashKey.encode('utf-8'), usedforsecurity=False).hexdigest()}.png"
+				if imageFile.exists():
+					with imageFile.open("rb") as file:
+						return file.read()
+		except PackageNotFoundError:
+			imageFile = None
+		except OSError as ex:
+			getLogger(__name__).warning(
+				f"Couldn't read image file '{imageFile}': {ex.strerror}. The image is rendered again.",
+				location=location, type="pyTooling", subtype="drawing"
+			)
+
+		try:
+			png = MatplotlibRenderer(canvas, margin=margin).Render(MatplotlibFormat.PNG)
+		except MissingDependencyError:
+			getLogger(__name__).warning(
+				"Drawn as vector graphic, as matplotlib isn't installed. Install it with: pip install pyTooling.Sphinx[canvas]",
+				location=location, type="pyTooling", subtype="drawing"
+			)
+			return None
+
+		if imageFile is not None:
+			# renamed when it's complete, as another process might read it
+			temporaryFile = imageFile.with_suffix(f".{getpid()}.tmp")
+			try:
+				imageFile.parent.mkdir(parents=True, exist_ok=True)
+				with temporaryFile.open("wb") as file:
+					file.write(png)
+
+				temporaryFile.replace(imageFile)
+			except OSError as ex:
+				getLogger(__name__).warning(
+					f"Couldn't write image file '{imageFile}': {ex.strerror}. The next build renders the image again.",
+					location=location, type="pyTooling", subtype="drawing"
+				)
+
+		return png
 
 
 @export

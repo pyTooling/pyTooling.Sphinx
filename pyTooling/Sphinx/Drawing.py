@@ -51,7 +51,10 @@ too:
 
      def run(self) -> list[Node]:
        canvas = CanvasBuilder().Build(LayeredLayout().Compute(graph))
-       drawing = Drawing.FromCanvas(canvas, self.options.get("format", DrawingFormat.DEFAULT), "A graph.")
+       drawing = Drawing.FromCanvas(
+         canvas, self.options.get("format", DrawingFormat.DEFAULT), "A graph.",
+         location=self.get_location(), cacheDirectory=Path(self.env.doctreedir)
+       )
        self.set_source_info(drawing)
        return [drawing]
 
