@@ -286,7 +286,7 @@ def parseTypeNames(option: Nullable[str]) -> list[str]:
 def createSchemaGraph(
 	schema:        Schema,
 	exclude:       Nullable[Iterable[str]] = None,
-	simpleTypes:   SimpleTypes = SimpleTypes.Enumerations,
+	simpleTypes:   SimpleTypes = SimpleTypes.Boxes,
 	documentation: bool = False
 ) -> DirectedGraph:
 	"""
@@ -297,7 +297,7 @@ def createSchemaGraph(
 
 	:param schema:        The schema.
 	:param exclude:       Optional, the names or IDs of types left out. Default: ``None``.
-	:param simpleTypes:   Optional, how simple types are drawn. Default: ``SimpleTypes.Enumerations``.
+	:param simpleTypes:   Optional, how simple types are drawn. Default: ``SimpleTypes.Boxes``.
 	:param documentation: Optional, if ``True``, a type's documentation is written below its name. Default: ``False``.
 	:returns:             The graph.
 	:raises ValueError:   If parameter 'schema' is None.
@@ -461,7 +461,7 @@ class SchemaDiagram(SchemaGraph):
 		:param schemaFile:            Path of the schema to draw.
 		:returns:                     The node, whose text lists the types and their members.
 		:raises SphinxExtensionError: If there is no type to draw. |br|
-		                              Option ``:simple-types: boxes`` draws simple types, too.
+		                              Option ``:simple-types:`` or ``:exclude:`` leaves out each of them.
 		"""
 		graph = createSchemaGraph(
 			self._ReadSchema(schemaFile),
@@ -481,7 +481,7 @@ class SchemaDiagram(SchemaGraph):
 
 		if len(vertices) == 0:
 			ex = SphinxExtensionError("Schema has no type to draw.")
-			ex.add_note("Option ':simple-types: boxes' draws simple types, too.")
+			ex.add_note("Option ':simple-types:' or ':exclude:' leaves out each of them.")
 			raise ex
 
 		isDownwards = self.options.get("direction", SchemaDirection.DEFAULT) is SchemaDirection.TopToBottom

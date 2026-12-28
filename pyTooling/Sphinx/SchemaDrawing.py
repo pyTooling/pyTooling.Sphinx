@@ -63,7 +63,8 @@ from pyTooling.Graph.Layout         import EdgeRoute, GraphLayout, LayoutDirecti
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Graph.Layout.Layered import CycleBreaking, LayeredLayout, NodePlacement
 from pyTooling.MetaClasses          import ExtendedType
-from pyTooling.Sphinx.SchemaModel   import MemberKind, SchemaCompositor, SchemaMember, SchemaType, TypeKind
+from pyTooling.Sphinx.SchemaModel   import CompositorKind, MemberKind, SchemaCompositor, SchemaMember, SchemaType, \
+                                           TypeKind
 
 
 __all__ = ["SCHEMA_FONT"]
@@ -76,11 +77,11 @@ SCHEMA_FONT = Font("monospace", 9)
 class SimpleTypes(StringEnum):
 	"""How simple types are drawn, as option ``:simple-types:`` states it."""
 
-	Boxes =        "boxes"         #: Each simple type has a box.
+	Boxes =        "boxes"         #: Each simple type of the schema has a box, but no builtin type.
 	Enumerations = "enumerations"  #: An enumeration has a box, any other simple type is named in the member's row.
 	Inline =       "inline"        #: No simple type has a box: its values or restrictions are in the member's row.
 
-	DEFAULT = Enumerations         #: Without a value, only enumerations have a box.
+	DEFAULT = Boxes                #: Without a value, each simple type of the schema has a box.
 
 	def HasBox(self, schemaType: SchemaType) -> bool:
 		"""
@@ -141,14 +142,14 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 	def __init__(
 		self,
 		schemaType:    SchemaType,
-		simpleTypes:   SimpleTypes = SimpleTypes.Enumerations,
+		simpleTypes:   SimpleTypes = SimpleTypes.Boxes,
 		documentation: bool = False
 	) -> None:
 		"""
 		Initializes the box of a type by arranging its members in rows.
 
 		:param schemaType:    The type.
-		:param simpleTypes:   Optional, how simple types are drawn. Default: ``SimpleTypes.Enumerations``.
+		:param simpleTypes:   Optional, how simple types are drawn. Default: ``SimpleTypes.Boxes``.
 		:param documentation: Optional, if ``True``, the type's documentation is written below its name. Default: ``False``.
 		:raises ValueError:   If parameter 'schemaType' is None.
 		:raises TypeError:    If parameter 'schemaType' is not of type :class:`~pyTooling.Sphinx.SchemaModel.SchemaType`.
@@ -302,6 +303,8 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 		"""
 		Add a row per member and compositor, and the rows of a compositor's content.
 
+		A compositor occurring once has no occurrence, neither has an alternative of a choice: it isn't required.
+
 		:param content: The members and compositors.
 		:param indent:  Number of compositors around them.
 		"""
@@ -312,11 +315,15 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 			isAttribute =  isinstance(item, SchemaMember) and (item.Kind is MemberKind.Attribute or item.Name == "@*")
 			isSection =    indent == 0 and len(rows) > 0 and (index == 0 or (hasAttribute and not isAttribute))
 			hasAttribute = isAttribute
+			occurrence =   item.Occurrence
+			if occurrence == "required" and (
+				isinstance(item, SchemaCompositor) or getattr(item.Parent, "Kind", None) is CompositorKind.Choice
+			):
+				occurrence = ""
 
 			if isinstance(item, SchemaCompositor):
-				first =      len(rows)
-				name =       item.Kind.value if item.Name is None else f"{item.Kind.value} {item.Name}"
-				occurrence = "" if item.Occurrence == "1" else item.Occurrence
+				first = len(rows)
+				name =  item.Kind.value if item.Name is None else f"{item.Kind.value} {item.Name}"
 				rows.append(SchemaBoxRow(indent, name, "", occurrence, None, False, isSection))
 				self._AddRows(item.Content, indent + 1)
 				self._brackets.append((indent, first, len(rows) - 1))
@@ -333,7 +340,7 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 				typeName = ""
 
 			schemaType = item.Type if item.Type is not None and self._simpleTypes.HasBox(item.Type) else None
-			rows.append(SchemaBoxRow(indent, name, typeName, item.Occurrence, schemaType, True, isSection))
+			rows.append(SchemaBoxRow(indent, name, typeName, occurrence, schemaType, True, isSection))
 
 		if valueCount > self._MAXIMUM_VALUES:
 			more = f"… {valueCount - self._MAXIMUM_VALUES} more"
@@ -344,16 +351,17 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 		Return what the second column says about a member.
 
 		:param member: The member.
-		:returns:      The type's name, or the kind of an anonymous type, followed by the default value. An anonymous simple
-		               type without box, and every simple type with :attr:`SimpleTypes.Inline`, is described by its values
-		               or restrictions.
+		:returns:      The type's name, the base type of an anonymous simple type, or the kind of any other anonymous type,
+		               followed by the default value. An anonymous simple type without box, and every simple type with
+		               :attr:`SimpleTypes.Inline`, is described by its values or restrictions.
 		"""
 		schemaType = member.Type
 		text =       member.TypeName
 		if member.Kind is MemberKind.Restriction:
 			text = self._Shorten(text)
 		elif schemaType is not None and self._simpleTypes.HasBox(schemaType):
-			text = text or schemaType.Kind.value
+			isSimple = schemaType.Kind is TypeKind.SimpleType or schemaType.Kind is TypeKind.Value
+			text =     text or (schemaType.BaseName if isSimple else "") or schemaType.Kind.value
 		elif schemaType is not None and (self._simpleTypes is SimpleTypes.Inline or text == ""):
 			text = self._Describe(schemaType)
 

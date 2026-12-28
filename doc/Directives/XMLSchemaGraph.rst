@@ -51,10 +51,12 @@ The next example is drawn from :download:`Shapes.xsd <XMLSchemaGraph/Shapes.xsd>
 
   * the name, starting with ``@`` for an attribute; ``text()`` is the text of an element, and ``*`` any other element;
   * the type, followed by the default value; for any other element or attribute, the namespaces it may have;
-  * the number of occurrences: ``1``, ``0..1`` for something optional, or ``1..*`` without an upper limit.
+  * the number of occurrences: ``required`` for once, ``optional`` for at most once, otherwise a range, e.g. ``1..*``
+    without an upper limit.
 
 * A **sequence**, **choice** or **all** is a row of its own, and a bracket holds its elements. A sequence that occurs
-  once isn't written. The name of a group follows, if the elements are taken from a group.
+  once isn't written. An alternative of a choice, which occurs once, has no number of occurrences. The name of a group
+  follows, if the elements are taken from a group.
 * The row ``extends`` or ``restricts`` names the **base type**, and its edge has a hollow arrowhead. A type extending
   another one lists only the attributes and elements it adds.
 * A **dot** at a row's end is the start of an edge. A **ring** states that the type isn't drawn, because an option left
@@ -150,7 +152,8 @@ Directive Reference
 
    .. rst:directive:option:: simple-types: boxes | enumerations | inline
 
-      Which simple types have a box: each of them, the enumerations, or none. Default: ``enumerations``.
+      Which simple types of the schema have a box: each of them, the enumerations, or none. A builtin type like
+      ``xsd:string`` never has one. Default: ``boxes``.
 
    .. rst:directive:option:: documentation
 

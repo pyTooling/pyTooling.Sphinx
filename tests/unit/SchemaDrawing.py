@@ -74,7 +74,7 @@ class Boxes(Testcase):
 		SchemaMember(MemberKind.Element, "aMember", "aType", minimum=0, parent=schemaType)
 		box = SchemaBox(schemaType)
 
-		self.assertAlmostEqual((7 + 2 + 5 + 2 + 4) * 5.4 + 14.4, box.Size.Width)
+		self.assertAlmostEqual((7 + 2 + 5 + 2 + 8) * 5.4 + 14.4, box.Size.Width)
 		self.assertAlmostEqual(17.1 + 13.5, box.Size.Height)
 		self.assertAlmostEqual(9 * 5.4 + 7.2, box.TypeColumn)
 		self.assertAlmostEqual(17.1 + 6.75, box.RowPosition(0))
@@ -156,7 +156,32 @@ class Boxes(Testcase):
 		schemaType = SchemaType("t", "t", TypeKind.Object)
 		SchemaMember(MemberKind.Element, "a", "", union, parent=schemaType)
 
-		self.assertEqual("number | string {[a-z]} | strin…", SchemaBox(schemaType).Rows[0].TypeName)
+		box = SchemaBox(schemaType, SimpleTypes.Enumerations)
+		self.assertEqual("number | string {[a-z]} | strin…", box.Rows[0].TypeName)
+
+	@testcase("Anonymous types")
+	def Anonymous(self) -> None:
+		"""
+		An anonymous type is written as its base type, if it's a simple type, otherwise as its kind.
+
+		Creates a member per anonymous type, and checks its row.
+		"""
+		for kind, baseName, text in (
+			(TypeKind.SimpleType,  "xsd:string", "xsd:string"),
+			(TypeKind.Value,       "string",     "string"),
+			(TypeKind.Value,       "",           "value"),
+			(TypeKind.Enumeration, "string",     "enumeration"),
+			(TypeKind.ComplexType, "Base",       "complexType")
+		):
+			with self.subTest(kind=kind, baseName=baseName):
+				anonymous = SchemaType("a", "a", kind)
+				if baseName != "":
+					anonymous.DeriveFrom(DerivationKind.Restriction, baseName)
+
+				schemaType = SchemaType("t", "t", TypeKind.Object)
+				SchemaMember(MemberKind.Element, "a", "", anonymous, parent=schemaType)
+
+				self.assertEqual(text, SchemaBox(schemaType).Rows[0].TypeName)
 
 	@testcase("Types with box")
 	def HasBox(self) -> None:
@@ -242,7 +267,7 @@ class Drawings(Testcase):
 	@testcase("Texts")
 	def Texts(self) -> None:
 		"""
-		Every name, type and occurrence is written.
+		Every name, type and occurrence is written, but an alternative of a choice isn't required.
 
 		Draws the schema in both directions and checks the texts of the abstract type 'tree'.
 		"""
@@ -253,8 +278,8 @@ class Drawings(Testcase):
 
 				start = texts.index("«abstract complexType»") - 1
 				self.assertListEqual(
-					["tree", "«abstract complexType»", "choice", "0..*", "Tree", "tree", "1", "Color", "color", "1"],
-					texts[start:start + 10]
+					["tree", "«abstract complexType»", "choice", "0..*", "Tree", "tree", "Color", "color"],
+					texts[start:start + 8]
 				)
 
 	@testcase("Dots, rings and loops")

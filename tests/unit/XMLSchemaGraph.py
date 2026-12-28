@@ -129,13 +129,13 @@ class TestReport(SchemaTestcase):
 		"""
 		self._AssertRows(
 			"testsuite",
-			(0, "@name",          "xsd:string",             "1"),
-			(0, "@tests",         "xsd:nonNegativeInteger", "0..1"),
-			(0, "@duration",      "xsd:float",              "0..1"),
+			(0, "@name",          "xsd:string",             "required"),
+			(0, "@tests",         "xsd:nonNegativeInteger", "optional"),
+			(0, "@duration",      "xsd:float",              "optional"),
 			(0, "sequence names", "",                       ""),
-			(1, "Title",          "xsd:string",             "0..1"),
-			(1, "Summary",        "xsd:string",             "0..1"),
-			(1, "Description",    "preservingstring",       "0..1"),
+			(1, "Title",          "xsd:string",             "optional"),
+			(1, "Summary",        "xsd:string",             "optional"),
+			(1, "Description",    "preservingstring",       "optional"),
 			(0, "Testsuite",      "testsuite",              "0..*"),
 			(0, "Testcase",       "testcase",               "0..*")
 		)
@@ -242,11 +242,11 @@ class Details(SchemaTestcase):
 		self._AssertRows(
 			"<Drawing>",
 			(0, "text()",  "mixed",       ""),
-			(0, "Drawing", "Drawing",     "0..1"),
-			(0, "Any",     "xsd:anyType", "1"),
+			(0, "Drawing", "Drawing",     "optional"),
+			(0, "Any",     "xsd:anyType", "required"),
 			(0, "Page",    "complexType", "1..2")
 		)
-		self._AssertRows("<Drawing>/Page", (0, "@size", "either", "0..1"))
+		self._AssertRows("<Drawing>/Page", (0, "@size", "either", "optional"))
 		self._AssertRows("<Count>", (0, "xsd:integer", "", ""))
 
 	@testcase("Default, fixed value and wildcard")
@@ -258,10 +258,10 @@ class Details(SchemaTestcase):
 		"""
 		self._AssertRows(
 			"shape",
-			(0, "@fill", "color = #FFFFFF",         "0..1"),
-			(0, "@unit", "xsd:string = mm (fixed)", "0..1"),
+			(0, "@fill", "color = #FFFFFF",         "optional"),
+			(0, "@unit", "xsd:string = mm (fixed)", "optional"),
 			(0, "@*",    "##other",                 "0..*"),
-			(0, "Label", "xsd:string",              "0..1")
+			(0, "Label", "xsd:string",              "optional")
 		)
 		self.assertEqual("«abstract complexType»", SchemaBox(self._Type("shape")).KindLabel)
 
@@ -269,20 +269,21 @@ class Details(SchemaTestcase):
 	def Derivation(self) -> None:
 		"""
 		An extending type has only the members it adds, a restricting type all of its members.
+		An alternative of a choice isn't required.
 
 		Checks the rows of 'circle', 'same', which adds nothing, 'plain', and the text of 'price'.
 		"""
 		self._AssertRows(
 			"circle",
 			(0, "extends", "shape",       ""),
-			(0, "@line",   "enumeration", "0..1"),
+			(0, "@line",   "enumeration", "optional"),
 			(0, "choice",  "",            "1..*"),
-			(1, "Radius",  "price",       "1"),
-			(1, "*",       "##other",     "1")
+			(1, "Radius",  "price",       ""),
+			(1, "*",       "##other",     "")
 		)
 		self._AssertRows("same", (0, "extends", "circle", ""))
-		self._AssertRows("plain", (0, "restricts", "shape", ""), (0, "@unit", "xsd:string = mm (fixed)", "0..1"))
-		self._AssertRows("price", (0, "@currency", "xsd:string", "0..1"), (0, "text()", "xsd:decimal", ""))
+		self._AssertRows("plain", (0, "restricts", "shape", ""), (0, "@unit", "xsd:string = mm (fixed)", "optional"))
+		self._AssertRows("price", (0, "@currency", "xsd:string", "optional"), (0, "text()", "xsd:decimal", ""))
 		self.assertIs(DerivationKind.Extension, self._Type("circle").Derivation)
 		self.assertIs(self._Type("shape"), self._Type("circle").BaseType)
 
@@ -348,7 +349,7 @@ class Details(SchemaTestcase):
 
 			for schemaType, (value, text) in zip(schema.Types, values):
 				with self.subTest(targetNamespace=targetNamespace, value=value):
-					self.assertListEqual([("*", text, "1")], [row[1:4] for row in SchemaBox(schemaType).Rows])
+					self.assertListEqual([("*", text, "required")], [row[1:4] for row in SchemaBox(schemaType).Rows])
 
 	@testcase("Parameter checks")
 	def Parameters(self) -> None:

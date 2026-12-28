@@ -1240,7 +1240,7 @@ class SchemaGraphRendering(Project):
 		self.assertEqual(1, len(drawings))
 		self.assertEqual("Diagram of TestReport-v0.1.xsd", drawings[0]["alt"])
 		self.assertIs(DrawingFormat.Auto, drawings[0]["format"])
-		self.assertIn("testsuite «complexType»\n  @name  xsd:string  1\n", drawings[0]["text"])
+		self.assertIn("testsuite «complexType»\n  @name  xsd:string  required\n", drawings[0]["text"])
 
 	@testcase("Options")
 	def Options(self) -> None:
@@ -1287,7 +1287,7 @@ class SchemaGraphRendering(Project):
 			(":depth: 1",       "xmlschema-graph: Option ':depth:' without option ':start:' is ignored."),
 			(":start: unknown", "ValueError: Parameter 'start' names a type, which isn't in the graph."),
 			(
-				":exclude: TestReport, testreport, testsuite, testcase, status",
+				":exclude: TestReport, testreport, testsuite, testcase, status, preservingstring",
 				"SphinxExtensionError: Schema has no type to draw."
 			),
 		):
