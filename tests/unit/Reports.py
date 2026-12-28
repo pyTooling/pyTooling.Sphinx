@@ -44,6 +44,7 @@ from pyTooling.Sphinx.DependencyTable import ReplaceFoldedDependencies, ReplaceO
 from pyTooling.Sphinx.ExternalLink    import AddDownloadSizes, MarkDownloadLinks, MarkExternalLinks, \
                                              MarkIntersphinxLinks
 from pyTooling.Sphinx.GitHubMarkdown  import RasterizeShieldsBadges
+from pyTooling.Sphinx.Picture         import PutPicturesOnLandscapePages, ReplacePictures
 from pyTooling.Sphinx.Tree            import RemoveTreeLegends
 from pyTooling.Sphinx.UnicodeTable    import RemoveUnicodeGlyphs
 from pyTooling.Sphinx.Unittest        import UnittestSummary
@@ -145,10 +146,9 @@ class Registration(ReportProject):
 		)
 		self.assertEqual(
 			[
-				FixLatexTableWidths, RemoveTreeLegends, ReplaceFoldedDependencies, ReplaceOverrideNotes,
-				RemoveUnicodeGlyphs, RasterizeShieldsBadges, ReplaceCanvasDrawings, MarkExternalLinks, MarkIntersphinxLinks,
-				MarkDownloadLinks,
-				AddDownloadSizes
+				ReplacePictures, PutPicturesOnLandscapePages, FixLatexTableWidths, RemoveTreeLegends,
+				ReplaceFoldedDependencies, ReplaceOverrideNotes, RemoveUnicodeGlyphs, RasterizeShieldsBadges,
+				ReplaceCanvasDrawings, MarkExternalLinks, MarkIntersphinxLinks, MarkDownloadLinks, AddDownloadSizes
 			],
 			[call.args[0] for call in app.add_post_transform.call_args_list]
 		)

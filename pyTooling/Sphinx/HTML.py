@@ -43,9 +43,8 @@ from pyTooling.Decorators  import export
 from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescription, TreeItem, TreeLabel, \
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
-                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, \
-                                  OverrideJustification, OverrideNote, CanvasDrawing, ZoomContainer, visitFunc, \
-                                  departFunc
+                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, ZoomContainer, \
+                                  OverrideJustification, OverrideNote, CanvasDrawing, Picture, visitFunc, departFunc
 
 
 __all__ = [
@@ -53,7 +52,8 @@ __all__ = [
 	"translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation", "translateCoverageListing",
 	"translateDocCoverageListing", "translateCopyButton", "translateEmoji", "translateTaskListCheckbox",
 	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateLicenseFinding",
-	"translateOverrideJustification", "translateCanvasDrawing", "translateZoomContainer", "COPY_ICONS"
+	"translateZoomContainer",
+	"translateOverrideJustification", "translateCanvasDrawing", "translatePicture", "COPY_ICONS"
 ]
 
 _SVG = (
@@ -845,6 +845,49 @@ def depart_CanvasDrawing(translator: HTML5Translator, node: CanvasDrawing) -> No
 
 translateCanvasDrawing: tuple[visitFunc, departFunc] = (visit_CanvasDrawing, depart_CanvasDrawing)
 """Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.CanvasDrawing` in HTML."""
+
+
+@export
+def visit_Picture(translator: HTML5Translator, node: Picture) -> None:
+	"""
+	Write a finished drawing in HTML, completely: a ``<div>`` element holding the inline SVG image, or an ``<img>``
+	element showing the PNG image.
+
+	The element has the CSS class ``pytooling-picture``. A drawing wider than the page's content scrolls horizontally
+	instead of overflowing it.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The drawing.
+	:raises SkipNode:  Always, so the node's children aren't visited.
+	"""
+	# pyTooling.Sphinx.Picture imports this module
+	from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
+	from pyTooling.Sphinx.Picture         import writeRasterImage
+
+	translator.body.append(translator.starttag(node, "div", "", CLASS="pytooling-picture", style="overflow-x: auto;"))
+	if (source := writeRasterImage(translator.builder, node)) is None:
+		translator.body.append(SVGRenderer(node["canvas"], title=node["alt"]).Render())
+	else:
+		style = f"width: {node['canvas'].Size.Width:g}pt; max-width: none;"
+		translator.body.append(f"<img src=\"{source}\" alt=\"{translator.attval(node['alt'])}\" style=\"{style}\" />")
+
+	translator.body.append("</div>\n")
+
+	raise nodes.SkipNode
+
+
+@export
+def depart_Picture(translator: HTML5Translator, node: Picture) -> None:
+	"""
+	Close a finished drawing in HTML, which writes nothing: :func:`visit_Picture` wrote it all.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The drawing.
+	"""
+
+
+translatePicture: tuple[visitFunc, departFunc] = (visit_Picture, depart_Picture)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.Picture` in HTML."""
 
 
 @export

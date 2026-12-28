@@ -38,17 +38,18 @@ from textwrap                  import dedent
 
 from docutils                  import nodes
 from pygments.formatters.latex import escape_tex
+from sphinx.util.logging       import getLogger
 from sphinx.writers.latex      import LaTeXTranslator
 
 from pyTooling.Decorators      import export
 from pyTooling.Sphinx.Node     import COVERAGE_STATES, DOCUMENTATION_STATES, CoverageListing, DocCoverageListing, \
                                       Landscape, LineBreak, ReportIndentation, TaskListCheckbox, CanvasDrawing, \
-                                      visitFunc, departFunc
+                                      Picture, visitFunc, departFunc
 
 
 __all__ = [
 	"translateLandscape", "translateCoverageListing", "translateDocCoverageListing",
-	"translateTaskListCheckbox", "translateLineBreak", "translateCanvasDrawing", "COVERAGE_MARKERS",
+	"translateTaskListCheckbox", "translateLineBreak", "translateCanvasDrawing", "translatePicture", "COVERAGE_MARKERS",
 	"DOCUMENTATION_MARKERS", "TAB_WIDTH"
 ]
 
@@ -359,3 +360,59 @@ def depart_CanvasDrawing(translator: LaTeXTranslator, node: CanvasDrawing) -> No
 
 translateCanvasDrawing: tuple[visitFunc, departFunc] = (visit_CanvasDrawing, depart_CanvasDrawing)
 """Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.CanvasDrawing` in LaTeX."""
+
+
+@export
+def visit_Picture(translator: LaTeXTranslator, node: Picture) -> None:
+	"""
+	Write a finished drawing in LaTeX, completely: a ``tikzpicture``, or ``\\sphinxincludegraphics`` including the PNG
+	image.
+
+	A drawing wider than the line is scaled down to the line width, and a drawing higher than 85 % of the page's height
+	to that height; a smaller one keeps its size. The first TikZ picture adds LaTeX package ``tikz`` to the document.
+	Format ``svg`` is warned about, and written as TikZ picture, as LaTeX can't include an SVG image.
+
+	:param translator: The LaTeX translator writing the document.
+	:param node:       The drawing.
+	:raises SkipNode:  Always, so the node's children aren't visited.
+	"""
+	# pyTooling.Sphinx.Picture imports this module
+	from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
+	from pyTooling.Sphinx.Picture          import PictureFormat, writeRasterImage
+
+	if node["format"] is PictureFormat.SVG:
+		getLogger(__name__).warning(
+			"LaTeX can't include an SVG image: drawn as TikZ picture. Use format 'auto' or 'vector'.",
+			location=node, type="pyTooling", subtype="picture"
+		)
+
+	target = translator.hypertarget_to(node, anchor=True) if len(node["ids"]) > 0 else ""
+	if (source := writeRasterImage(translator.builder, node)) is None:
+		packages = translator.elements["packages"]
+		if all(name != "tikz" for name, _ in packages):
+			packages.append(("tikz", None))
+
+		width =  r"\ifdim\width>\linewidth\linewidth\else\width\fi"
+		height = r"\ifdim\totalheight>0.85\vsize 0.85\vsize\else\totalheight\fi"
+		tikz =   TikZRenderer(node["canvas"]).Render()
+		translator.body.append(
+			f"\n\\noindent{target}\\resizebox*{{!}}{{{height}}}{{\\resizebox{{{width}}}{{!}}{{%\n{tikz}%\n}}}}\n\n"
+		)
+	else:
+		translator.body.append(f"\n\\noindent{target}\\sphinxincludegraphics{{{source}}}\n\n")
+
+	raise nodes.SkipNode
+
+
+@export
+def depart_Picture(translator: LaTeXTranslator, node: Picture) -> None:
+	"""
+	Close a finished drawing in LaTeX, which writes nothing: :func:`visit_Picture` wrote it all.
+
+	:param translator: The LaTeX translator writing the document.
+	:param node:       The drawing.
+	"""
+
+
+translatePicture: tuple[visitFunc, departFunc] = (visit_Picture, depart_Picture)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.Picture` in LaTeX."""

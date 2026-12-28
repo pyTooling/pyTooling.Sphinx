@@ -23,6 +23,10 @@ Version 1.x (2026)
    * Module :mod:`pyTooling.Sphinx.Picture` holds the options shared by the directives drawing a picture, also of
      other extensions: ``PictureFormat`` for ``:format:``, and ``LegendPosition`` for ``:legend:`` with the four
      corners as new positions.
+   * New node :class:`~pyTooling.Sphinx.Node.Picture` for a finished drawing of :mod:`pyTooling.Cartesian2D`, e.g. a
+     laid out graph, which a directive of another extension returns: inline SVG or PNG in HTML, TikZ or PNG in LaTeX -
+     a wide drawing on a landscape page -, and a text in other formats. The other extension registers it by
+     :func:`~pyTooling.Sphinx.Picture.registerPictures`.
 
    * Directive :ref:`pytooling:zoom-box <DIR/ZoomBox>` puts any content into a box, which a reader of the HTML page
      zooms and moves, e.g. a large drawing or table: with buttons, mouse, keyboard or touch screen, in full size, and

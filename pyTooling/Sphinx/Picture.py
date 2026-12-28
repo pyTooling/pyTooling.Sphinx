@@ -29,19 +29,62 @@
 # ==================================================================================================================== #
 #
 """
-Options shared by the directives drawing a picture: its format, and the position of its legend.
+Pictures of directives, also of other extensions: registering the node of a finished drawing, and the options these
+directives share.
 
-A picture is e.g. a badge of :mod:`pyTooling.Sphinx.Shields`, or a graph drawn by an extension using pyTooling.Sphinx.
 Every directive reads option ``:format:`` as :class:`PictureFormat`, and option ``:legend:`` as :class:`LegendPosition`,
 so the options have the same values everywhere. A directive, whose legend can't be in a corner, reads the position by
 :func:`legendAboveOrBelow`.
+
+A directive drawing with :mod:`pyTooling.Cartesian2D` - e.g. a graph laid out by :mod:`pyTooling.Graph.Layout` -
+returns a :class:`~pyTooling.Sphinx.Node.Picture` holding the drawing. Its extension registers the node and its
+transforms by :func:`registerPictures`, whether the extension ``pyTooling.Sphinx`` is loaded or not:
+
+.. code-block:: python
+
+   from pyTooling.Sphinx.Node    import Picture
+   from pyTooling.Sphinx.Picture import PictureFormat, registerPictures
+
+   class GraphDirective(SphinxDirective):
+     option_spec = {"format": PictureFormat.Parse}
+
+     def run(self) -> list[Node]:
+       canvas = CanvasBuilder().Build(LayeredLayout().Compute(graph))
+       return [Picture("", canvas=canvas, format=self.options.get("format", PictureFormat.DEFAULT), alt="A graph.")]
+
+   def setup(sphinx: Sphinx) -> dict[str, Any]:
+     registerPictures(sphinx)
+     sphinx.add_directive("graph", GraphDirective)
 """
-from __future__           import annotations
+from __future__                        import annotations
 
-from typing               import Optional as Nullable
+from hashlib                           import sha1
+from pathlib                           import Path
+from posixpath                         import join as joinPosixPath
+from typing                            import Any, Optional as Nullable
 
-from pyTooling.Common     import StringEnum
-from pyTooling.Decorators import export
+from docutils                          import nodes
+from sphinx.application                import Sphinx
+from sphinx.builders                   import Builder
+from sphinx.transforms.post_transforms import SphinxPostTransform
+from sphinx.util.docutils              import is_node_registered
+from sphinx.util.logging               import getLogger
+
+from pyTooling.Common                  import StringEnum
+from pyTooling.Decorators              import export
+from pyTooling.Exceptions              import MissingDependencyError
+from pyTooling.Sphinx.HTML             import translatePicture as translatePictureAsHTML
+from pyTooling.Sphinx.LaTeX            import translatePicture as translatePictureAsLaTeX
+from pyTooling.Sphinx.Node             import Landscape, Picture
+
+
+__all__ = ["LINE_WIDTH", "MINIMUM_SCALE"]
+
+LINE_WIDTH = 450.0
+"""Width of a line in LaTeX in points, on A4 paper with Sphinx' margins."""
+
+MINIMUM_SCALE = 0.6
+"""The smallest factor a picture is scaled down by to fit a line, before LaTeX puts it on a landscape page."""
 
 
 @export
@@ -99,3 +142,126 @@ def legendAboveOrBelow(option: Nullable[str]) -> LegendPosition:
 		return position
 
 	raise ValueError(f"The legend can't be in a corner: '{option}'. Use 'top', 'bottom' or 'none'.")
+
+
+@export
+def writeRasterImage(builder: Builder, node: Picture) -> Nullable[str]:
+	"""
+	Write a drawing's PNG image into the builder's image directory, if its format is a raster format.
+
+	The file is named by a hash of its content, and written only if no file of that name exists: an unchanged picture is
+	written once. Without matplotlib - the extra ``canvas`` -, the picture is warned about, and drawn as vector picture.
+
+	:param builder: The builder writing the document.
+	:param node:    The drawing.
+	:returns:       The image file's path relative to the page, with ``/`` as separator, or ``None`` for a vector picture.
+	"""
+	if node["format"] is not PictureFormat.Raster and node["format"] is not PictureFormat.PNG:
+		return None
+
+	from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
+
+	try:
+		content = MatplotlibRenderer(node["canvas"]).Render(MatplotlibFormat.PNG)
+	except MissingDependencyError:
+		getLogger(__name__).warning(
+			"Drawn as vector picture, as matplotlib isn't installed. Install it with: pip install pyTooling.Sphinx[canvas]",
+			location=node, type="pyTooling", subtype="picture"
+		)
+		return None
+
+	fileName =  f"picture-{sha1(content, usedforsecurity=False).hexdigest()}.png"
+	imageFile = Path(builder.outdir) / builder.imagedir / fileName
+	if not imageFile.exists():
+		imageFile.parent.mkdir(parents=True, exist_ok=True)
+		with imageFile.open("wb") as file:
+			file.write(content)
+
+	return joinPosixPath(builder.imgpath, fileName)
+
+
+@export
+class ReplacePictures(SphinxPostTransform):
+	"""
+	A post-transform replacing finished drawings by a text, in the output formats that get no image of them: text, manual
+	pages and Texinfo.
+
+	A drawing with attribute ``text`` becomes a literal block of this text. Any other becomes a paragraph
+	``[image: <alternative text>]``, as text and manual pages write an image.
+	"""
+
+	default_priority = 200                         #: Priority among the post-transforms.
+	formats =          ("text", "man", "texinfo")  #: Output formats the transform runs for.
+
+	def run(self, **kwargs: Any) -> None:
+		"""
+		Replace every drawing.
+
+		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
+		"""
+		for picture in list(self.document.findall(Picture)):
+			if (text := picture.get("text", "")) == "":
+				picture.replace_self(nodes.paragraph("", f"[image: {picture['alt']}]"))
+			else:
+				picture.replace_self(nodes.literal_block(text, text))
+
+
+@export
+class PutPicturesOnLandscapePages(SphinxPostTransform):
+	"""
+	A post-transform putting finished drawings on landscape pages of their own in LaTeX.
+
+	A drawing's attribute ``landscape`` states whether it gets a landscape page. Without it, a drawing gets one, if it's
+	wider than high, and had to be scaled below :data:`MINIMUM_SCALE` to fit a line of :data:`LINE_WIDTH`. A drawing in a
+	figure is put there with the figure's caption.
+
+	The landscape page is a :class:`~pyTooling.Sphinx.Node.Landscape` container, which the extension ``pyTooling.Sphinx``
+	registers. Without that extension, attribute ``landscape`` is warned about.
+	"""
+
+	default_priority = 200          #: Priority among the post-transforms.
+	formats =          ("latex", )  #: Output formats the transform runs for.
+
+	def run(self, **kwargs: Any) -> None:
+		"""
+		Put every wide drawing into a landscape container.
+
+		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
+		"""
+		isRegistered = is_node_registered(Landscape)
+		for picture in list(self.document.findall(Picture)):
+			if (landscape := picture.get("landscape", None)) is None:
+				size =      picture["canvas"].Size
+				landscape = size.Width > size.Height and LINE_WIDTH / size.Width < MINIMUM_SCALE and isRegistered
+
+			if not landscape:
+				continue
+			elif not isRegistered:
+				getLogger(__name__).warning(
+					"No landscape page: extension 'pyTooling.Sphinx' isn't loaded.",
+					location=picture, type="pyTooling", subtype="picture"
+				)
+				continue
+
+			content =   picture.parent if isinstance(picture.parent, nodes.figure) else picture
+			container = Landscape()
+			content.parent.replace(content, container)
+			container += content
+
+
+@export
+def registerPictures(sphinx: Sphinx) -> None:
+	"""
+	Register the node of a finished drawing and its transforms with Sphinx, unless they are registered.
+
+	The extension ``pyTooling.Sphinx`` does it itself. An extension using the node calls this function in its ``setup``,
+	so its pictures don't depend on the extensions ``conf.py`` loads, and on their order.
+
+	:param sphinx: The Sphinx application to register with.
+	"""
+	if Picture.__name__ in sphinx.registry.translation_handlers.get("html", {}):
+		return
+
+	sphinx.add_node(Picture, html=translatePictureAsHTML, latex=translatePictureAsLaTeX)
+	sphinx.add_post_transform(ReplacePictures)
+	sphinx.add_post_transform(PutPicturesOnLandscapePages)

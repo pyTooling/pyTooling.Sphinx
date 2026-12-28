@@ -260,7 +260,8 @@ NODES: tuple[RegisteredNode, ...] = (
 The nodes the extension registers, each with its visitors per output format.
 
 A format without visitors of its own - e.g. LaTeX for the tree's nodes - writes a node with the visitors of its
-base-class.
+base-class. The node of a finished drawing isn't listed: other extensions use it, too, so it's registered by
+:func:`~pyTooling.Sphinx.Picture.registerPictures`.
 """
 
 
@@ -1089,6 +1090,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                               MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
 	                                               AddDownloadSizes, checkExternalLinkConfiguration
 	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
+	from pyTooling.Sphinx.Picture           import registerPictures
 	from pyTooling.Sphinx.Roles             import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
 	                                               doiRole, pythonCodeRole, styleRole
 	from pyTooling.Sphinx.Shields           import Shields, checkVectorBadges
@@ -1149,6 +1151,9 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 			sphinx.add_node(registeredNode["node"], html=registeredNode["html"], latex=registeredNode["latex"])
 		else:
 			sphinx.add_node(registeredNode["node"], html=registeredNode["html"])
+
+	# another extension might have registered them already
+	registerPictures(sphinx)
 
 	# the report tables are put into 'Landscape' nodes, whose LaTeX environment is package 'pdflscape''s
 	sphinx.add_latex_package("pdflscape")

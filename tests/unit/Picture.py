@@ -29,12 +29,21 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for :mod:`pyTooling.Sphinx.Picture`: the options shared by the directives drawing a picture.
+Unit tests for :mod:`pyTooling.Sphinx.Picture`: the options shared by the directives drawing a picture, and the node
+of a finished drawing.
 """
+from pathlib                  import Path
+from textwrap                 import dedent
+from unittest.mock            import patch
+
+from pyTooling.Testing        import Testcase, testsuite, testcase
+
+from pyTooling.Sphinx.Node    import Picture
 from pyTooling.Sphinx.Picture import LegendPosition, PictureFormat, legendAboveOrBelow
 from pyTooling.Sphinx.Shields import ShieldFormat
 from pyTooling.Sphinx.Tree    import LegendPosition as TreeLegendPosition
-from pyTooling.Testing        import Testcase, testsuite, testcase
+
+from tests.unit.Extension     import Project
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -152,3 +161,321 @@ class Legend(Testcase):
 			legendAboveOrBelow("left")
 
 		self.assertEqual("'left' is not a valid LegendPosition.", str(context.exception))
+
+
+#: A :file:`conf.py` with an extension, whose directive ``rectangle`` draws a rectangle of the given width and height.
+CONF = dedent("""\
+	from docutils                      import nodes
+	from docutils.parsers.rst          import Directive, directives
+
+	from pyTooling.Cartesian2D         import Point2D, Size2D
+	from pyTooling.Cartesian2D.Drawing import Rectangle
+	from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
+
+	from pyTooling.Sphinx.Node         import Picture
+	from pyTooling.Sphinx.Picture      import PictureFormat, registerPictures
+
+
+	class RectangleDirective(Directive):
+		required_arguments = 2
+		option_spec = {
+			"format":       PictureFormat.Parse,
+			"text":         directives.unchanged,
+			"caption":      directives.unchanged,
+			"name":         directives.unchanged,
+			"landscape":    directives.flag,
+			"no-landscape": directives.flag,
+		}
+
+		def run(self):
+			width, height = map(float, self.arguments)
+			canvas = Canvas2D(YAxisDirection.Down, Size2D(width, height), [
+				Rectangle(Point2D(1, 1), Point2D(width - 1, 1), Point2D(width - 1, height - 1), Point2D(1, height - 1))
+			])
+			picture = Picture(
+				"", canvas=canvas, format=self.options.get("format", PictureFormat.DEFAULT), alt="A <rectangle>.",
+				classes=["test"]
+			)
+			picture.source, picture.line = self.state_machine.get_source_and_line(self.lineno)
+			if "text" in self.options:
+				picture["text"] = self.options["text"]
+
+			if "landscape" in self.options or "no-landscape" in self.options:
+				picture["landscape"] = "landscape" in self.options
+
+			result = picture
+			if "caption" in self.options:
+				result = nodes.figure("", picture)
+				result += nodes.caption("", self.options["caption"])
+
+			self.add_name(result)
+			return [result]
+
+
+	def setup(sphinx):
+		registerPictures(sphinx)
+		sphinx.add_directive("rectangle", RectangleDirective)
+""")
+
+
+class PictureProject(Project):
+	"""Base-class of the testcases building a document with directive ``rectangle``."""
+
+	def _draw(self, arguments: str = "100 50", options: str = "", builder: str = "html", conf: str = "") -> str:
+		"""
+		Build a document with the directive in line 4, and return the output.
+
+		:param arguments: Optional, width and height. Default: ``"100 50"``.
+		:param options:   Optional, the option lines, each ending in a line break. Default: ``""``.
+		:param builder:   Optional, name of the builder. Default: ``"html"``.
+		:param conf:      Optional, Python code appended to :file:`conf.py`. Default: ``""``.
+		:returns:         The page or document.
+		"""
+		self._build(f"Index\n#####\n\n.. rectangle:: {arguments}\n{options}", builder, conf=f"{CONF}{conf}")
+
+		pattern = {"html": "index.html", "latex": "*.tex", "text": "index.txt"}[builder]
+		return next((self._path / "build" / builder).glob(pattern)).read_text(encoding="utf-8")
+
+	def _images(self, directory: str = "html/_images") -> list[Path]:
+		"""
+		Return the PNG images of the drawings.
+
+		:param directory: Optional, the directory below the build directory holding them. Default: ``"html/_images"``.
+		:returns:         The files.
+		"""
+		return list((self._path / "build" / directory).glob("picture-*.png"))
+
+
+@testsuite("Picture in HTML")
+class HTML(PictureProject):
+	"""A finished drawing in HTML."""
+
+	@testcase("Vector")
+	def Vector(self) -> None:
+		"""
+		Every format but the raster formats is an inline SVG image.
+
+		Builds each format, and checks the element, the title and that there is no image file.
+		"""
+		for pictureFormat in ("auto", "vector", "svg"):
+			with self.subTest(format=pictureFormat):
+				html = self._draw(options=f"   :format: {pictureFormat}\n")
+
+				self.assertEqual([], self._warningLines())
+				self.assertIn('<div class="test pytooling-picture" style="overflow-x: auto;">', html)
+				self.assertIn("<title>A &lt;rectangle&gt;.</title>", html)
+				self.assertEqual([], self._images())
+
+	@testcase("Raster")
+	def Raster(self) -> None:
+		"""
+		A raster format is a PNG image, shown in the drawing's size.
+
+		Builds both formats, and checks the element and the image file.
+		"""
+		for pictureFormat in ("raster", "png"):
+			with self.subTest(format=pictureFormat):
+				html = self._draw(options=f"   :format: {pictureFormat}\n")
+
+				self.assertEqual([], self._warningLines())
+				images = self._images()
+				self.assertEqual(1, len(images))
+				self.assertEqual(b"\x89PNG", images[0].read_bytes()[:4])
+				self.assertIn(
+					f'<img src="_images/{images[0].name}" alt="A &lt;rectangle&gt;." '
+					'style="width: 100pt; max-width: none;" />',
+					html
+				)
+				self.assertNotIn("<svg xmlns", html)
+
+	@testcase("Without matplotlib")
+	def MissingDependency(self) -> None:
+		"""
+		Without matplotlib, a raster image is warned about, and drawn as vector picture.
+
+		Builds a raster image with matplotlib hidden, and checks the warning and the SVG image.
+		"""
+		with patch.dict("sys.modules", {"matplotlib": None}):
+			html = self._draw(options="   :format: raster\n")
+
+		self.assertEqual(
+			[
+				"src/index.rst:4: WARNING: Drawn as vector picture, as matplotlib isn't installed. Install it with: "
+				"pip install pyTooling.Sphinx[canvas] [pyTooling.picture]"
+			],
+			self._warningLines()
+		)
+		self.assertIn("<svg", html)
+
+	@testcase("Target")
+	def Target(self) -> None:
+		"""
+		A drawing with a name is the target of a reference.
+
+		Builds a named drawing and checks its 'id'.
+		"""
+		self.assertIn('<div class="test pytooling-picture" id="box" style=', self._draw(options="   :name: box\n"))
+
+
+@testsuite("Picture in LaTeX")
+class LaTeX(PictureProject):
+	"""A finished drawing in LaTeX."""
+
+	@testcase("Vector")
+	def Vector(self) -> None:
+		"""
+		A vector format is a TikZ picture, whose package is loaded once.
+
+		Builds the default format, and checks the picture, the package and that there is no landscape page.
+		"""
+		tex = self._draw(builder="latex")
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn("\\begin{tikzpicture}", tex)
+		self.assertEqual(1, tex.count("\\usepackage{tikz}"))
+		self.assertNotIn("\\begin{landscape}", tex)
+
+	@testcase("Without drawing")
+	def WithoutDrawing(self) -> None:
+		"""
+		A document without a drawing doesn't load the package.
+
+		Builds a document without the directive, and checks the package isn't loaded.
+		"""
+		self._build("Index\n#####\n", "latex")
+
+		tex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+		self.assertNotIn("\\usepackage{tikz}", tex)
+
+	@testcase("Raster")
+	def Raster(self) -> None:
+		"""
+		A raster format is a PNG image.
+
+		Builds a raster image, and checks the command and the image file.
+		"""
+		tex = self._draw(options="   :format: raster\n", builder="latex")
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn(f"\\sphinxincludegraphics{{{self._images('latex')[0].name}}}", tex)
+		self.assertNotIn("tikzpicture", tex)
+
+	@testcase("SVG")
+	def SVG(self) -> None:
+		"""
+		LaTeX can't include an SVG image: it's warned about, and drawn as TikZ picture.
+
+		Builds format 'svg', and checks the warning and the picture.
+		"""
+		tex = self._draw(options="   :format: svg\n", builder="latex")
+
+		self.assertEqual(
+			[
+				"src/index.rst:4: WARNING: LaTeX can't include an SVG image: drawn as TikZ picture. Use format 'auto' or "
+				"'vector'. [pyTooling.picture]"
+			],
+			self._warningLines()
+		)
+		self.assertIn("\\begin{tikzpicture}", tex)
+
+	@testcase("Landscape page")
+	def Landscape(self) -> None:
+		"""
+		A wide drawing is on a landscape page, unless its attribute states something else.
+
+		Builds drawings around the limit of 750 points, a high one, and both values of the attribute.
+		"""
+		for arguments, options, isLandscape in (
+			("740 100",  "",                    False),
+			("760 100",  "",                    True),
+			("760 800",  "",                    False),
+			("760 100",  "   :no-landscape:\n", False),
+			("100 50",   "   :landscape:\n",    True),
+		):
+			with self.subTest(arguments=arguments, options=options):
+				tex = self._draw(arguments, options, "latex")
+
+				self.assertEqual([], self._warningLines())
+				self.assertEqual(isLandscape, "\\begin{landscape}" in tex)
+
+	@testcase("Landscape page of a figure")
+	def Landscape_Figure(self) -> None:
+		"""
+		A figure is on the landscape page as a whole, and has one target.
+
+		Builds a named figure, and checks the nesting of the environments and the label.
+		"""
+		tex = self._draw(options="   :landscape:\n   :caption: A box.\n   :name: box\n", builder="latex")
+
+		self.assertEqual([], self._warningLines())
+		self.assertLess(tex.index("\\begin{landscape}"), tex.index("\\begin{figure}"))
+		self.assertLess(tex.index("\\end{figure}"), tex.index("\\end{landscape}"))
+		self.assertEqual(1, tex.count("\\label{\\detokenize{index:box}}"))
+
+
+@testsuite("Picture in other formats")
+class Text(PictureProject):
+	"""A finished drawing in an output format without images."""
+
+	@testcase("Text")
+	def Listing(self) -> None:
+		"""
+		The drawing's text replaces it, or its alternative text.
+
+		Builds a drawing with and without a text, and checks both.
+		"""
+		self.assertIn("\n   100 x 50\n", self._draw(options="   :text: 100 x 50\n", builder="text"))
+		self.assertIn("\n[image: A <rectangle>.]\n", self._draw(builder="text"))
+
+
+@testsuite("Register pictures")
+class Register(PictureProject):
+	"""Another extension registers the node, with and without the extension 'pyTooling.Sphinx'."""
+
+	@testcase("Order of extensions")
+	def Order(self) -> None:
+		"""
+		The node is registered once, whichever extension is loaded first.
+
+		Builds with an extension module loaded before and after 'pyTooling.Sphinx', and checks there is no warning.
+		"""
+		(self._path / "src" / "drawing.py").write_text(CONF, encoding="utf-8")
+		prolog = "from sys import path\npath.insert(0, __import__('os').path.dirname(__file__))\n"
+		for extensions in ('["drawing", "pyTooling.Sphinx"]', '["pyTooling.Sphinx", "drawing"]'):
+			with self.subTest(extensions=extensions):
+				self._build("Index\n#####\n\n.. rectangle:: 100 50\n", conf=f"{prolog}extensions = {extensions}\n")
+
+				self.assertEqual([], self._warningLines())
+				self.assertIn('<div class="test pytooling-picture"', self._html("index"))
+
+	@testcase("Without pyTooling.Sphinx")
+	def Alone(self) -> None:
+		"""
+		The node works without the extension 'pyTooling.Sphinx', but has no landscape page.
+
+		Builds with that extension not loaded, and checks HTML, LaTeX and the warning about the landscape page.
+		"""
+		conf = "\nextensions = []\n"
+
+		self.assertIn('<div class="test pytooling-picture"', self._draw(conf=conf))
+		self.assertNotIn("\\begin{landscape}", self._draw("760 100", "", "latex", conf))
+		self.assertEqual([], self._warningLines())
+		self.assertNotIn("\\begin{landscape}", self._draw("760 100", "   :landscape:\n", "latex", conf))
+		self.assertEqual(
+			[
+				"src/index.rst:4: WARNING: No landscape page: extension 'pyTooling.Sphinx' isn't loaded. [pyTooling.picture]"
+			],
+			self._warningLines()
+		)
+
+	@testcase("Attributes")
+	def Attributes(self) -> None:
+		"""
+		The optional attributes are missing, unless a directive sets them.
+
+		Creates a node and checks them.
+		"""
+		picture = Picture("", canvas=None, format=PictureFormat.Auto, alt="")
+
+		self.assertNotIn("text", picture)
+		self.assertNotIn("landscape", picture)
