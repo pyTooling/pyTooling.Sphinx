@@ -380,8 +380,8 @@ class Drawing(nodes.General, nodes.Element):
 		:param alt:              The alternative text, which is the SVG image's title, too.
 		:param margin:           Optional, space around the drawing in points. Default: ``0.0``.
 		:param location:         Optional, location the warning is reported at. Default: ``None``.
-		:param cacheDirectory:   Optional, directory the PNG image is kept in. The image of an unchanged drawing is read from
-		                         there instead of being rendered again. Default: ``None``.
+		:param cacheDirectory:   Optional, directory the PNG image is kept in. The image of an unchanged drawing is read
+		                         from there instead of being rendered again. Default: ``None``.
 		:param attributes:       Further attributes of the node.
 		:returns:                The node.
 		:raises ValueError:      If parameter 'canvas' is None.
