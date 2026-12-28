@@ -357,7 +357,7 @@ page by ``_TestcaseColumns`` and ``_TestcaseCells``. A domain of its own, with r
 :class:`~pyTooling.Sphinx.ReportDomain` and names its roles in ``_ROLES``.
 
 A derived table gets the :ref:`legend <DIR/UnittestSummary/Legend>` below it. It accepts option ``:legend:`` by adding
-``"legend": LegendPosition.Parse`` (:class:`~pyTooling.Sphinx.Tree.LegendPosition`) to its ``option_spec``; a table
+``"legend": legendAboveOrBelow`` (:func:`~pyTooling.Sphinx.Picture.legendAboveOrBelow`) to its ``option_spec``; a table
 showing other symbols overrides the class variable ``_LEGEND``, a tuple of ``(symbol, text)`` pairs.
 
 

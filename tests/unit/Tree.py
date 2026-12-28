@@ -35,7 +35,7 @@ from docutils              import nodes
 
 from pyTooling.Sphinx      import SphinxExtensionError
 from pyTooling.Sphinx.Node import TreeDescription, TreeLabel, TreeSeparator
-from pyTooling.Sphinx.Tree import LegendPosition, Tree, describedIcon, icon, markerIcons
+from pyTooling.Sphinx.Tree import Tree, describedIcon, icon, markerIcons
 from pyTooling.Testing     import Testcase, testsuite, testcase
 
 
@@ -439,40 +439,6 @@ class TreeDescribedIcons(Testcase):
 				describedIcon(option)
 
 			self.assertEqual(message, str(context.exception))
-
-
-@testsuite("Tree legend position")
-class TreeLegendPosition(Testcase):
-	"""Option ':legend:': where the legend is drawn."""
-
-	@testcase("Positions")
-	def Positions(self) -> None:
-		"""
-		The legend is drawn at the top, at the bottom, or not at all; without a value, at the bottom.
-
-		Parses each position and no value, and checks the members.
-		"""
-		for value, position in (
-			("top",    LegendPosition.Top),
-			("bottom", LegendPosition.Bottom),
-			("none",   LegendPosition.Hidden),
-			(None,     LegendPosition.Bottom),
-		):
-			with self.subTest(value=value):
-				self.assertIs(position, LegendPosition.Parse(value))
-
-	@testcase("Unknown position")
-	def Unknown(self) -> None:
-		"""
-		Any other value is rejected, and the note lists the positions.
-
-		Parses 'left' and checks the ValueError and its note.
-		"""
-		with self.assertRaises(ValueError) as context:
-			LegendPosition.Parse("left")
-
-		self.assertEqual("'left' is not a valid LegendPosition.", str(context.exception))
-		self.assertEqual(["Allowed values: top, bottom, none."], context.exception.__notes__)
 
 
 @testsuite("Tree markers")

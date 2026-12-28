@@ -84,24 +84,25 @@ exactly that file format. LaTeX includes a vector format only through a converte
    :mod:`pyTooling.Sphinx`
       |rarr| The extension this belongs to, and what else it brings.
 """
-from shutil                import which
-from typing                import Any, Iterable, Mapping, Optional as Nullable, Self
-from urllib.parse          import quote
+from shutil                   import which
+from typing                   import Any, Iterable, Mapping, Optional as Nullable, Self
+from urllib.parse             import quote
 
-from docutils              import nodes
-from sphinx.addnodes       import only
-from sphinx.application    import Sphinx
-from sphinx.util.logging   import getLogger
+from docutils                 import nodes
+from sphinx.addnodes          import only
+from sphinx.application       import Sphinx
+from sphinx.util.logging      import getLogger
 
-from pyTooling.Common      import StringEnum, getFullyQualifiedName
-from pyTooling.Decorators  import export, readonly
-from pyTooling.Licensing   import BaseLicense, LicenseExpression, LicenseExpressionError
-from pyTooling.MetaClasses import ExtendedType
-from pyTooling.Sphinx      import BaseDirective, SphinxExtensionError, strip
+from pyTooling.Common         import StringEnum, getFullyQualifiedName
+from pyTooling.Decorators     import export, readonly
+from pyTooling.Licensing      import BaseLicense, LicenseExpression, LicenseExpressionError
+from pyTooling.MetaClasses    import ExtendedType
+from pyTooling.Sphinx         import BaseDirective, SphinxExtensionError, strip
+from pyTooling.Sphinx.Picture import PictureFormat
 
 
 __all__ = ["SHIELDS_SERVICE_SVG", "SHIELDS_SERVICE_PNG", "BADGE_HEIGHT", "SVG_CONVERTERS", "SVG_LIBRARY_CONVERTERS",
-           "SHIELDS_IO", "SHIELDS"]
+           "SHIELDS_IO", "SHIELDS", "ShieldFormat"]
 
 SHIELDS_SERVICE_SVG = "https://img.shields.io"
 """Host serving a badge as SVG, which is what an HTML build embeds."""
@@ -172,22 +173,15 @@ class ImageFormat(StringEnum):
 		return self._category
 
 
-@export
-class ShieldFormat(StringEnum):
-	"""
-	The image format of the badges, as the directive's option ``:format:`` states it.
+ShieldFormat = PictureFormat
+"""
+The image format of the badges, as the directive's option ``:format:`` states it: the name of
+:class:`~pyTooling.Sphinx.Picture.PictureFormat` before pyTooling.Sphinx 1.4.
 
-	``raster`` and ``vector`` name an :class:`ImageCategory`: each badge's source picks its format of that category.
-	``png`` and ``svg`` name an :class:`ImageFormat` exactly. Their values are the values of those members.
-	"""
-
-	Auto =   "auto"    #: The vector format for HTML, the raster format for LaTeX.
-	Raster = "raster"  #: The raster format the badge's source picks, for every builder.
-	Vector = "vector"  #: The vector format the badge's source picks, for every builder.
-	PNG =    "png"     #: PNG, for every builder.
-	SVG =    "svg"     #: SVG, for every builder.
-
-	DEFAULT = Auto     #: An option without a value picks the format per builder.
+``auto`` is the vector format for HTML, and the raster format for LaTeX. ``raster`` and ``vector`` name an
+:class:`ImageCategory`: each badge's source picks its format of that category. ``png`` and ``svg`` name an
+:class:`ImageFormat` exactly.
+"""
 
 
 @export

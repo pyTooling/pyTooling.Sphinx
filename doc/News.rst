@@ -20,9 +20,15 @@ Version 1.x (2026)
      the file's code is reported at the file's line (:ref:`Code from a File <DIR/Canvas/File>`). ``:show-code:`` shows
      the file's code, too.
 
+   * Module :mod:`pyTooling.Sphinx.Picture` holds the options shared by the directives drawing a picture, also of
+     other extensions: ``PictureFormat`` for ``:format:``, and ``LegendPosition`` for ``:legend:`` with the four
+     corners as new positions.
+
    .. rubric:: Changes
 
    * pyTooling 10.10 is required.
+   * ``Shields.ShieldFormat`` is the former name of ``PictureFormat``, and ``LegendPosition`` moved from ``Tree`` to
+     ``Picture``; both old names can still be imported.
 
 .. topic:: :gh:`v1.3.0 - 17.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
 
