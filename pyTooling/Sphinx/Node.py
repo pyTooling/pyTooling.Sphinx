@@ -341,10 +341,12 @@ class Drawing(nodes.General, nodes.Element):
 
 	Attributes ``svg`` and ``tikz`` hold the rendered SVG image and TikZ picture, ``png`` the content of the PNG image, or
 	``None``, if the format isn't a raster format. ``format`` holds the
-	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, ``width`` and ``height`` the drawing's size in points, and ``alt``
-	the alternative text. Attribute ``text`` is optional: the text replacing the drawing in text, manual pages and
-	Texinfo, e.g. a listing of a graph's vertices and edges. Attribute ``landscape`` is optional, too: whether LaTeX puts
-	the drawing on a landscape page, by default if it's too wide for a line.
+	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, ``size`` the drawing's :class:`~pyTooling.Cartesian2D.Size2D` in
+	points, which is the same in each format, and ``alt`` the alternative text.
+
+	Attribute ``text`` is optional: the text replacing the drawing in text, manual pages and Texinfo, e.g. a listing of a
+	graph's vertices and edges. Attribute ``landscape`` is optional, too: whether LaTeX puts the drawing on a landscape
+	page, by default if it's too wide for a line.
 	"""
 
 	@classmethod
@@ -362,7 +364,8 @@ class Drawing(nodes.General, nodes.Element):
 		Render a canvas and create the drawing's node.
 
 		The node holds the rendered pictures, not the canvas: Sphinx stores the nodes of each document in a file, and a
-		canvas refers to the model it was drawn from.
+		canvas refers to the model it was drawn from. SVG image and TikZ picture are always rendered, as a build in another
+		output format uses the stored nodes, without running the directive again.
 
 		If matplotlib - the extra ``canvas`` - isn't installed, a raster format is warned about, and the drawing is a vector
 		graphic.
@@ -384,6 +387,7 @@ class Drawing(nodes.General, nodes.Element):
 		:raises EmptyGroupError: If the canvas has neither a size nor children.
 		"""
 		# imported here, as this module is imported by projects without a drawing, too
+		from pyTooling.Cartesian2D                   import Size2D
 		from pyTooling.Cartesian2D.Groups            import Canvas2D
 		from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 		from pyTooling.Cartesian2D.Render.SVG        import SVGRenderer
@@ -411,8 +415,11 @@ class Drawing(nodes.General, nodes.Element):
 			ex.add_note(f"Got type '{getFullyQualifiedName(alt)}'.")
 			raise ex
 
-		renderer = SVGRenderer(canvas, margin=margin, title=alt)
-		png =      None
+		svgRenderer = SVGRenderer(canvas, margin=margin, title=alt)
+		extent =      svgRenderer.Extent
+		svg =         svgRenderer.Render()
+		tikz =        TikZRenderer(canvas, margin=margin).Render()
+		png =         None
 		if drawingFormat is DrawingFormat.Raster or drawingFormat is DrawingFormat.PNG:
 			try:
 				png = MatplotlibRenderer(canvas, margin=margin).Render(MatplotlibFormat.PNG)
@@ -425,12 +432,11 @@ class Drawing(nodes.General, nodes.Element):
 
 		return cls(
 			"",
-			svg=renderer.Render(),
-			tikz=TikZRenderer(canvas, margin=margin).Render(),
+			svg=svg,
+			tikz=tikz,
 			png=png,
 			format=drawingFormat,
-			width=renderer.Extent.Width,
-			height=renderer.Extent.Height,
+			size=Size2D(extent.Width, extent.Height),
 			alt=alt,
 			**attributes
 		)

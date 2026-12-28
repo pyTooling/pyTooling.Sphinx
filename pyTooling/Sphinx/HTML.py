@@ -867,7 +867,7 @@ def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 	if (source := writeRasterImage(translator.builder, node)) is None:
 		translator.body.append(node["svg"])
 	else:
-		style = f"width: {node['width']:g}pt; max-width: none;"
+		style = f"width: {node['size'].Width:g}pt; max-width: none;"
 		translator.body.append(f"<img src=\"{source}\" alt=\"{translator.attval(node['alt'])}\" style=\"{style}\" />")
 
 	translator.body.append("</div>\n")

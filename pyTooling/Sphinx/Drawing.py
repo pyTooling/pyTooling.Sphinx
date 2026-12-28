@@ -225,8 +225,8 @@ class PutDrawingsOnLandscapePages(SphinxPostTransform):
 		"""
 		for drawing in self.document.findall(Drawing):
 			if (landscape := drawing.get("landscape", None)) is None:
-				width =     drawing["width"]
-				landscape = width > drawing["height"] and LINE_WIDTH / width < MINIMUM_SCALE
+				size =      drawing["size"]
+				landscape = size.Width > size.Height and LINE_WIDTH / size.Width < MINIMUM_SCALE
 
 			if not landscape:
 				continue

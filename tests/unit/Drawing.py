@@ -515,6 +515,24 @@ class OtherExtension(DrawingProject):
 				tex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
 				self.assertEqual(1, tex.count("\\begin{landscape}"))
 
+	@testcase("Second output format")
+	def SecondBuilder(self) -> None:
+		"""
+		A build in another output format uses the stored nodes, without running the directive again.
+
+		Builds HTML, then LaTeX with an unchanged document and creating a drawing forbidden, and checks the TikZ picture.
+		"""
+		index = "Index\n#####\n\n.. rectangle:: 100 50\n"
+		self._build(index, conf=CONF)
+		self.assertIn("<svg", self._html("index"))
+
+		with patch.object(Drawing, "FromCanvas", side_effect=AssertionError("The directive runs again.")):
+			self._build(index, "latex", conf=CONF, freshEnvironment=False)
+
+		self.assertEqual([], self._warningLines())
+		tex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+		self.assertIn("\\begin{tikzpicture}", tex)
+
 	@testcase("Unloadable model")
 	def Model(self) -> None:
 		"""
@@ -558,13 +576,13 @@ class FromCanvas(Testcase):
 		self.assertIsNone(drawing["png"])
 		self.assertEqual("A line.", drawing["alt"])
 		self.assertIs(DrawingFormat.Auto, drawing["format"])
-		self.assertEqual([30, 20], [drawing["width"], drawing["height"]])
+		self.assertEqual((30, 20), (drawing["size"].Width, drawing["size"].Height))
 		for name in ("canvas", "text", "landscape"):
 			self.assertNotIn(name, drawing)
 
 		drawing = Drawing.FromCanvas(self._canvas, DrawingFormat.PNG, "A line.", margin=5, text="line", landscape=True)
 
-		self.assertEqual([40, 30], [drawing["width"], drawing["height"]])
+		self.assertEqual((40, 30), (drawing["size"].Width, drawing["size"].Height))
 		self.assertEqual(b"\x89PNG", drawing["png"][:4])
 		self.assertEqual("line", drawing["text"])
 		self.assertTrue(drawing["landscape"])
