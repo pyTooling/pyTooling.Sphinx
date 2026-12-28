@@ -20,6 +20,10 @@ Version 1.x (2026)
      the file's code is reported at the file's line (:ref:`Code from a File <DIR/Canvas/File>`). ``:show-code:`` shows
      the file's code, too.
 
+   .. rubric:: Changes
+
+   * pyTooling 10.10 is required.
+
 .. topic:: :gh:`v1.3.0 - 17.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
 
    .. rubric:: New Features
