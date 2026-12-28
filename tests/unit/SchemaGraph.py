@@ -232,16 +232,25 @@ class SchemaGraphs(Testcase):
 		"""
 		schema = self._Schema()
 		graph =  createSchemaGraph(schema)
+		boxes =  SimpleTypes.Boxes
 		for function, arguments, exceptionType, message in (
-			(createSchemaGraph, (None, ),        ValueError, "Parameter 'schema' is None."),
-			(createSchemaGraph, ("a", ),         TypeError,  "Parameter 'schema' is not of type 'Schema'."),
-			(createSchemaGraph, (schema, 1),     TypeError,  "Parameter 'exclude' is not iterable."),
+			(createSchemaGraph, (None, ), ValueError, "Parameter 'schema' is None."),
+			(createSchemaGraph, ("a", ), TypeError, "Parameter 'schema' is not of type 'Schema'."),
+			(createSchemaGraph, (schema, 1), TypeError, "Parameter 'exclude' is not iterable."),
+			(createSchemaGraph, (schema, "ab"), TypeError, "Parameter 'exclude' is a string, not an iterable of names."),
 			(createSchemaGraph, (schema, ["a"]), ValueError, "Parameter 'exclude' names a type, which isn't in the schema."),
-			(selectTypes,       (None, ["a"]),   ValueError, "Parameter 'graph' is None."),
-			(selectTypes,       (schema, ["a"]), TypeError,  "Parameter 'graph' is not of type 'Graph'."),
-			(selectTypes,       (graph, None),   ValueError, "Parameter 'start' is None."),
-			(selectTypes,       (graph, 1),      TypeError,  "Parameter 'start' is not iterable."),
-			(selectTypes,       (graph, ["a"]),  ValueError, "Parameter 'start' names a type, which isn't in the graph."),
+			(createSchemaGraph, (schema, None, None), ValueError, "Parameter 'simpleTypes' is None."),
+			(createSchemaGraph, (schema, None, "boxes"), TypeError, "Parameter 'simpleTypes' is not of type 'SimpleTypes'."),
+			(createSchemaGraph, (schema, None, boxes, None), ValueError, "Parameter 'documentation' is None."),
+			(createSchemaGraph, (schema, None, boxes, 1), TypeError, "Parameter 'documentation' is not of type 'bool'."),
+			(selectTypes, (None, ["a"]), ValueError, "Parameter 'graph' is None."),
+			(selectTypes, (schema, ["a"]), TypeError, "Parameter 'graph' is not of type 'Graph'."),
+			(selectTypes, (graph, None), ValueError, "Parameter 'start' is None."),
+			(selectTypes, (graph, 1), TypeError, "Parameter 'start' is not iterable."),
+			(selectTypes, (graph, "root"), TypeError, "Parameter 'start' is a string, not an iterable of names."),
+			(selectTypes, (graph, ["a"]), ValueError, "Parameter 'start' names a type, which isn't in the graph."),
+			(selectTypes, (graph, [], "1"), TypeError, "Parameter 'depth' is not of type 'int'."),
+			(selectTypes, (graph, [], -1), ValueError, "Parameter 'depth' is negative.")
 		):
 			with self.subTest(function=function.__name__, message=message):
 				with self.assertRaises(exceptionType) as context:

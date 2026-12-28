@@ -302,8 +302,13 @@ def createSchemaGraph(
 	:returns:             The graph.
 	:raises ValueError:   If parameter 'schema' is None.
 	:raises TypeError:    If parameter 'schema' is not of type :class:`~pyTooling.Sphinx.SchemaModel.Schema`.
+	:raises TypeError:    If parameter 'exclude' is a :class:`str`, not an iterable of names.
 	:raises TypeError:    If parameter 'exclude' is not iterable.
 	:raises ValueError:   If parameter 'exclude' names a type, which isn't in the schema.
+	:raises ValueError:   If parameter 'simpleTypes' is None.
+	:raises TypeError:    If parameter 'simpleTypes' is not of type :class:`~pyTooling.Sphinx.SchemaDrawing.SimpleTypes`.
+	:raises ValueError:   If parameter 'documentation' is None.
+	:raises TypeError:    If parameter 'documentation' is not of type :class:`bool`.
 	"""
 	if schema is None:
 		raise ValueError("Parameter 'schema' is None.")
@@ -314,28 +319,47 @@ def createSchemaGraph(
 
 	excluded = set()
 	if exclude is not None:
-		if not isinstance(exclude, Iterable):
+		if isinstance(exclude, str):
+			ex = TypeError("Parameter 'exclude' is a string, not an iterable of names.")
+			ex.add_note(f"Got value '{exclude}'.")
+			raise ex
+		elif not isinstance(exclude, Iterable):
 			ex = TypeError("Parameter 'exclude' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(exclude)}'.")
 			raise ex
 
 		for name in exclude:
-			if len(types := [type for type in schema.Types if name == type.Name or name == type.ID]) == 0:
+			types = [schemaType for schemaType in schema.Types if name == schemaType.Name or name == schemaType.ID]
+			if len(types) == 0:
 				ex = ValueError("Parameter 'exclude' names a type, which isn't in the schema.")
 				ex.add_note(f"Got name '{name}'.")
 				raise ex
 
 			excluded.update(types)
 
+	if simpleTypes is None:
+		raise ValueError("Parameter 'simpleTypes' is None.")
+	elif not isinstance(simpleTypes, SimpleTypes):
+		ex = TypeError("Parameter 'simpleTypes' is not of type 'SimpleTypes'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(simpleTypes)}'.")
+		raise ex
+
+	if documentation is None:
+		raise ValueError("Parameter 'documentation' is None.")
+	elif not isinstance(documentation, bool):
+		ex = TypeError("Parameter 'documentation' is not of type 'bool'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(documentation)}'.")
+		raise ex
+
 	graph =    DirectedGraph()
 	vertices = {}
-	for type in schema.Types:
-		if type not in excluded and simpleTypes.HasBox(type):
-			vertices[type] = Vertex(type.ID, SchemaBox(type, simpleTypes, documentation), graph=graph)
+	for schemaType in schema.Types:
+		if schemaType not in excluded and simpleTypes.HasBox(schemaType):
+			vertices[schemaType] = Vertex(schemaType.ID, SchemaBox(schemaType, simpleTypes, documentation), graph=graph)
 
-	for type, vertex in vertices.items():
+	for schemaType, vertex in vertices.items():
 		for index, row in enumerate(vertex.Value.Rows):
-			if row.Type is not type and row.Type in vertices:
+			if row.Type is not schemaType and row.Type in vertices:
 				vertex.EdgeToVertex(vertices[row.Type], edgeValue=index)
 
 	return graph
@@ -354,8 +378,11 @@ def selectTypes(graph: DirectedGraph, start: Iterable[str], depth: Nullable[int]
 	:raises ValueError: If parameter 'graph' is None.
 	:raises TypeError:  If parameter 'graph' is not of type :class:`~pyTooling.Graph.Graph`.
 	:raises ValueError: If parameter 'start' is None.
+	:raises TypeError:  If parameter 'start' is a :class:`str`, not an iterable of names.
 	:raises TypeError:  If parameter 'start' is not iterable.
 	:raises ValueError: If parameter 'start' names a type, which isn't in the graph.
+	:raises TypeError:  If parameter 'depth' is not of type :class:`int`.
+	:raises ValueError: If parameter 'depth' is negative.
 	"""
 	if graph is None:
 		raise ValueError("Parameter 'graph' is None.")
@@ -366,10 +393,24 @@ def selectTypes(graph: DirectedGraph, start: Iterable[str], depth: Nullable[int]
 
 	if start is None:
 		raise ValueError("Parameter 'start' is None.")
+	elif isinstance(start, str):
+		ex = TypeError("Parameter 'start' is a string, not an iterable of names.")
+		ex.add_note(f"Got value '{start}'.")
+		raise ex
 	elif not isinstance(start, Iterable):
 		ex = TypeError("Parameter 'start' is not iterable.")
 		ex.add_note(f"Got type '{getFullyQualifiedName(start)}'.")
 		raise ex
+
+	if depth is not None:
+		if not isinstance(depth, int):
+			ex = TypeError("Parameter 'depth' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(depth)}'.")
+			raise ex
+		elif depth < 0:
+			ex = ValueError("Parameter 'depth' is negative.")
+			ex.add_note(f"Got value '{depth}'.")
+			raise ex
 
 	reached = set()
 	for name in start:

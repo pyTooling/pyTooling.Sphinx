@@ -50,7 +50,7 @@ The next example is drawn from :download:`Shapes.xsd <XMLSchemaGraph/Shapes.xsd>
 * A **row** has three columns:
 
   * the name, starting with ``@`` for an attribute; ``text()`` is the text of an element, and ``*`` any other element;
-  * the type, followed by the default value;
+  * the type, followed by the default value; for any other element or attribute, the namespaces it may have;
   * the number of occurrences: ``1``, ``0..1`` for something optional, or ``1..*`` without an upper limit.
 
 * A **sequence**, **choice** or **all** is a row of its own, and a bracket holds its elements. A sequence that occurs

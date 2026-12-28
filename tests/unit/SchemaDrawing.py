@@ -65,14 +65,14 @@ class Boxes(Testcase):
 		Creates the box of a type without members, whose name and kind are 11 characters and a gap of 2, and the box with a
 		member, and checks the sizes: a character is 5.4 wide, the padding 7.2, the header 17.1 high and a row 13.5.
 		"""
-		type = SchemaType("a", "Type", TypeKind.Object)
-		size = SchemaBox(type).Size
+		schemaType = SchemaType("a", "Type", TypeKind.Object)
+		size =       SchemaBox(schemaType).Size
 
 		self.assertAlmostEqual(14 * 5.4 + 14.4, size.Width)
 		self.assertAlmostEqual(17.1, size.Height)
 
-		SchemaMember(MemberKind.Element, "aMember", "aType", minimum=0, parent=type)
-		box = SchemaBox(type)
+		SchemaMember(MemberKind.Element, "aMember", "aType", minimum=0, parent=schemaType)
+		box = SchemaBox(schemaType)
 
 		self.assertAlmostEqual((7 + 2 + 5 + 2 + 4) * 5.4 + 14.4, box.Size.Width)
 		self.assertAlmostEqual(17.1 + 13.5, box.Size.Height)
@@ -86,13 +86,13 @@ class Boxes(Testcase):
 
 		Creates a derived type with an attribute, and an element in nested compositors, and checks both.
 		"""
-		type = SchemaType("a", "Type", TypeKind.ComplexType)
-		type.DeriveFrom(DerivationKind.Extension, "Base")
-		SchemaMember(MemberKind.Attribute, "a", parent=type)
-		choice =   SchemaCompositor(CompositorKind.Choice, None, 0, 1, parent=type)
+		schemaType = SchemaType("a", "Type", TypeKind.ComplexType)
+		schemaType.DeriveFrom(DerivationKind.Extension, "Base")
+		SchemaMember(MemberKind.Attribute, "a", parent=schemaType)
+		choice =   SchemaCompositor(CompositorKind.Choice, None, 0, 1, parent=schemaType)
 		sequence = SchemaCompositor(CompositorKind.Sequence, parent=choice)
 		SchemaMember(MemberKind.Element, "b", parent=sequence)
-		box = SchemaBox(type)
+		box = SchemaBox(schemaType)
 
 		self.assertListEqual(
 			[("extends", False), ("@a", True), ("choice", True), ("sequence", False), ("b", False)],
@@ -108,11 +108,11 @@ class Boxes(Testcase):
 
 		Creates the box of a type with a long documentation, without and with drawing it.
 		"""
-		type = SchemaType("a", "Type", TypeKind.ComplexType, documentation="Lorem ipsum " * 30)
+		schemaType = SchemaType("a", "Type", TypeKind.ComplexType, documentation="Lorem ipsum " * 30)
 
-		self.assertTupleEqual((), SchemaBox(type).Documentation)
+		self.assertTupleEqual((), SchemaBox(schemaType).Documentation)
 
-		box = SchemaBox(type, documentation=True)
+		box = SchemaBox(schemaType, documentation=True)
 		self.assertEqual(4, len(box.Documentation))
 		self.assertTrue(box.Documentation[-1].endswith("…"))
 		self.assertAlmostEqual(17.1 + 4.5 * 9, box.HeaderHeight)
@@ -124,11 +124,11 @@ class Boxes(Testcase):
 
 		Creates a type with a pattern of 40 characters and an empty default, and an enumeration of 15 values.
 		"""
-		type = SchemaType("a", "Type", TypeKind.SimpleType)
-		SchemaMember(MemberKind.Restriction, "pattern", "x" * 40, minimum=None, parent=type)
-		SchemaMember(MemberKind.Attribute, "a", "string", default="", parent=type)
+		schemaType = SchemaType("a", "Type", TypeKind.SimpleType)
+		SchemaMember(MemberKind.Restriction, "pattern", "x" * 40, minimum=None, parent=schemaType)
+		SchemaMember(MemberKind.Attribute, "a", "string", default="", parent=schemaType)
 
-		self.assertListEqual(["x" * 31 + "…", 'string = ""'], [row.TypeName for row in SchemaBox(type).Rows])
+		self.assertListEqual(["x" * 31 + "…", 'string = ""'], [row.TypeName for row in SchemaBox(schemaType).Rows])
 
 		enumeration = SchemaType("b", "Enumeration", TypeKind.Enumeration)
 		for value in range(15):
@@ -153,10 +153,10 @@ class Boxes(Testcase):
 		SchemaMember(MemberKind.Unnamed, "", "number", minimum=None, parent=anyOf)
 		SchemaMember(MemberKind.Unnamed, "", "", pattern, None, parent=anyOf)
 		SchemaMember(MemberKind.Unnamed, "", "string", None, None, default="A", isFixed=True, parent=anyOf)
-		type = SchemaType("t", "t", TypeKind.Object)
-		SchemaMember(MemberKind.Element, "a", "", union, parent=type)
+		schemaType = SchemaType("t", "t", TypeKind.Object)
+		SchemaMember(MemberKind.Element, "a", "", union, parent=schemaType)
 
-		self.assertEqual("number | string {[a-z]} | strin…", SchemaBox(type).Rows[0].TypeName)
+		self.assertEqual("number | string {[a-z]} | strin…", SchemaBox(schemaType).Rows[0].TypeName)
 
 	@testcase("Types with box")
 	def HasBox(self) -> None:
@@ -174,10 +174,10 @@ class Boxes(Testcase):
 			(TypeKind.Value,       True, False, False)
 		):
 			with self.subTest(kind=kind):
-				type = SchemaType("a", "Type", kind)
-				self.assertIs(boxes, SimpleTypes.Boxes.HasBox(type))
-				self.assertIs(enumerations, SimpleTypes.Enumerations.HasBox(type))
-				self.assertIs(inline, SimpleTypes.Inline.HasBox(type))
+				schemaType = SchemaType("a", "Type", kind)
+				self.assertIs(boxes, SimpleTypes.Boxes.HasBox(schemaType))
+				self.assertIs(enumerations, SimpleTypes.Enumerations.HasBox(schemaType))
+				self.assertIs(inline, SimpleTypes.Inline.HasBox(schemaType))
 
 	@testcase("Parameter checks")
 	def Parameters(self) -> None:
@@ -186,17 +186,17 @@ class Boxes(Testcase):
 
 		Creates boxes and a builder with wrong parameters, and checks the exceptions and messages.
 		"""
-		type =  SchemaType("a", "Type", TypeKind.ComplexType)
-		boxes = SimpleTypes.Boxes
+		schemaType = SchemaType("a", "Type", TypeKind.ComplexType)
+		boxes =      SimpleTypes.Boxes
 		for cls, arguments, exceptionType, message in (
-			(SchemaBox,          (None, ),         ValueError, "Parameter 'type' is None."),
-			(SchemaBox,          ("a", ),          TypeError,  "Parameter 'type' is not of type 'SchemaType'."),
-			(SchemaBox,          (type, None),     ValueError, "Parameter 'simpleTypes' is None."),
-			(SchemaBox,          (type, "inline"), TypeError,  "Parameter 'simpleTypes' is not of type 'SimpleTypes'."),
-			(SchemaBox,          (type, boxes, None), ValueError, "Parameter 'documentation' is None."),
-			(SchemaBox,          (type, boxes, 1), TypeError, "Parameter 'documentation' is not of type 'bool'."),
-			(SchemaGraphBuilder, (None, ),         ValueError, "Parameter 'direction' is None."),
-			(SchemaGraphBuilder, ("down", ),       TypeError,  "Parameter 'direction' is not of type 'LayoutDirection'.")
+			(SchemaBox, (None, ), ValueError, "Parameter 'schemaType' is None."),
+			(SchemaBox, ("a", ), TypeError, "Parameter 'schemaType' is not of type 'SchemaType'."),
+			(SchemaBox, (schemaType, None), ValueError, "Parameter 'simpleTypes' is None."),
+			(SchemaBox, (schemaType, "inline"), TypeError, "Parameter 'simpleTypes' is not of type 'SimpleTypes'."),
+			(SchemaBox, (schemaType, boxes, None), ValueError, "Parameter 'documentation' is None."),
+			(SchemaBox, (schemaType, boxes, 1), TypeError, "Parameter 'documentation' is not of type 'bool'."),
+			(SchemaGraphBuilder, (None, ), ValueError, "Parameter 'direction' is None."),
+			(SchemaGraphBuilder, ("down", ), TypeError, "Parameter 'direction' is not of type 'LayoutDirection'.")
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:

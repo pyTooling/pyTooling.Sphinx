@@ -58,6 +58,7 @@ from typing                       import TYPE_CHECKING, Optional as Nullable, Un
 
 from sphinx.util.logging          import getLogger
 
+from pyTooling.Common             import getFullyQualifiedName
 from pyTooling.Decorators         import export
 from pyTooling.Exceptions         import MissingDependencyError
 from pyTooling.MetaClasses        import ExtendedType
@@ -103,8 +104,17 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 		Initializes a reader by opening an XML schema.
 
 		:param schemaFile:              Path of the schema to read.
+		:raises ValueError:             If parameter 'schemaFile' is None.
+		:raises TypeError:              If parameter 'schemaFile' is not of type :class:`~pathlib.Path`.
 		:raises MissingDependencyError: If :mod:`xmlschema` isn't installed.
 		"""
+		if schemaFile is None:
+			raise ValueError("Parameter 'schemaFile' is None.")
+		elif not isinstance(schemaFile, Path):
+			ex = TypeError("Parameter 'schemaFile' is not of type 'Path'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(schemaFile)}'.")
+			raise ex
+
 		try:
 			from xmlschema import XMLSchema
 		except ImportError as ex:  # pragma: no cover
@@ -296,7 +306,7 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 				continue
 			elif isinstance(attribute, XsdAnyAttribute):
 				# A type restricting its base type without a wildcard has one accepting no namespace.
-				if len(attribute.namespace) > 0 or len(attribute.not_namespace) > 0:
+				if len(attribute.namespace) > 0:
 					SchemaMember(MemberKind.Wildcard, "@*", self._Namespaces(attribute), None, 0, None, parent=schemaType)
 			elif attribute.use != "prohibited":
 				self._CreateMember(
@@ -389,15 +399,21 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 			elif localName != "enumeration":
 				SchemaMember(MemberKind.Restriction, localName, str(facet.value), None, None, None, parent=schemaType)
 
-	@staticmethod
-	def _Namespaces(wildcard: Union[XsdAnyElement, XsdAnyAttribute]) -> str:
+	def _Namespaces(self, wildcard: Union[XsdAnyElement, XsdAnyAttribute]) -> str:
 		"""
 		Return the namespaces a wildcard accepts.
+
+		They are written as in the schema: ``##other``, ``##local`` for no namespace, ``##targetNamespace`` for the schema's
+		own one, or the namespace's URI. :mod:`xmlschema` holds them in a set, so they are sorted.
 
 		:param wildcard: The wildcard.
 		:returns:        The namespaces, separated by spaces, or an empty text for any namespace.
 		"""
-		return " ".join(namespace for namespace in wildcard.namespace if namespace != "##any")
+		names = {"##any": "", "": "##local"}
+		if self._xmlSchema.target_namespace != "":
+			names[self._xmlSchema.target_namespace] = "##targetNamespace"
+
+		return " ".join(sorted(names.get(namespace, namespace) for namespace in wildcard.namespace))
 
 	@staticmethod
 	def _Documentation(component: XsdComponent) -> str:

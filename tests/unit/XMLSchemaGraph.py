@@ -308,6 +308,64 @@ class Details(SchemaTestcase):
 		self._AssertRows("either", (0, "union", "", ""), (1, "color", "", ""), (1, "xsd:integer", "", ""))
 		self._AssertRows("circle/line", (0, "restricts", "xsd:string", ""), (0, "solid", "", ""))
 
+	@testcase("Namespaces of a wildcard")
+	def Wildcard(self) -> None:
+		"""
+		The namespaces of a wildcard are written as in the schema, several ones sorted.
+
+		Reads a wildcard element per value of attribute 'namespace', and checks the type text of its row; then does the same
+		in a schema without namespace.
+		"""
+		for targetNamespace, values in (
+			(' targetNamespace="urn:t"', (
+				(None,                              ""),
+				("##any",                           ""),
+				("##other",                         "##other"),
+				("##local",                         "##local"),
+				("##targetNamespace",               "##targetNamespace"),
+				("urn:t",                           "##targetNamespace"),
+				("urn:b urn:a",                     "urn:a urn:b"),
+				("urn:b ##local ##targetNamespace", "##local ##targetNamespace urn:b")
+			)),
+			("", (
+				("##local",       "##local"),
+				("urn:c ##local", "##local urn:c")
+			))
+		):
+			types = []
+			for index, (value, _) in enumerate(values):
+				attribute = "" if value is None else f' namespace="{value}"'
+				types.append(
+					f'<xs:complexType name="t{index}"><xs:sequence><xs:any{attribute}/></xs:sequence></xs:complexType>'
+				)
+
+			start =  f'<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"{targetNamespace}>'
+			source = f"{start}{''.join(types)}</xs:schema>"
+			with TemporaryDirectory() as directory:
+				schemaFile = Path(directory) / "Wildcards.xsd"
+				schemaFile.write_text(source, encoding="utf-8")
+				schema = XMLSchemaReader(schemaFile).Read()
+
+			for schemaType, (value, text) in zip(schema.Types, values):
+				with self.subTest(targetNamespace=targetNamespace, value=value):
+					self.assertListEqual([("*", text, "1")], [row[1:4] for row in SchemaBox(schemaType).Rows])
+
+	@testcase("Parameter checks")
+	def Parameters(self) -> None:
+		"""
+		A missing or wrong path is rejected.
+
+		Creates readers with wrong parameters, and checks the exceptions and messages.
+		"""
+		for schemaFile, exceptionType, message in (
+			(None,    ValueError, "Parameter 'schemaFile' is None."),
+			("a.xsd", TypeError,  "Parameter 'schemaFile' is not of type 'Path'.")
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					XMLSchemaReader(schemaFile)
+				self.assertEqual(message, str(context.exception))
+
 	@testcase("Constructs left out")
 	def Warnings(self) -> None:
 		"""

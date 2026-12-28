@@ -82,19 +82,19 @@ class SimpleTypes(StringEnum):
 
 	DEFAULT = Enumerations         #: Without a value, only enumerations have a box.
 
-	def HasBox(self, type: SchemaType) -> bool:
+	def HasBox(self, schemaType: SchemaType) -> bool:
 		"""
 		Return whether a type has a box of its own.
 
-		:param type: The type.
-		:returns:    ``False`` for a simple type, which is drawn in the rows of the members using it.
+		:param schemaType: The type.
+		:returns:          ``False`` for a simple type, which is drawn in the rows of the members using it.
 		"""
 		if self is SimpleTypes.Boxes:
 			return True
-		elif type.Kind is TypeKind.Enumeration:
+		elif schemaType.Kind is TypeKind.Enumeration:
 			return self is SimpleTypes.Enumerations
 
-		return type.Kind is not TypeKind.SimpleType and type.Kind is not TypeKind.Value
+		return schemaType.Kind is not TypeKind.SimpleType and schemaType.Kind is not TypeKind.Value
 
 
 @export
@@ -140,28 +140,28 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 
 	def __init__(
 		self,
-		type:          SchemaType,
+		schemaType:    SchemaType,
 		simpleTypes:   SimpleTypes = SimpleTypes.Enumerations,
 		documentation: bool = False
 	) -> None:
 		"""
 		Initializes the box of a type by arranging its members in rows.
 
-		:param type:          The type.
+		:param schemaType:    The type.
 		:param simpleTypes:   Optional, how simple types are drawn. Default: ``SimpleTypes.Enumerations``.
 		:param documentation: Optional, if ``True``, the type's documentation is written below its name. Default: ``False``.
-		:raises ValueError:   If parameter 'type' is None.
-		:raises TypeError:    If parameter 'type' is not of type :class:`~pyTooling.Sphinx.SchemaModel.SchemaType`.
+		:raises ValueError:   If parameter 'schemaType' is None.
+		:raises TypeError:    If parameter 'schemaType' is not of type :class:`~pyTooling.Sphinx.SchemaModel.SchemaType`.
 		:raises ValueError:   If parameter 'simpleTypes' is None.
 		:raises TypeError:    If parameter 'simpleTypes' is not of type :class:`SimpleTypes`.
 		:raises ValueError:   If parameter 'documentation' is None.
 		:raises TypeError:    If parameter 'documentation' is not of type :class:`bool`.
 		"""
-		if type is None:
-			raise ValueError("Parameter 'type' is None.")
-		elif not isinstance(type, SchemaType):
-			ex = TypeError("Parameter 'type' is not of type 'SchemaType'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(type)}'.")
+		if schemaType is None:
+			raise ValueError("Parameter 'schemaType' is None.")
+		elif not isinstance(schemaType, SchemaType):
+			ex = TypeError("Parameter 'schemaType' is not of type 'SchemaType'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(schemaType)}'.")
 			raise ex
 
 		if simpleTypes is None:
@@ -178,32 +178,32 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(documentation)}'.")
 			raise ex
 
-		self._type =          type
+		self._type =          schemaType
 		self._simpleTypes =   simpleTypes
 		self._rows =          rows = []
 		self._brackets =      []
 		self._documentation = []
 
-		if type.Derivation is not None:
-			base = type.BaseType
+		if schemaType.Derivation is not None:
+			base = schemaType.BaseType
 			rows.append(SchemaBoxRow(
-				0, type.Derivation.value, type.BaseName, "",
+				0, schemaType.Derivation.value, schemaType.BaseName, "",
 				base if base is not None and simpleTypes.HasBox(base) else None, False, False
 			))
 
-		self._AddRows(type.Content, 0)
+		self._AddRows(schemaType.Content, 0)
 
 		nameWidth =       max((self.COLUMN_GAP * row.Indent + len(row.Name) for row in rows), default=0)
 		typeWidth =       max((len(row.TypeName) for row in rows), default=0)
 		occurrenceWidth = max((len(row.Occurrence) for row in rows), default=0)
 		width =           max(
 			sum(width + self.COLUMN_GAP for width in (nameWidth, typeWidth, occurrenceWidth) if width > 0) - self.COLUMN_GAP,
-			len(type.Name) + self.COLUMN_GAP + len(self.KindLabel)
+			len(schemaType.Name) + self.COLUMN_GAP + len(self.KindLabel)
 		)
-		if documentation and type.Documentation != "":
+		if documentation and schemaType.Documentation != "":
 			width =               max(width, self._MINIMUM_WIDTH)
 			self._documentation = wrap(
-				type.Documentation, int(width / self.SMALL), max_lines=self._MAXIMUM_LINES, placeholder=" …"
+				schemaType.Documentation, int(width / self.SMALL), max_lines=self._MAXIMUM_LINES, placeholder=" …"
 			)
 
 		characterWidth =   SCHEMA_FONT.CharacterWidth * SCHEMA_FONT.Size
@@ -332,8 +332,8 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 				name =     typeName
 				typeName = ""
 
-			type = item.Type if item.Type is not None and self._simpleTypes.HasBox(item.Type) else None
-			rows.append(SchemaBoxRow(indent, name, typeName, item.Occurrence, type, True, isSection))
+			schemaType = item.Type if item.Type is not None and self._simpleTypes.HasBox(item.Type) else None
+			rows.append(SchemaBoxRow(indent, name, typeName, item.Occurrence, schemaType, True, isSection))
 
 		if valueCount > self._MAXIMUM_VALUES:
 			more = f"… {valueCount - self._MAXIMUM_VALUES} more"
@@ -348,14 +348,14 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 		               type without box, and every simple type with :attr:`SimpleTypes.Inline`, is described by its values
 		               or restrictions.
 		"""
-		type = member.Type
-		text = member.TypeName
+		schemaType = member.Type
+		text =       member.TypeName
 		if member.Kind is MemberKind.Restriction:
 			text = self._Shorten(text)
-		elif type is not None and self._simpleTypes.HasBox(type):
-			text = text or type.Kind.value
-		elif type is not None and (self._simpleTypes is SimpleTypes.Inline or text == ""):
-			text = self._Describe(type)
+		elif schemaType is not None and self._simpleTypes.HasBox(schemaType):
+			text = text or schemaType.Kind.value
+		elif schemaType is not None and (self._simpleTypes is SimpleTypes.Inline or text == ""):
+			text = self._Describe(schemaType)
 
 		if member.Default is not None:
 			default = '""' if member.Default == "" else self._Shorten(member.Default)
@@ -363,16 +363,16 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 
 		return text
 
-	def _Describe(self, type: SchemaType) -> str:
+	def _Describe(self, schemaType: SchemaType) -> str:
 		"""
 		Describe a simple type in one line.
 
-		:param type: The simple type.
-		:returns:    The values or types separated by ``|``, otherwise the name of the base type; then the restrictions.
+		:param schemaType: The simple type.
+		:returns:          The values or types separated by ``|``, otherwise the base type's name; then the restrictions.
 		"""
 		names =        []
 		restrictions = []
-		content =      list(type.Content)
+		content =      list(schemaType.Content)
 		for item in content:
 			if isinstance(item, SchemaCompositor):
 				content.extend(item.Content)
@@ -386,7 +386,7 @@ class SchemaBox(metaclass=ExtendedType, slots=True):
 			elif item.Name != "whiteSpace":
 				restrictions.append(f"{item.Name}={item.TypeName}")
 
-		text = self._Shorten(" | ".join(names)) if len(names) > 0 else type.BaseName
+		text = self._Shorten(" | ".join(names)) if len(names) > 0 else schemaType.BaseName
 		if len(restrictions) == 0:
 			return text
 
@@ -587,17 +587,17 @@ class SchemaGraphBuilder(CanvasBuilder):
 		:param layout: The layout, which tells the drawn vertices.
 		:returns:      The shapes and texts, relative to the box' top left corner.
 		"""
-		box:   SchemaBox               = vertex.Value
-		type:  SchemaType              = box.Type
-		width: float                   = box.Size.Width
-		right: float                   = width - box.PADDING
-		shapes: list[Element2D[float]] = []
+		box:        SchemaBox              = vertex.Value
+		schemaType: SchemaType             = box.Type
+		width:      float                  = box.Size.Width
+		right:      float                  = width - box.PADDING
+		shapes:     list[Element2D[float]] = []
 
 		family = SCHEMA_FONT.Family
 		size =   SCHEMA_FONT.Size
 		small =  Font(family, box.SMALL * size)
 		italic = Font(family, size, fontStyle=FontStyle.Italic)
-		bold =   Font(family, size, bold=True, fontStyle=FontStyle.Italic if type.IsAbstract else FontStyle.Upright)
+		bold =   Font(family, size, bold=True, fontStyle=FontStyle.Italic if schemaType.IsAbstract else FontStyle.Upright)
 
 		def addText(x: float, y: float, content: str, font: Font, fill: Fill, isRight: bool = False) -> None:
 			"""
@@ -631,9 +631,9 @@ class SchemaGraphBuilder(CanvasBuilder):
 		corners =    {0: self._vertexCorner, 1: self._vertexCorner} if hasContent else {None: self._vertexCorner}
 		shapes.append(CorneredPolygon(
 			(Point2D(0, 0), Point2D(width, 0), Point2D(width, box.HEADER_HEIGHT), Point2D(0, box.HEADER_HEIGHT)),
-			corners, fill=self._HEADER_FILLS[type.Kind]
+			corners, fill=self._HEADER_FILLS[schemaType.Kind]
 		))
-		addText(box.PADDING, box.HEADER_HEIGHT / 2, type.Name, bold, self._labelFill)
+		addText(box.PADDING, box.HEADER_HEIGHT / 2, schemaType.Name, bold, self._labelFill)
 		addText(right, box.HEADER_HEIGHT / 2, box.KindLabel, small, self._labelFill, True)
 		for index, line in enumerate(box.Documentation):
 			addText(box.PADDING, box.HEADER_HEIGHT + (index + 0.75) * box.LINE_HEIGHT, line, small, self._MUTED_FILL)
@@ -663,7 +663,7 @@ class SchemaGraphBuilder(CanvasBuilder):
 			if row.Occurrence != "":
 				addText(right, y, row.Occurrence, SCHEMA_FONT, nameFill, True)
 
-			if row.Type is type:
+			if row.Type is schemaType:
 				shapes.extend(self._DrawLoop(width, y))
 			elif row.Type is not None:
 				isDrawn = any(
