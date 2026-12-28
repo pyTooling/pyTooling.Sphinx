@@ -1,0 +1,319 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____        _     _                                                    #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___| _ __ | |__ (_)_ __ __  __                                        #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` | \___ \| '_ \| '_ \| | '_ \\ \/ /                                        #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| |_ ___) | |_) | | | | | | | |>  <                                         #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____/| .__/|_| |_|_|_| |_/_/\_\                                        #
+# |_|    |___/                          |___/        |_|                                                               #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Unit tests for :mod:`pyTooling.Sphinx.SchemaDrawing`: the boxes of a schema's types, and their drawing.
+"""
+from typing                             import Iterator
+
+from pyTooling.Cartesian2D              import Element2D
+from pyTooling.Cartesian2D.Drawing      import Circle, CorneredPolygon, Polygon, Text
+from pyTooling.Cartesian2D.Groups       import Canvas2D, Group2D
+from pyTooling.Cartesian2D.Render.SVG   import SVGRenderer
+from pyTooling.Cartesian2D.Render.TikZ  import TikZRenderer
+from pyTooling.Graph                    import Edge
+from pyTooling.Graph.Layout             import LayoutDirection
+from pyTooling.Sphinx.SchemaDrawing     import SchemaBox, SchemaGraphBuilder, SimpleTypes
+from pyTooling.Sphinx.SchemaGraph       import createSchemaGraph, selectTypes
+from pyTooling.Sphinx.SchemaModel       import CompositorKind, DerivationKind, MemberKind, Schema, SchemaCompositor, \
+                                               SchemaMember, SchemaType, TypeKind
+from pyTooling.Testing                  import Testcase, testsuite, testcase
+
+
+if __name__ == "__main__":  # pragma: no cover
+	print("ERROR: you called a testcase declaration file as an executable module.")
+	print("Use: 'python -m unittest <testcase module>'")
+	exit(1)
+
+
+@testsuite("Box of a type")
+class Boxes(Testcase):
+	"""How a type's members are arranged in rows."""
+
+	@testcase("Size")
+	def Size(self) -> None:
+		"""
+		The box is as large as its texts.
+
+		Creates the box of a type without members, whose name and kind are 11 characters and a gap of 2, and the box with a
+		member, and checks the sizes: a character is 5.4 wide, the padding 7.2, the header 17.1 high and a row 13.5.
+		"""
+		type = SchemaType("a", "Type", TypeKind.Object)
+		size = SchemaBox(type).Size
+
+		self.assertAlmostEqual(14 * 5.4 + 14.4, size.Width)
+		self.assertAlmostEqual(17.1, size.Height)
+
+		SchemaMember(MemberKind.Element, "aMember", "aType", minimum=0, parent=type)
+		box = SchemaBox(type)
+
+		self.assertAlmostEqual((7 + 2 + 5 + 2 + 4) * 5.4 + 14.4, box.Size.Width)
+		self.assertAlmostEqual(17.1 + 13.5, box.Size.Height)
+		self.assertAlmostEqual(9 * 5.4 + 7.2, box.TypeColumn)
+		self.assertAlmostEqual(17.1 + 6.75, box.RowPosition(0))
+
+	@testcase("Sections and brackets")
+	def Sections(self) -> None:
+		"""
+		A separator is below the base type and below the attributes, and a compositor has a bracket.
+
+		Creates a derived type with an attribute, and an element in nested compositors, and checks both.
+		"""
+		type = SchemaType("a", "Type", TypeKind.ComplexType)
+		type.DeriveFrom(DerivationKind.Extension, "Base")
+		SchemaMember(MemberKind.Attribute, "a", parent=type)
+		choice =   SchemaCompositor(CompositorKind.Choice, None, 0, 1, parent=type)
+		sequence = SchemaCompositor(CompositorKind.Sequence, parent=choice)
+		SchemaMember(MemberKind.Element, "b", parent=sequence)
+		box = SchemaBox(type)
+
+		self.assertListEqual(
+			[("extends", False), ("@a", True), ("choice", True), ("sequence", False), ("b", False)],
+			[(row.Name, row.IsSection) for row in box.Rows]
+		)
+		self.assertListEqual([False, True, False, False, True], [row.IsMember for row in box.Rows])
+		self.assertTupleEqual(((1, 3, 4), (0, 2, 4)), box.Brackets)
+
+	@testcase("Documentation")
+	def Documentation(self) -> None:
+		"""
+		A documentation is wrapped into at most four lines.
+
+		Creates the box of a type with a long documentation, without and with drawing it.
+		"""
+		type = SchemaType("a", "Type", TypeKind.ComplexType, documentation="Lorem ipsum " * 30)
+
+		self.assertTupleEqual((), SchemaBox(type).Documentation)
+
+		box = SchemaBox(type, documentation=True)
+		self.assertEqual(4, len(box.Documentation))
+		self.assertTrue(box.Documentation[-1].endswith("…"))
+		self.assertAlmostEqual(17.1 + 4.5 * 9, box.HeaderHeight)
+
+	@testcase("Long texts")
+	def Shorten(self) -> None:
+		"""
+		A long pattern or default is shortened, and a long enumeration says how many values are left out.
+
+		Creates a type with a pattern of 40 characters and an empty default, and an enumeration of 15 values.
+		"""
+		type = SchemaType("a", "Type", TypeKind.SimpleType)
+		SchemaMember(MemberKind.Restriction, "pattern", "x" * 40, minimum=None, parent=type)
+		SchemaMember(MemberKind.Attribute, "a", "string", default="", parent=type)
+
+		self.assertListEqual(["x" * 31 + "…", 'string = ""'], [row.TypeName for row in SchemaBox(type).Rows])
+
+		enumeration = SchemaType("b", "Enumeration", TypeKind.Enumeration)
+		for value in range(15):
+			SchemaMember(MemberKind.Value, str(value), minimum=None, parent=enumeration)
+
+		rows = SchemaBox(enumeration).Rows
+		self.assertEqual(13, len(rows))
+		self.assertEqual("… 3 more", rows[-1].Name)
+
+	@testcase("Types with box")
+	def HasBox(self) -> None:
+		"""
+		The option decides which simple types have a box; any other type has one.
+
+		Checks each value of the option with a type per kind.
+		"""
+		for kind, boxes, enumerations, inline in (
+			(TypeKind.Element,     True, True,  True),
+			(TypeKind.ComplexType, True, True,  True),
+			(TypeKind.Object,      True, True,  True),
+			(TypeKind.Enumeration, True, True,  False),
+			(TypeKind.SimpleType,  True, False, False),
+			(TypeKind.Value,       True, False, False)
+		):
+			with self.subTest(kind=kind):
+				type = SchemaType("a", "Type", kind)
+				self.assertIs(boxes, SimpleTypes.Boxes.HasBox(type))
+				self.assertIs(enumerations, SimpleTypes.Enumerations.HasBox(type))
+				self.assertIs(inline, SimpleTypes.Inline.HasBox(type))
+
+	@testcase("Parameter checks")
+	def Parameters(self) -> None:
+		"""
+		A missing or wrong parameter is rejected.
+
+		Creates boxes and a builder with wrong parameters, and checks the exceptions and messages.
+		"""
+		type =  SchemaType("a", "Type", TypeKind.ComplexType)
+		boxes = SimpleTypes.Boxes
+		for cls, arguments, exceptionType, message in (
+			(SchemaBox,          (None, ),         ValueError, "Parameter 'type' is None."),
+			(SchemaBox,          ("a", ),          TypeError,  "Parameter 'type' is not of type 'SchemaType'."),
+			(SchemaBox,          (type, None),     ValueError, "Parameter 'simpleTypes' is None."),
+			(SchemaBox,          (type, "inline"), TypeError,  "Parameter 'simpleTypes' is not of type 'SimpleTypes'."),
+			(SchemaBox,          (type, boxes, None), ValueError, "Parameter 'documentation' is None."),
+			(SchemaBox,          (type, boxes, 1), TypeError, "Parameter 'documentation' is not of type 'bool'."),
+			(SchemaGraphBuilder, (None, ),         ValueError, "Parameter 'direction' is None."),
+			(SchemaGraphBuilder, ("down", ),       TypeError,  "Parameter 'direction' is not of type 'LayoutDirection'.")
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					cls(*arguments)
+				self.assertEqual(message, str(context.exception))
+
+
+@testsuite("Drawing of a schema")
+class Drawings(Testcase):
+	"""The drawing of the boxes and of the edges between them."""
+
+	def _Schema(self) -> Schema:
+		"""
+		Create a schema: type 'tree' containing itself, a 'leaf' derived from it, and enumeration 'color'.
+
+		:returns: The schema.
+		"""
+		schema = Schema()
+		tree =   SchemaType("tree", "tree", TypeKind.ComplexType, True, parent=schema)
+		leaf =   SchemaType("leaf", "leaf", TypeKind.ComplexType, parent=schema)
+		color =  SchemaType("color", "color", TypeKind.Enumeration, parent=schema)
+		leaf.DeriveFrom(DerivationKind.Extension, "tree", tree)
+		SchemaMember(MemberKind.Value, "red", minimum=None, parent=color)
+		choice = SchemaCompositor(CompositorKind.Choice, None, 0, None, parent=tree)
+		SchemaMember(MemberKind.Element, "Tree", "tree", tree, parent=choice)
+		SchemaMember(MemberKind.Element, "Color", "color", color, parent=choice)
+
+		return schema
+
+	def _Iterate(self, element: Canvas2D | Group2D) -> Iterator[Element2D]:
+		"""
+		Iterate the shapes and texts of a drawing, also those in groups.
+
+		:param element: The canvas or group.
+		:returns:       An iterator of the elements.
+		"""
+		for child in element.Children:
+			if isinstance(child, Group2D):
+				yield from self._Iterate(child)
+			else:
+				yield child
+
+	@testcase("Texts")
+	def Texts(self) -> None:
+		"""
+		Every name, type and occurrence is written.
+
+		Draws the schema in both directions and checks the texts of the abstract type 'tree'.
+		"""
+		for direction in (LayoutDirection.TopToBottom, LayoutDirection.LeftToRight):
+			with self.subTest(direction=direction):
+				canvas = SchemaGraphBuilder(direction).Draw(createSchemaGraph(self._Schema()))
+				texts =  [element.Content for element in self._Iterate(canvas) if isinstance(element, Text)]
+
+				start = texts.index("«abstract complexType»") - 1
+				self.assertListEqual(
+					["tree", "«abstract complexType»", "choice", "0..*", "Tree", "tree", "1", "Color", "color", "1"],
+					texts[start:start + 10]
+				)
+
+	@testcase("Dots, rings and loops")
+	def Dots(self) -> None:
+		"""
+		A row referring to a drawn type has a dot, to a type left out a ring, and to its own type a loop.
+
+		Draws the whole schema, then 'tree' alone, and checks the circles and the number of polygons without outline, which
+		are the arrowheads of loops.
+		"""
+		graph = createSchemaGraph(self._Schema())
+		for vertices, dots in (
+			(None,                            [True, True]),
+			(selectTypes(graph, ["tree"], 0), [False])
+		):
+			with self.subTest(dots=dots):
+				elements = list(self._Iterate(SchemaGraphBuilder().Draw(graph, vertices)))
+				loops =    [shape for shape in elements if type(shape) is Polygon and shape.Stroke is None]
+
+				self.assertListEqual(
+					dots, [shape.Fill is not None for shape in elements if isinstance(shape, Circle) and shape.Stroke is not None]
+				)
+				self.assertEqual(1, len(loops))
+
+	@testcase("Arrowhead of a base type")
+	def BaseType(self) -> None:
+		"""
+		The arrowhead at a base type isn't filled, any other one is.
+
+		Draws the schema and checks the arrowheads: from 'leaf' to 'tree', and from 'tree' to 'color'.
+		"""
+		canvas =     SchemaGraphBuilder().Draw(createSchemaGraph(self._Schema()))
+		arrowheads = [
+			shape for shape in self._Iterate(canvas) if type(shape) is Polygon and shape.Stroke is not None
+		]
+
+		self.assertCountEqual([False, True], [arrowhead.Fill is not None for arrowhead in arrowheads])
+
+	@testcase("Cycle")
+	def Cycle(self) -> None:
+		"""
+		No line of an edge closing a cycle crosses the box it points to.
+
+		Draws types 'a' -> 'b' -> 'c', where 'c' and 'd' refer to 'b', in both directions, and compares the points of every
+		line with the interior of every box.
+		"""
+		schema = Schema()
+		types =  {name: SchemaType(name, name, TypeKind.Object, parent=schema) for name in "abcd"}
+		for source, destination in ("ab", "bc", "bd", "cb", "db"):
+			SchemaMember(MemberKind.Element, "member", destination, types[destination], parent=types[source])
+
+		graph = createSchemaGraph(schema)
+		for direction in (LayoutDirection.TopToBottom, LayoutDirection.LeftToRight):
+			with self.subTest(direction=direction):
+				canvas = SchemaGraphBuilder(direction).Draw(graph)
+				boxes =  [child.BoundingBox for child in canvas.Children if type(child) is CorneredPolygon]
+				lines =  [
+					child.Children[0] for child in canvas.Children
+					if isinstance(child, Group2D) and isinstance(child.Value, Edge)
+				]
+				self.assertEqual(4, len(boxes))
+				self.assertEqual(5, len(lines))
+				for line in lines:
+					points = [point for segment in line.Segments for point in (segment.Start, segment.End)]
+					for start, end in zip(points, points[1:]):
+						for box in boxes:
+							self.assertFalse(
+								min(start.X, end.X) < box.MaxX - 1 and max(start.X, end.X) > box.MinX + 1
+								and min(start.Y, end.Y) < box.MaxY - 1 and max(start.Y, end.Y) > box.MinY + 1
+							)
+
+	@testcase("Output formats")
+	def Render(self) -> None:
+		"""
+		The drawing is in the text color of the page, and fits every vector format.
+
+		Renders the schema as SVG and as TikZ picture.
+		"""
+		canvas = SchemaGraphBuilder().Draw(createSchemaGraph(self._Schema()))
+
+		self.assertIn('stroke="currentColor"', SVGRenderer(canvas).Render())
+		self.assertIn("complexType", TikZRenderer(canvas).Render())

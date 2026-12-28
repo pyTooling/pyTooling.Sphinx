@@ -1,0 +1,325 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____        _     _                                                    #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___| _ __ | |__ (_)_ __ __  __                                        #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` | \___ \| '_ \| '_ \| | '_ \\ \/ /                                        #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| |_ ___) | |_) | | | | | | | |>  <                                         #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____/| .__/|_| |_|_|_| |_/_/\_\                                        #
+# |_|    |___/                          |___/        |_|                                                               #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Unit tests for :class:`~pyTooling.Sphinx.XMLSchemaGraph.XMLSchemaReader`, reading an XML schema into the model of a
+schema graph.
+"""
+from pathlib                         import Path
+from tempfile                        import TemporaryDirectory
+from textwrap                        import dedent
+
+from pyTooling                       import Resources
+from pyTooling.Common                import getResourceFile
+from pyTooling.Sphinx.SchemaDrawing  import SchemaBox, SimpleTypes
+from pyTooling.Sphinx.SchemaModel    import DerivationKind, Schema, SchemaType, TypeKind
+from pyTooling.Sphinx.XMLSchemaGraph import XMLSchemaGraph, XMLSchemaReader
+from pyTooling.Testing               import Testcase, testsuite, testcase
+
+
+if __name__ == "__main__":  # pragma: no cover
+	print("ERROR: you called a testcase declaration file as an executable module.")
+	print("Use: 'python -m unittest <testcase module>'")
+	exit(1)
+
+
+class SchemaTestcase(Testcase):
+	"""Base-class comparing the rows of a type."""
+
+	_schema: Schema  #: The schema, shared by the testcases.
+
+	def _Type(self, identifier: str) -> SchemaType:
+		"""
+		Return a type of the schema.
+
+		:param identifier: The type's ID.
+		:returns:          The type.
+		"""
+		return {schemaType.ID: schemaType for schemaType in self._schema.Types}[identifier]
+
+	def _AssertRows(self, identifier: str, *rows: tuple[int, str, str, str]) -> None:
+		"""
+		Compare the rows of a type's box.
+
+		:param identifier: The type's ID.
+		:param rows:       Per row its indentation, name, type and occurrence.
+		"""
+		self.assertListEqual(list(rows), [row[0:4] for row in SchemaBox(self._Type(identifier)).Rows])
+
+
+@testsuite("Shipped XML schema")
+class TestReport(SchemaTestcase):
+	"""The XML schema pyTooling ships, which the documentation draws."""
+
+	@classmethod
+	def setUpClass(cls) -> None:
+		"""Read the schema once for all testcases of this class."""
+		cls._schema = XMLSchemaGraph._ReadSchema(getResourceFile(Resources, "TestReport-v0.1.xsd"))
+
+	@testcase("Types")
+	def Types(self) -> None:
+		"""
+		The global element and every global type are types of the model.
+
+		Checks their IDs and kinds.
+		"""
+		self.assertDictEqual({
+			"<TestReport>":     TypeKind.Element,
+			"preservingstring": TypeKind.SimpleType,
+			"status":           TypeKind.Enumeration,
+			"testcase":         TypeKind.ComplexType,
+			"testsuite":        TypeKind.ComplexType,
+			"testreport":       TypeKind.ComplexType,
+		}, {schemaType.ID: schemaType.Kind for schemaType in self._schema.Types})
+
+	@testcase("Documentation")
+	def Documentation(self) -> None:
+		"""
+		A type's documentation is one paragraph.
+
+		Checks the documentation of the global element, of 'status', and of 'testcase', which has none.
+		"""
+		self.assertEqual("The results of one test session.", self._Type("<TestReport>").Documentation)
+		self.assertEqual("The outcome of a testcase.", self._Type("status").Documentation)
+		self.assertEqual("", self._Type("testcase").Documentation)
+
+	@testcase("Global element")
+	def Element(self) -> None:
+		"""
+		A global element with a named type has a row referring to it.
+
+		Checks the row of 'TestReport'.
+		"""
+		self._AssertRows("<TestReport>", (0, "testreport", "", ""))
+
+	@testcase("Attributes, group and elements")
+	def ComplexType(self) -> None:
+		"""
+		A complex type has a row per attribute and element, the elements of a named group below the group's row.
+
+		Checks the rows of 'testsuite', which contains itself, and the types its last rows refer to.
+		"""
+		self._AssertRows(
+			"testsuite",
+			(0, "@name",          "xsd:string",             "1"),
+			(0, "@tests",         "xsd:nonNegativeInteger", "0..1"),
+			(0, "@duration",      "xsd:float",              "0..1"),
+			(0, "sequence names", "",                       ""),
+			(1, "Title",          "xsd:string",             "0..1"),
+			(1, "Summary",        "xsd:string",             "0..1"),
+			(1, "Description",    "preservingstring",       "0..1"),
+			(0, "Testsuite",      "testsuite",              "0..*"),
+			(0, "Testcase",       "testcase",               "0..*")
+		)
+		self.assertListEqual(
+			[self._Type("testsuite"), self._Type("testcase")],
+			[row.Type for row in SchemaBox(self._Type("testsuite")).Rows][-2:]
+		)
+
+	@testcase("Enumeration")
+	def Enumeration(self) -> None:
+		"""
+		An enumeration has a row per value below its base type.
+
+		Checks the rows of 'status'.
+		"""
+		self._AssertRows(
+			"status",
+			(0, "restricts",          "xsd:string", ""),
+			(0, "passed",             "",           ""),
+			(0, "failed",             "",           ""),
+			(0, "errored",            "",           ""),
+			(0, "skipped",            "",           ""),
+			(0, "expectedToFail",     "",           ""),
+			(0, "unexpectedlyPassed", "",           "")
+		)
+
+
+@testsuite("XML schema details")
+class Details(SchemaTestcase):
+	"""The parts of an XML schema that the shipped schema doesn't exercise."""
+
+	_SOURCE = dedent("""\
+		<?xml version="1.0" encoding="UTF-8"?>
+		<xs:schema
+			xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns="urn:a" targetNamespace="urn:a" elementFormDefault="qualified">
+			<xs:simpleType name="color">
+				<xs:restriction base="xs:string"><xs:pattern value="#[0-9A-F]{6}"/><xs:maxLength value="7"/></xs:restriction>
+			</xs:simpleType>
+			<xs:simpleType name="colors"><xs:list itemType="color"/></xs:simpleType>
+			<xs:simpleType name="someColors">
+				<xs:restriction base="colors"><xs:maxLength value="3"/></xs:restriction>
+			</xs:simpleType>
+			<xs:simpleType name="either"><xs:union memberTypes="color xs:integer"/></xs:simpleType>
+			<xs:complexType name="shape" abstract="true">
+				<xs:sequence><xs:element name="Label" type="xs:string" minOccurs="0"/></xs:sequence>
+				<xs:attribute name="fill" type="color" default="#FFFFFF"/>
+				<xs:attribute name="unit" type="xs:string" fixed="mm"/>
+				<xs:anyAttribute namespace="##other"/>
+			</xs:complexType>
+			<xs:complexType name="circle">
+				<xs:complexContent><xs:extension base="shape">
+					<xs:choice maxOccurs="unbounded">
+						<xs:element name="Radius" type="price"/>
+						<xs:any namespace="##other"/>
+					</xs:choice>
+					<xs:attribute name="line">
+						<xs:simpleType>
+							<xs:restriction base="xs:string"><xs:enumeration value="solid"/></xs:restriction>
+						</xs:simpleType>
+					</xs:attribute>
+				</xs:extension></xs:complexContent>
+			</xs:complexType>
+			<xs:complexType name="plain">
+				<xs:complexContent><xs:restriction base="shape">
+					<xs:sequence/><xs:attribute name="fill" use="prohibited"/>
+				</xs:restriction></xs:complexContent>
+			</xs:complexType>
+			<xs:complexType name="same"><xs:complexContent><xs:extension base="circle"/></xs:complexContent></xs:complexType>
+			<xs:complexType name="price">
+				<xs:simpleContent>
+					<xs:extension base="xs:decimal"><xs:attribute name="currency" type="xs:string"/></xs:extension>
+				</xs:simpleContent>
+			</xs:complexType>
+			<xs:element name="Drawing">
+				<xs:complexType mixed="true">
+					<xs:sequence>
+						<xs:element ref="Drawing" minOccurs="0"/>
+						<xs:element name="Any"/>
+						<xs:element name="Page" maxOccurs="2">
+							<xs:complexType><xs:attribute name="size" type="either"/></xs:complexType>
+						</xs:element>
+					</xs:sequence>
+				</xs:complexType>
+			</xs:element>
+			<xs:element name="Count" type="xs:integer"/>
+		</xs:schema>
+		""")  #: The schema.
+
+	@classmethod
+	def setUpClass(cls) -> None:
+		"""Write the schema into a temporary directory, and read it once for all testcases of this class."""
+		with TemporaryDirectory() as directory:
+			schemaFile = Path(directory) / "Details.xsd"
+			schemaFile.write_text(cls._SOURCE, encoding="utf-8")
+			cls._schema = XMLSchemaReader(schemaFile).Read()
+
+	@testcase("Reference and anonymous type")
+	def Element(self) -> None:
+		"""
+		A reference refers to the global element, and an anonymous type is named by the element using it.
+
+		Checks the rows of 'Drawing' and of the type of its element 'Page', and the row of an element of builtin type.
+		"""
+		self._AssertRows(
+			"<Drawing>",
+			(0, "text()",  "mixed",       ""),
+			(0, "Drawing", "Drawing",     "0..1"),
+			(0, "Any",     "xsd:anyType", "1"),
+			(0, "Page",    "complexType", "1..2")
+		)
+		self._AssertRows("<Drawing>/Page", (0, "@size", "either", "0..1"))
+		self._AssertRows("<Count>", (0, "xsd:integer", "", ""))
+
+	@testcase("Default, fixed value and wildcard")
+	def Attributes(self) -> None:
+		"""
+		An attribute's default or fixed value follows its type, and any attribute is a wildcard.
+
+		Checks the rows and the kind of the abstract type 'shape'.
+		"""
+		self._AssertRows(
+			"shape",
+			(0, "@fill", "color = #FFFFFF",         "0..1"),
+			(0, "@unit", "xsd:string = mm (fixed)", "0..1"),
+			(0, "@*",    "##other",                 "0..*"),
+			(0, "Label", "xsd:string",              "0..1")
+		)
+		self.assertEqual("«abstract complexType»", SchemaBox(self._Type("shape")).KindLabel)
+
+	@testcase("Extended and restricted type")
+	def Derivation(self) -> None:
+		"""
+		An extending type has only the members it adds, a restricting type all of its members.
+
+		Checks the rows of 'circle', 'same', which adds nothing, 'plain', and the text of 'price'.
+		"""
+		self._AssertRows(
+			"circle",
+			(0, "extends", "shape",       ""),
+			(0, "@line",   "enumeration", "0..1"),
+			(0, "choice",  "",            "1..*"),
+			(1, "Radius",  "price",       "1"),
+			(1, "*",       "##other",     "1")
+		)
+		self._AssertRows("same", (0, "extends", "circle", ""))
+		self._AssertRows("plain", (0, "restricts", "shape", ""), (0, "@unit", "xsd:string = mm (fixed)", "0..1"))
+		self._AssertRows("price", (0, "@currency", "xsd:string", "0..1"), (0, "text()", "xsd:decimal", ""))
+		self.assertIs(DerivationKind.Extension, self._Type("circle").Derivation)
+		self.assertIs(self._Type("shape"), self._Type("circle").BaseType)
+
+	@testcase("Simple types")
+	def SimpleTypes(self) -> None:
+		"""
+		A simple type has a row per restriction, a list one for its items, and a union one per type.
+
+		Checks the rows of 'color', 'colors', 'someColors' and 'either', and the anonymous enumeration of 'circle'.
+		"""
+		self._AssertRows(
+			"color",
+			(0, "restricts", "xsd:string",   ""),
+			(0, "pattern",   "#[0-9A-F]{6}", ""),
+			(0, "maxLength", "7",            "")
+		)
+		self._AssertRows("colors", (0, "color", "", "0..*"))
+		self._AssertRows(
+			"someColors",
+			(0, "restricts", "colors", ""),
+			(0, "maxLength", "3",      "")
+		)
+		self._AssertRows("either", (0, "union", "", ""), (1, "color", "", ""), (1, "xsd:integer", "", ""))
+		self._AssertRows("circle/line", (0, "restricts", "xsd:string", ""), (0, "solid", "", ""))
+
+	@testcase("Simple types inline")
+	def SimpleTypes_Inline(self) -> None:
+		"""
+		A simple type without box is described in the member's row.
+
+		Checks the type text of three attributes with ``SimpleTypes.Inline``.
+		"""
+		for identifier, index, text in (
+			("shape",          0, "xsd:string {#[0-9A-F]{6}, maxLength=7} = #FFFFFF"),
+			("circle",         1, "solid"),
+			("<Drawing>/Page", 0, "color | xsd:integer"),
+		):
+			with self.subTest(identifier=identifier):
+				row = SchemaBox(self._Type(identifier), SimpleTypes.Inline).Rows[index]
+				self.assertEqual(text, row.TypeName)
+				self.assertIsNone(row.Type)

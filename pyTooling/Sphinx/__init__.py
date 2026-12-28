@@ -68,8 +68,8 @@ document of every project. This extension declares them once:
   * :rst:dir:`condensed-class` - renders a class' public interface from its source;
   * :rst:dir:`dependency-table` - renders a project's dependencies from its requirements files, which
     :file:`conf.py` declares under ``pyTooling_Dependency_Requirements``;
-  * :rst:dir:`xmlschema-graph` - draws an XML schema as a Graphviz graph. It sets up :mod:`sphinx.ext.graphviz`
-    itself, and needs :mod:`xmlschema` only in a project that uses it.
+  * :rst:dir:`xmlschema-graph` - draws the types of an XML schema as boxes with their members, connected by edges. It
+    needs :mod:`xmlschema` only in a project that uses it.
   * :rst:dir:`shields` - renders a project's badges from shields.io, in rows, from the coordinates its options
     state: the GitHub repository, the PyPI package, the licenses, the workflow and the documentation's URL.
   * :rst:dir:`tree` - draws a hierarchy written as an indented list as a tree, each node foldable in HTML.
@@ -109,7 +109,7 @@ document of every project. This extension declares them once:
 Two classes aren't registered, because they are base-classes for a project's own directives:
 :class:`~pyTooling.Sphinx.BaseDirective` offers typed option access and table construction
 over the untyped mapping and the hand-assembled node trees docutils presents, and
-:class:`~pyTooling.Sphinx.SchemaGraph.SchemaGraph` draws a schema file named as a directive's
+:class:`~pyTooling.Sphinx.SchemaGraph.SchemaDiagram` draws a schema file named as a directive's
 argument, leaving only the reading of that schema to a derived class.
 
 .. attention::

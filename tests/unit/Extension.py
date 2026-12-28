@@ -36,11 +36,13 @@ from os                            import sep
 from pathlib                       import Path
 from re                            import search
 from tempfile                      import TemporaryDirectory
+from textwrap                      import dedent
 from typing                        import Any, Optional as Nullable
 from unicodedata                   import unidata_version
 from unittest.mock                 import MagicMock
 from warnings                      import catch_warnings, filterwarnings
 
+from docutils                      import nodes
 from sphinx.ext.graphviz           import graphviz
 from sphinx.testing.util           import SphinxTestApp
 from sphinx.util.console           import strip_colors
@@ -51,8 +53,10 @@ from pyTooling.Testing             import Testcase, testsuite, testcase
 from pyTooling.Sphinx              import __version__, LATEX_PACKAGE, NODES, REPORT_ROLES, SUBSTITUTIONS, setup, HTML, \
                                           LaTeX, Resources
 from pyTooling.Sphinx.Abbreviation import ROLES as ABBREVIATION_ROLES, AbbreviationDomain
-from pyTooling.Sphinx.Node         import Landscape
+from pyTooling.Sphinx.Drawing      import DrawingFormat
+from pyTooling.Sphinx.Node         import Drawing, Landscape
 from pyTooling.Sphinx.Roles        import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES
+from pyTooling.Sphinx.SchemaGraph  import DotGraph
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -1223,8 +1227,8 @@ class SchemaGraphRendering(Project):
 		"""
 		With ':package:', the argument names a resource file of that package.
 
-		Builds a document drawing 'TestReport-v0.1.xsd' of 'pyTooling.Resources' - with the 'dummy' builder, so Graphviz
-		needn't be installed - and checks the document holds the schema's graph.
+		Builds a document drawing 'TestReport-v0.1.xsd' of 'pyTooling.Resources', and checks the document holds the drawing
+		with its alternative text, and a listing of the types.
 		"""
 		app = self._build(
 			"Index\n#####\n\n.. xmlschema-graph:: TestReport-v0.1.xsd\n   :package: pyTooling.Resources\n",
@@ -1232,10 +1236,101 @@ class SchemaGraphRendering(Project):
 		)
 
 		self.assertEqual([], self._warningLines())
+		drawings = list(app.env.get_doctree("index").findall(Drawing))
+		self.assertEqual(1, len(drawings))
+		self.assertEqual("Diagram of TestReport-v0.1.xsd", drawings[0]["alt"])
+		self.assertIs(DrawingFormat.Auto, drawings[0]["format"])
+		self.assertIn("testsuite «complexType»\n  @name  xsd:string  1\n", drawings[0]["text"])
+
+	@testcase("Options")
+	def Options(self) -> None:
+		"""
+		The options select the types and state how they are drawn.
+
+		Builds a document using every option, and checks the listing, the drawing's format, the alternative text and the
+		caption.
+		"""
+		app = self._build(dedent("""\
+			Index
+			#####
+
+			.. xmlschema-graph:: TestReport-v0.1.xsd
+			   :package: pyTooling.Resources
+			   :caption: A testcase.
+			   :alt: Type testcase
+			   :start: testcase
+			   :depth: 1
+			   :exclude: status
+			   :simple-types: boxes
+			   :documentation:
+			   :direction: left-to-right
+			   :format: vector
+			"""), builder="dummy")
+
+		self.assertEqual([], self._warningLines())
+		doctree = app.env.get_doctree("index")
+		drawing = next(iter(doctree.findall(Drawing)))
+		types =   [line for line in drawing["text"].splitlines() if not line.startswith(" ")]
+		self.assertEqual(["preservingstring «simpleType»", "testcase «complexType»"], types)
+		self.assertIs(DrawingFormat.Vector, drawing["format"])
+		self.assertEqual("Type testcase", drawing["alt"])
+		self.assertEqual("A testcase.", next(iter(doctree.findall(nodes.caption))).astext())
+
+	@testcase("Mistakes in the options")
+	def Options_Mistakes(self) -> None:
+		"""
+		A depth without start is warned about, and an unknown name or an empty selection is an error.
+
+		Builds a document per mistake, and checks the message.
+		"""
+		for options, message in (
+			(":depth: 1",       "xmlschema-graph: Option ':depth:' without option ':start:' is ignored."),
+			(":start: unknown", "ValueError: Parameter 'start' names a type, which isn't in the graph."),
+			(
+				":exclude: TestReport, testreport, testsuite, testcase, status",
+				"SphinxExtensionError: Schema has no type to draw."
+			),
+		):
+			with self.subTest(options=options):
+				self._build(
+					"Index\n#####\n\n.. xmlschema-graph:: TestReport-v0.1.xsd\n   :package: pyTooling.Resources\n"
+					f"   {options}\n",
+					builder="dummy"
+				)
+
+				self.assertIn(message, "\n".join(self._warningLines()))
+
+	@testcase("Schema drawn by Graphviz")
+	def Graphviz(self) -> None:
+		"""
+		A directive deriving from the former base-class is drawn by Graphviz.
+
+		Builds a document using such a directive of :file:`conf.py` - with the 'dummy' builder, so Graphviz needn't be
+		installed -, and checks the document holds the graph.
+		"""
+		conf = dedent("""\
+			from pyTooling.Sphinx.SchemaGraph import DotGraph, SchemaGraph
+
+			class DotDirective(SchemaGraph):
+			  directiveName = "dot-schema"
+
+			  @classmethod
+			  def _RenderGraph(cls, schemaFile):
+			    return str(DotGraph())
+
+			def setup(sphinx):
+			  sphinx.add_directive("dot-schema", DotDirective)
+			""")
+		app = self._build(
+			"Index\n#####\n\n.. dot-schema:: TestReport-v0.1.xsd\n   :package: pyTooling.Resources\n",
+			builder="dummy", conf=conf
+		)
+
+		self.assertEqual([], self._warningLines())
 		graphs = list(app.env.get_doctree("index").findall(graphviz))
 		self.assertEqual(1, len(graphs))
 		self.assertEqual("Diagram of TestReport-v0.1.xsd", graphs[0]["alt"])
-		self.assertIn("testsuite", graphs[0]["code"])
+		self.assertEqual(str(DotGraph()), graphs[0]["code"])
 
 	@testcase("Schema missing in a package")
 	def Package_Missing(self) -> None:

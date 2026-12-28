@@ -29,37 +29,49 @@
 # ==================================================================================================================== #
 #
 """
-The language-neutral half of drawing a schema as a Graphviz graph in a Sphinx document.
+The language-neutral half of drawing a schema as a graph in a Sphinx document.
 
-:class:`DotGraph` is a :class:`pyTooling.Graph.GraphViz.Graph` with the look every schema graph shares, and
-:class:`SchemaGraph` is the directive's base-class: its argument becomes a path - of a file next to the document, or of
-a resource file of a package -, the file becomes a build dependency, and the DOT is handed to
-:mod:`sphinx.ext.graphviz`. A schema language adds a module reading its schemas into a
-:class:`DotGraph`, and a subclass naming the directive.
+:class:`SchemaDiagram` is the directive's base-class: its argument becomes a path - of a file next to the document, or
+of a resource file of a package -, the file becomes a build dependency, and the schema's types are drawn as boxes. A
+schema language adds a module reading its schemas into a :class:`~pyTooling.Sphinx.SchemaModel.Schema`, and a subclass
+naming the directive. :func:`createSchemaGraph` creates the graph of the boxes.
+
+:class:`SchemaGraph` and :class:`DotGraph` are the former base-class and its graph, which
+:mod:`sphinx.ext.graphviz` draws. A directive of another extension can still derive from them.
 
 .. seealso::
 
    :mod:`pyTooling.Sphinx.XMLSchemaGraph`
       |rarr| The ``xmlschema-graph`` directive, drawing an XML schema.
+   :mod:`pyTooling.Sphinx.SchemaDrawing`
+      |rarr| The boxes, and the layout and drawing of the graph.
    :mod:`pyTooling.Graph.GraphViz`
       |rarr| The DOT model :class:`DotGraph` is built on.
    :mod:`pyTooling.Sphinx`
       |rarr| The extension this belongs to, and what else it brings.
 """
-from __future__               import annotations
+from __future__                     import annotations
 
-from importlib                import import_module
-from pathlib                  import Path
-from typing                   import Any, Mapping, Optional as Nullable, Sequence
+from importlib                      import import_module
+from pathlib                        import Path
+from typing                         import Any, Iterable, Mapping, Optional as Nullable, Sequence
 
-from docutils                 import nodes
-from sphinx.ext.graphviz      import figure_wrapper, graphviz
+from docutils                       import nodes
+from docutils.parsers.rst           import directives
+from sphinx.ext.graphviz            import figure_wrapper, graphviz
+from sphinx.util.logging            import getLogger
 
-from pyTooling.Common         import getFullyQualifiedName, getResourceFile
-from pyTooling.Decorators     import export
-from pyTooling.Exceptions     import ToolingException
-from pyTooling.Graph.GraphViz import AttributeValue, Graph, Node, RecordField, RecordLabel
-from pyTooling.Sphinx         import BaseDirective, strip
+from pyTooling.Common               import StringEnum, getFullyQualifiedName, getResourceFile
+from pyTooling.Decorators           import export
+from pyTooling.Exceptions           import ToolingException
+from pyTooling.Graph                import Graph as DirectedGraph, Vertex
+from pyTooling.Graph.GraphViz       import AttributeValue, Graph, Node, RecordField, RecordLabel
+from pyTooling.Graph.Layout         import LayoutDirection, collectNeighbourhood
+from pyTooling.Sphinx               import BaseDirective, SphinxExtensionError, strip
+from pyTooling.Sphinx.Drawing       import DrawingFormat
+from pyTooling.Sphinx.Node          import Drawing
+from pyTooling.Sphinx.SchemaDrawing import SchemaBox, SchemaGraphBuilder, SimpleTypes
+from pyTooling.Sphinx.SchemaModel   import Schema
 
 
 @export
@@ -165,10 +177,10 @@ class SchemaGraph(BaseDirective):
 
 	def run(self) -> list[nodes.Node]:
 		"""
-		Read the schema and hand its graph to :mod:`sphinx.ext.graphviz` for rendering.
+		Read the schema and draw its graph.
 
-		:returns: A ``graphviz`` node, wrapped in a figure when a caption was given, or the message of whatever went
-		          wrong while reading the schema.
+		:returns: The node of :meth:`_CreateNode`, wrapped in a figure when a caption was given, or the message of whatever
+		          went wrong while reading the schema.
 		"""
 		if (package := self.options.get("package", None)) is None:
 			relativePath, absolutePath = self.env.relfn2path(self.arguments[0])
@@ -197,7 +209,7 @@ class SchemaGraph(BaseDirective):
 			self.env.note_dependency(str(schemaFile))
 
 		try:
-			code = self._RenderGraph(schemaFile)
+			node = self._CreateNode(schemaFile)
 		except Exception as ex:
 			return self._internalError(
 				nodes.container(),
@@ -206,15 +218,25 @@ class SchemaGraph(BaseDirective):
 				ex
 			)
 
-		node = graphviz()
-		node["code"] = code
-		node["options"] = {"docname": self.env.docname}
-		node["alt"] = f"Diagram of {schemaFile.name}"
-
+		self.set_source_info(node)
 		if (caption := self.options.get("caption", None)) is not None:
 			return [figure_wrapper(self, node, caption)]
 
 		return [node]
+
+	def _CreateNode(self, schemaFile: Path) -> nodes.Element:
+		"""
+		Create the node drawing the schema: the DOT of :meth:`_RenderGraph`, drawn by :mod:`sphinx.ext.graphviz`.
+
+		:param schemaFile: Path of the schema to draw.
+		:returns:          A ``graphviz`` node.
+		"""
+		node =            graphviz()
+		node["code"] =    self._RenderGraph(schemaFile)
+		node["options"] = {"docname": self.env.docname}
+		node["alt"] =     f"Diagram of {schemaFile.name}"
+
+		return node
 
 	@classmethod
 	def _RenderGraph(cls, schemaFile: Path) -> str:
@@ -226,3 +248,219 @@ class SchemaGraph(BaseDirective):
 		:raises NotImplementedError: If a derived class doesn't override it.
 		"""
 		raise NotImplementedError(f"{cls.directiveName}: '_RenderGraph' is not implemented.")
+
+
+@export
+class SchemaDirection(StringEnum):
+	"""The direction, in which the edges of a schema's graph point, as option ``:direction:`` states it."""
+
+	TopToBottom = "top-to-bottom"  #: A referred type is below the types using it.
+	LeftToRight = "left-to-right"  #: A referred type is right of the types using it.
+
+	DEFAULT = TopToBottom          #: Without a value, the graph is drawn downwards.
+
+
+@export
+def parseTypeNames(option: Nullable[str]) -> list[str]:
+	"""
+	Option converter reading names of types, separated by commas or white space.
+
+	:param option:      The option's value as it was written; ``None`` if the option has no value.
+	:returns:           The names.
+	:raises ValueError: If the option names nothing.
+	"""
+	if option is None or len(names := option.replace(",", " ").split()) == 0:
+		raise ValueError("No name given.")
+
+	return names
+
+
+@export
+def createSchemaGraph(
+	schema:        Schema,
+	exclude:       Nullable[Iterable[str]] = None,
+	simpleTypes:   SimpleTypes = SimpleTypes.Enumerations,
+	documentation: bool = False
+) -> DirectedGraph:
+	"""
+	Create the graph of a schema: a vertex per type having a box, and an edge per row referring to such a type.
+
+	A vertex' ID is the type's ID, and its value the :class:`~pyTooling.Sphinx.SchemaDrawing.SchemaBox`. An edge's value
+	is the index of the row it starts at. A reference of a type to itself has no edge.
+
+	:param schema:        The schema.
+	:param exclude:       Optional, the names or IDs of types left out. Default: ``None``.
+	:param simpleTypes:   Optional, how simple types are drawn. Default: ``SimpleTypes.Enumerations``.
+	:param documentation: Optional, if ``True``, a type's documentation is written below its name. Default: ``False``.
+	:returns:             The graph.
+	:raises ValueError:   If parameter 'schema' is None.
+	:raises TypeError:    If parameter 'schema' is not of type :class:`~pyTooling.Sphinx.SchemaModel.Schema`.
+	:raises TypeError:    If parameter 'exclude' is not iterable.
+	:raises ValueError:   If parameter 'exclude' names a type, which isn't in the schema.
+	"""
+	if schema is None:
+		raise ValueError("Parameter 'schema' is None.")
+	elif not isinstance(schema, Schema):
+		ex = TypeError("Parameter 'schema' is not of type 'Schema'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(schema)}'.")
+		raise ex
+
+	excluded = set()
+	if exclude is not None:
+		if not isinstance(exclude, Iterable):
+			ex = TypeError("Parameter 'exclude' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(exclude)}'.")
+			raise ex
+
+		for name in exclude:
+			if len(types := [type for type in schema.Types if name == type.Name or name == type.ID]) == 0:
+				ex = ValueError("Parameter 'exclude' names a type, which isn't in the schema.")
+				ex.add_note(f"Got name '{name}'.")
+				raise ex
+
+			excluded.update(types)
+
+	graph =    DirectedGraph()
+	vertices = {}
+	for type in schema.Types:
+		if type not in excluded and simpleTypes.HasBox(type):
+			vertices[type] = Vertex(type.ID, SchemaBox(type, simpleTypes, documentation), graph=graph)
+
+	for type, vertex in vertices.items():
+		for index, row in enumerate(vertex.Value.Rows):
+			if row.Type is not type and row.Type in vertices:
+				vertex.EdgeToVertex(vertices[row.Type], edgeValue=index)
+
+	return graph
+
+
+@export
+def selectTypes(graph: DirectedGraph, start: Iterable[str], depth: Nullable[int] = None) -> list[Vertex]:
+	"""
+	Select the types reached from start types in the graph of a schema.
+
+	:param graph:       The graph of :func:`createSchemaGraph`.
+	:param start:       The names or IDs of the start types. A name an element and a type have is the element's.
+	:param depth:       Optional, the number of references followed from a start type. Default: ``None``, as many as there
+	                    are.
+	:returns:           The vertices.
+	:raises ValueError: If parameter 'graph' is None.
+	:raises TypeError:  If parameter 'graph' is not of type :class:`~pyTooling.Graph.Graph`.
+	:raises ValueError: If parameter 'start' is None.
+	:raises TypeError:  If parameter 'start' is not iterable.
+	:raises ValueError: If parameter 'start' names a type, which isn't in the graph.
+	"""
+	if graph is None:
+		raise ValueError("Parameter 'graph' is None.")
+	elif not isinstance(graph, DirectedGraph):
+		ex = TypeError("Parameter 'graph' is not of type 'Graph'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(graph)}'.")
+		raise ex
+
+	if start is None:
+		raise ValueError("Parameter 'start' is None.")
+	elif not isinstance(start, Iterable):
+		ex = TypeError("Parameter 'start' is not iterable.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(start)}'.")
+		raise ex
+
+	reached = set()
+	for name in start:
+		for vertex in graph.IterateVertices():
+			if name == vertex.Value.Type.Name or name == vertex.ID:
+				reached |= collectNeighbourhood(vertex, graph.VertexCount if depth is None else depth, inbound=False)
+				break
+		else:
+			ex = ValueError("Parameter 'start' names a type, which isn't in the graph.")
+			ex.add_note(f"Got name '{name}'.")
+			raise ex
+
+	return [vertex for vertex in graph.IterateVertices() if vertex in reached]
+
+
+@export
+class SchemaDiagram(SchemaGraph):
+	"""
+	Base-class of the directives drawing a schema's types as boxes, connected from a member's row to the member's type.
+
+	A derived class sets :attr:`~pyTooling.Sphinx.BaseDirective.directiveName` and overrides :meth:`_ReadSchema`.
+
+	``:start:`` names the types drawn with the types they refer to, and ``:depth:`` limits how far references are
+	followed. ``:exclude:`` leaves types out, ``:simple-types:`` states which simple types have a box, and
+	``:documentation:`` writes a type's documentation into its box. ``:direction:`` is the direction of the edges,
+	``:format:`` the drawing's :class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, and ``:alt:`` its alternative text.
+	"""
+
+	# docutils declares 'option_spec' on 'Directive' and 'BaseDirective' assigns it, so mypy calls every
+	# spelling of this override a conflict with one of them
+	#: Mapping of option names to validator functions.
+	option_spec: dict[str, Any] = {  # type: ignore[misc]
+		**SchemaGraph.option_spec,
+		"alt":           strip,
+		"start":         parseTypeNames,
+		"depth":         directives.nonnegative_int,
+		"exclude":       parseTypeNames,
+		"simple-types":  SimpleTypes.Parse,
+		"documentation": directives.flag,
+		"direction":     SchemaDirection.Parse,
+		"format":        DrawingFormat.Parse,
+	}
+
+	def _CreateNode(self, schemaFile: Path) -> Drawing:
+		"""
+		Read the schema, lay out its types, and create the node of the drawing.
+
+		:param schemaFile:            Path of the schema to draw.
+		:returns:                     The node, whose text lists the types and their members.
+		:raises SphinxExtensionError: If there is no type to draw. |br|
+		                              Option ``:simple-types: boxes`` draws simple types, too.
+		"""
+		graph = createSchemaGraph(
+			self._ReadSchema(schemaFile),
+			self.options.get("exclude", None),
+			self.options.get("simple-types", SimpleTypes.DEFAULT),
+			"documentation" in self.options
+		)
+		if (start := self.options.get("start", None)) is not None:
+			vertices = selectTypes(graph, start, self.options.get("depth", None))
+		else:
+			vertices = list(graph.IterateVertices())
+			if "depth" in self.options:
+				getLogger(__name__).warning(
+					f"{self.directiveName}: Option ':depth:' without option ':start:' is ignored.",
+					location=self.get_location(), type="pyTooling", subtype="schema_graph"
+				)
+
+		if len(vertices) == 0:
+			ex = SphinxExtensionError("Schema has no type to draw.")
+			ex.add_note("Option ':simple-types: boxes' draws simple types, too.")
+			raise ex
+
+		isDownwards = self.options.get("direction", SchemaDirection.DEFAULT) is SchemaDirection.TopToBottom
+		builder =     SchemaGraphBuilder(LayoutDirection.TopToBottom if isDownwards else LayoutDirection.LeftToRight)
+
+		lines = []
+		for vertex in vertices:
+			box = vertex.Value
+			lines.append(f"{box.Type.Name} {box.KindLabel}")
+			for row in box.Rows:
+				texts = (text for text in (row.Name, row.TypeName, row.Occurrence) if text != "")
+				lines.append(f"{'  ' * (row.Indent + 1)}{'  '.join(texts)}")
+
+		return Drawing(
+			"",
+			canvas=builder.Draw(graph, vertices),
+			format=self.options.get("format", DrawingFormat.DEFAULT),
+			alt=self.options.get("alt", f"Diagram of {schemaFile.name}"),
+			text="\n".join(lines)
+		)
+
+	@classmethod
+	def _ReadSchema(cls, schemaFile: Path) -> Schema:
+		"""
+		Read the schema.
+
+		:param schemaFile: Path of the schema to read.
+		:returns:          The schema's types.
+		"""
+		raise NotImplementedError(f"{cls.directiveName}: '_ReadSchema' is not implemented.")
