@@ -42,6 +42,8 @@ Version 1.x (2026)
    * :ref:`xmlschema-graph <DIR/XMLSchemaGraph>` got options: ``:start:``, ``:depth:`` and ``:exclude:`` draw a part of
      a large schema, ``:simple-types:`` states which simple types have a box, ``:documentation:`` writes the
      documentation of the types, and ``:direction:``, ``:format:`` and ``:alt:`` are those of other drawings.
+   * New directive :ref:`jsonschema-graph <DIR/JSONSchemaGraph>` draws the types of a JSON schema: its definitions,
+     objects and enumerations. It has the options of :ref:`xmlschema-graph <DIR/XMLSchemaGraph>`.
    * :class:`~pyTooling.Sphinx.SchemaGraph.SchemaDiagram` is the base-class of a directive drawing another schema
      language: it reads a schema into the model of :mod:`pyTooling.Sphinx.SchemaModel`.
 

@@ -1,0 +1,56 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "Drawing",
+	"description": "Shapes on a page.",
+	"type": "object",
+	"required": ["format", "shapes"],
+	"additionalProperties": false,
+	"properties": {
+		"format": {"const": "1.0"},
+		"shapes": {
+			"type": "array",
+			"items": {"$ref": "#/$defs/Shape"}
+		}
+	},
+	"$defs": {
+		"Shape": {
+			"description": "Any shape.",
+			"oneOf": [{"$ref": "#/$defs/Circle"}, {"$ref": "#/$defs/Group"}]
+		},
+		"Circle": {
+			"description": "A circle around a point.",
+			"type": "object",
+			"required": ["center", "radius"],
+			"properties": {
+				"center": {"$ref": "#/$defs/Point"},
+				"radius": {"type": "number", "minimum": 0},
+				"style": {"$ref": "#/$defs/Style"}
+			}
+		},
+		"Group": {
+			"description": "Shapes moved together.",
+			"type": "object",
+			"required": ["shapes"],
+			"properties": {
+				"origin": {"$ref": "#/$defs/Point"},
+				"shapes": {"type": "array", "items": {"$ref": "#/$defs/Shape"}}
+			}
+		},
+		"Point": {
+			"description": "The x- and the y-coordinate.",
+			"type": "array",
+			"prefixItems": [{"type": "number"}, {"type": "number"}],
+			"items": false,
+			"minItems": 2
+		},
+		"Style": {
+			"description": "How a line is drawn.",
+			"type": "object",
+			"properties": {
+				"width": {"type": "number", "default": 1},
+				"color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+				"line": {"enum": ["solid", "dashed", "dotted"]}
+			}
+		}
+	}
+}

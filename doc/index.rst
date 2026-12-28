@@ -98,7 +98,7 @@ Roles and Directives
 :ref:`dependency-table <DIR/DependencyTable>`
   |rarr| A project's dependencies with versions and licenses, from its requirements files and the package index.
 :ref:`jsonschema-graph <DIR/JSONSchemaGraph>`
-  |rarr| Planned: a JSON schema as a Graphviz graph.
+  |rarr| The types of a JSON schema as boxes listing their properties, connected by edges.
 :ref:`xmlschema-graph <DIR/XMLSchemaGraph>`
   |rarr| The types of an XML schema as boxes listing their attributes and elements, connected by edges.
 :ref:`shields <DIR/Shields>`

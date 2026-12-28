@@ -68,6 +68,7 @@ document of every project. This extension declares them once:
   * :rst:dir:`condensed-class` - renders a class' public interface from its source;
   * :rst:dir:`dependency-table` - renders a project's dependencies from its requirements files, which
     :file:`conf.py` declares under ``pyTooling_Dependency_Requirements``;
+  * :rst:dir:`jsonschema-graph` - draws the types of a JSON schema as boxes with their members, connected by edges.
   * :rst:dir:`xmlschema-graph` - draws the types of an XML schema as boxes with their members, connected by edges. It
     needs :mod:`xmlschema` only in a project that uses it.
   * :rst:dir:`shields` - renders a project's badges from shields.io, in rows, from the coordinates its options
@@ -1090,6 +1091,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                               MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
 	                                               AddDownloadSizes, checkExternalLinkConfiguration
 	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
+	from pyTooling.Sphinx.JSONSchemaGraph   import JSONSchemaGraph
 	from pyTooling.Sphinx.Roles             import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
 	                                               doiRole, pythonCodeRole, styleRole
 	from pyTooling.Sphinx.Shields           import Shields, checkVectorBadges
@@ -1121,6 +1123,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 
 	sphinx.add_directive("condensed-class", CondensedClass)
 	sphinx.add_directive("dependency-table", DependencyTable)
+	sphinx.add_directive("jsonschema-graph", JSONSchemaGraph)
 	sphinx.add_directive("xmlschema-graph", XMLSchemaGraph)
 	sphinx.add_directive("shields", Shields)
 	sphinx.add_directive("tree", Tree)

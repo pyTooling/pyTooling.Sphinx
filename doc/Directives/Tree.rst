@@ -74,7 +74,9 @@ A class hierarchy, without icons and with only the first level expanded:
                 - :class:`~pyTooling.Sphinx.DependencyTable.DependencyTable`
                 - :class:`~pyTooling.Sphinx.SchemaGraph.SchemaGraph`
                   - :class:`~pyTooling.Sphinx.SchemaGraph.SchemaDiagram`
-                    - :class:`~pyTooling.Sphinx.XMLSchemaGraph.XMLSchemaGraph`
+                    - :class:`~pyTooling.Sphinx.JSONSchemaGraph.JSONSchemaGraph`
+                    - :class:`~pyTooling.Sphinx.JSONSchemaGraph.JSONSchemaGraph`
+                 - :class:`~pyTooling.Sphinx.XMLSchemaGraph.XMLSchemaGraph`
                 - :class:`~pyTooling.Sphinx.Shields.Shields`
                 - :class:`~pyTooling.Sphinx.Tree.Tree`
 
@@ -89,6 +91,7 @@ A class hierarchy, without icons and with only the first level expanded:
              - :class:`~pyTooling.Sphinx.DependencyTable.DependencyTable`
              - :class:`~pyTooling.Sphinx.SchemaGraph.SchemaGraph`
                - :class:`~pyTooling.Sphinx.SchemaGraph.SchemaDiagram`
+                 - :class:`~pyTooling.Sphinx.JSONSchemaGraph.JSONSchemaGraph`
                  - :class:`~pyTooling.Sphinx.XMLSchemaGraph.XMLSchemaGraph`
              - :class:`~pyTooling.Sphinx.Shields.Shields`
              - :class:`~pyTooling.Sphinx.Tree.Tree`

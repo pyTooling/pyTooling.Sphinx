@@ -207,8 +207,8 @@ class Registration(Project):
 		)
 		self.assertEqual(
 			{
-				"condensed-class", "dependency-table", "xmlschema-graph", "shields", "tree", "class-tree", "unicode-table",
-				"abbreviations"
+				"condensed-class", "dependency-table", "jsonschema-graph", "xmlschema-graph", "shields", "tree", "class-tree",
+				"unicode-table", "abbreviations"
 			},
 			directives
 		)
@@ -1241,6 +1241,22 @@ class SchemaGraphRendering(Project):
 		self.assertEqual("Diagram of TestReport-v0.1.xsd", drawings[0]["alt"])
 		self.assertIs(DrawingFormat.Auto, drawings[0]["format"])
 		self.assertIn("testsuite «complexType»\n  @name  xsd:string  required\n", drawings[0]["text"])
+
+	@testcase("JSON schema")
+	def JSONSchema(self) -> None:
+		"""
+		Directive 'jsonschema-graph' draws a JSON schema.
+
+		Builds a document drawing 'Table-v1.0.schema.json' of 'pyTooling.Resources', and checks the drawing's listing.
+		"""
+		app = self._build(
+			"Index\n#####\n\n.. jsonschema-graph:: Table-v1.0.schema.json\n   :package: pyTooling.Resources\n",
+			builder="dummy"
+		)
+
+		self.assertEqual([], self._warningLines())
+		drawing = next(iter(app.env.get_doctree("index").findall(Drawing)))
+		self.assertTrue(drawing["text"].startswith("pyTooling table «object»\n  format  string = 1.0 (fixed)  1\n"))
 
 	@testcase("Options")
 	def Options(self) -> None:
