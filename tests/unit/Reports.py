@@ -41,10 +41,10 @@ from unittest.mock                    import MagicMock
 from pyTooling.Sphinx                 import LegendStyle, ReportDomain, ReportRole, setup
 from pyTooling.Sphinx.Canvas          import ReplaceCanvasDrawings
 from pyTooling.Sphinx.DependencyTable import ReplaceFoldedDependencies, ReplaceOverrideNotes
+from pyTooling.Sphinx.Drawing         import PutDrawingsOnLandscapePages, ReplaceDrawings
 from pyTooling.Sphinx.ExternalLink    import AddDownloadSizes, MarkDownloadLinks, MarkExternalLinks, \
                                              MarkIntersphinxLinks
 from pyTooling.Sphinx.GitHubMarkdown  import RasterizeShieldsBadges
-from pyTooling.Sphinx.Picture         import PutPicturesOnLandscapePages, ReplacePictures
 from pyTooling.Sphinx.Tree            import RemoveTreeLegends
 from pyTooling.Sphinx.UnicodeTable    import RemoveUnicodeGlyphs
 from pyTooling.Sphinx.Unittest        import UnittestSummary
@@ -146,7 +146,7 @@ class Registration(ReportProject):
 		)
 		self.assertEqual(
 			[
-				ReplacePictures, PutPicturesOnLandscapePages, FixLatexTableWidths, RemoveTreeLegends,
+				ReplaceDrawings, PutDrawingsOnLandscapePages, FixLatexTableWidths, RemoveTreeLegends,
 				ReplaceFoldedDependencies, ReplaceOverrideNotes, RemoveUnicodeGlyphs, RasterizeShieldsBadges,
 				ReplaceCanvasDrawings, MarkExternalLinks, MarkIntersphinxLinks, MarkDownloadLinks, AddDownloadSizes
 			],

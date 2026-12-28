@@ -51,7 +51,7 @@ from pyTooling.Testing             import Testcase, testsuite, testcase
 from pyTooling.Sphinx              import __version__, LATEX_PACKAGE, NODES, REPORT_ROLES, SUBSTITUTIONS, setup, HTML, \
                                           LaTeX, Resources
 from pyTooling.Sphinx.Abbreviation import ROLES as ABBREVIATION_ROLES, AbbreviationDomain
-from pyTooling.Sphinx.Node         import Landscape, Picture
+from pyTooling.Sphinx.Node         import Landscape
 from pyTooling.Sphinx.Roles        import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES
 
 
@@ -214,7 +214,7 @@ class Registration(Project):
 	@testcase("Registered nodes")
 	def Nodes(self) -> None:
 		"""
-		The extension's setup() registers every node in NODES with its visitors, and the node of a finished drawing.
+		The extension's setup() registers every node in NODES with its visitors.
 
 		Calls setup() with a mocked application and compares the arguments passed to 'add_node' with NODES: HTML visitors
 		for every node, LaTeX visitors where NODES has them.
@@ -224,9 +224,7 @@ class Registration(Project):
 
 		registered = [(call.args[0], call.kwargs) for call in app.add_node.call_args_list]
 		expected = [(entry["node"], {key: entry[key] for key in ("html", "latex") if key in entry}) for entry in NODES]
-		self.assertEqual(expected, registered[:-1])
-		self.assertIs(Picture, registered[-1][0])
-		self.assertEqual({"html", "latex"}, set(registered[-1][1]))
+		self.assertEqual(expected, registered)
 
 	@testcase("Landscape node")
 	def Landscape(self) -> None:

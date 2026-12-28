@@ -146,6 +146,7 @@ from sphinx.domains          import Domain, ObjType
 from sphinx.environment      import BuildEnvironment
 from sphinx.errors           import ExtensionError, NoUri
 from sphinx.roles            import XRefRole
+from sphinx.transforms       import SphinxTransform
 from sphinx.util.logging     import getLogger
 from sphinx.util.nodes       import make_refnode
 
@@ -166,19 +167,21 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateTaskListCheckbox as translateTaskListCheckboxAsHTML, \
                                     translateFoldedDependencies, translateFoldedSummary, translateLicenseFinding, \
                                     translateOverrideJustification, \
-                                    translateCanvasDrawing as translateCanvasDrawingAsHTML, translateZoomContainer
+                                    translateCanvasDrawing as translateCanvasDrawingAsHTML, \
+                                    translateDrawing as translateDrawingAsHTML, translateZoomContainer
 from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLaTeX, \
                                     translateCoverageListing as translateCoverageListingAsLaTeX, \
                                     translateDocCoverageListing as translateDocCoverageListingAsLaTeX, \
                                     translateLineBreak as translateLineBreakAsLaTeX, \
                                     translateReportIndentation as translateReportIndentationAsLaTeX, \
                                     translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX, \
-                                    translateCanvasDrawing as translateCanvasDrawingAsLaTeX
+                                    translateCanvasDrawing as translateCanvasDrawingAsLaTeX, \
+                                    translateDrawing as translateDrawingAsLaTeX
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
                                     CopyButton, CoverageListing, DocCoverageListing, TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
                                     FoldedDependencies, FoldedSummary, LicenseFinding, OverrideJustification, \
-                                    CanvasDrawing, ZoomContainer
+                                    CanvasDrawing, Drawing, ZoomContainer
 
 
 __all__ = [
@@ -254,14 +257,15 @@ NODES: tuple[RegisteredNode, ...] = (
 	{"name": "OverrideJustification", "node": OverrideJustification, "html": translateOverrideJustification},
 	{"name": "CanvasDrawing",         "node": CanvasDrawing,         "html": translateCanvasDrawingAsHTML,
 	 "latex": translateCanvasDrawingAsLaTeX},
+	{"name": "Drawing",               "node": Drawing,               "html": translateDrawingAsHTML,
+	 "latex": translateDrawingAsLaTeX},
 	{"name": "ZoomContainer",         "node": ZoomContainer,         "html": translateZoomContainer},
 )
 """
 The nodes the extension registers, each with its visitors per output format.
 
 A format without visitors of its own - e.g. LaTeX for the tree's nodes - writes a node with the visitors of its
-base-class. The node of a finished drawing isn't listed: other extensions use it, too, so it's registered by
-:func:`~pyTooling.Sphinx.Picture.registerPictures`.
+base-class.
 """
 
 
@@ -1063,6 +1067,39 @@ def readReports(sphinx: Sphinx) -> None:
 
 
 @export
+def registerNodes(sphinx: Sphinx, registeredNodes: Iterable[RegisteredNode]) -> None:
+	"""
+	Register nodes with their visitors, except those another extension registered with the same visitors.
+
+	:param sphinx:          The Sphinx application to register with.
+	:param registeredNodes: The nodes, e.g. entries of :data:`NODES`.
+	"""
+	handlers = sphinx.registry.translation_handlers.get("html", {})
+	for registeredNode in registeredNodes:
+		if handlers.get(registeredNode["node"].__name__, None) == registeredNode["html"]:
+			continue
+
+		if "latex" in registeredNode:
+			sphinx.add_node(registeredNode["node"], html=registeredNode["html"], latex=registeredNode["latex"])
+		else:
+			sphinx.add_node(registeredNode["node"], html=registeredNode["html"])
+
+
+@export
+def registerPostTransformations(sphinx: Sphinx, transformations: Iterable[type[SphinxTransform]]) -> None:
+	"""
+	Register post-transforms, except those another extension registered.
+
+	:param sphinx:          The Sphinx application to register with.
+	:param transformations: The post-transforms. Those of the same priority run in this order.
+	"""
+	registered = sphinx.registry.get_post_transforms()
+	for transformation in transformations:
+		if transformation not in registered:
+			sphinx.add_post_transform(transformation)
+
+
+@export
 def setup(sphinx: Sphinx) -> dict[str, Any]:
 	"""
 	Register the roles, the nodes, the directives and the domains ``report`` and ``pytooling`` with Sphinx.
@@ -1086,11 +1123,11 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                               prepareEntrypoints, reportBuildTime
 	from pyTooling.Sphinx.DocCoverage       import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
 	                                               DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
+	from pyTooling.Sphinx.Drawing           import PutDrawingsOnLandscapePages, ReplaceDrawings
 	from pyTooling.Sphinx.ExternalLink      import CONFIG_PREFIX as EXTERNAL_LINK_PREFIX, BaseExternalLinkTransform, \
 	                                               MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
 	                                               AddDownloadSizes, checkExternalLinkConfiguration
 	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
-	from pyTooling.Sphinx.Picture           import registerPictures
 	from pyTooling.Sphinx.Roles             import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
 	                                               doiRole, pythonCodeRole, styleRole
 	from pyTooling.Sphinx.Shields           import Shields, checkVectorBadges
@@ -1146,26 +1183,28 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_directive_to_domain(PyToolingDomain.name, "canvas", Canvas)
 	sphinx.add_directive_to_domain(PyToolingDomain.name, "zoom-box", ZoomBox)
 
-	for registeredNode in NODES:
-		if "latex" in registeredNode:
-			sphinx.add_node(registeredNode["node"], html=registeredNode["html"], latex=registeredNode["latex"])
-		else:
-			sphinx.add_node(registeredNode["node"], html=registeredNode["html"])
-
-	# another extension might have registered them already
-	registerPictures(sphinx)
+	registerNodes(sphinx, NODES)
+	registerPostTransformations(sphinx, (
+		ReplaceDrawings,
+		PutDrawingsOnLandscapePages,
+		FixLatexTableWidths,
+		RemoveTreeLegends,
+		ReplaceFoldedDependencies,
+		ReplaceOverrideNotes,
+		RemoveUnicodeGlyphs,
+		RasterizeShieldsBadges,
+		ReplaceCanvasDrawings,
+		# HTML only: the first marks the links written with their URI, the second the links resolved in between
+		MarkExternalLinks,
+		MarkIntersphinxLinks,
+		MarkDownloadLinks,
+		AddDownloadSizes
+	))
 
 	# the report tables are put into 'Landscape' nodes, whose LaTeX environment is package 'pdflscape''s
 	sphinx.add_latex_package("pdflscape")
 	# the extension's own package, which 'installLaTeXPackage' copies into the build
 	sphinx.add_latex_package(LATEX_PACKAGE)
-	sphinx.add_post_transform(FixLatexTableWidths)
-	sphinx.add_post_transform(RemoveTreeLegends)
-	sphinx.add_post_transform(ReplaceFoldedDependencies)
-	sphinx.add_post_transform(ReplaceOverrideNotes)
-	sphinx.add_post_transform(RemoveUnicodeGlyphs)
-	sphinx.add_post_transform(RasterizeShieldsBadges)
-	sphinx.add_post_transform(ReplaceCanvasDrawings)
 
 	sphinx.setup_extension("sphinx.ext.graphviz")
 	sphinx.setup_extension("sphinx.ext.imgconverter")
@@ -1184,12 +1223,6 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.add_config_value(f"{ABBREVIATION_PREFIX}_{configName}", default, rebuild, types)
 
 	sphinx.add_config_value(PROJECT_ROOT_CONFIG, None, "env", (str, Path))
-
-	# HTML only: the first marks the links written with their URI, the second the links resolved in between
-	sphinx.add_post_transform(MarkExternalLinks)
-	sphinx.add_post_transform(MarkIntersphinxLinks)
-	sphinx.add_post_transform(MarkDownloadLinks)
-	sphinx.add_post_transform(AddDownloadSizes)
 
 	sphinx.connect("config-inited", extendProlog)
 	sphinx.connect("config-inited", setLaTeXDefaults)

@@ -322,15 +322,15 @@ class CanvasDrawing(nodes.General, nodes.Element):
 
 
 @export
-class Picture(nodes.General, nodes.Element):
+class Drawing(nodes.General, nodes.Element):
 	"""
 	A finished drawing, which HTML writes as inline SVG image or as PNG image, LaTeX as TikZ picture or as PNG image.
 
 	It's returned by a directive drawing something itself, e.g. a laid out graph. Its extension registers the node by
-	:func:`~pyTooling.Sphinx.Picture.registerPictures`.
+	:func:`~pyTooling.Sphinx.Drawing.registerDrawings`.
 
 	Attribute ``canvas`` holds the drawing, a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` with a size, ``format``
-	the :class:`~pyTooling.Sphinx.Picture.PictureFormat`, and ``alt`` the alternative text. Attribute ``text`` is
+	the :class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, and ``alt`` the alternative text. Attribute ``text`` is
 	optional: the text replacing the drawing in text, manual pages and Texinfo, e.g. a listing of a graph's vertices and
 	edges. Attribute ``landscape`` is optional, too: whether LaTeX puts the drawing on a landscape page, by default if
 	it's too wide for a line.

@@ -120,7 +120,7 @@ from pyTooling.Tree                    import Node
 from pyTooling.Sphinx                  import BaseDirective, SphinxExtensionError, strip
 from pyTooling.Sphinx.Node             import TreeDescription, TreeItem, TreeLabel, TreeLegend, TreeLegendItem, \
                                               TreeSeparator
-from pyTooling.Sphinx.Picture          import LegendPosition, legendAboveOrBelow
+from pyTooling.Sphinx.Drawing          import LegendPosition, legendAboveOrBelow
 
 
 __all__ = [

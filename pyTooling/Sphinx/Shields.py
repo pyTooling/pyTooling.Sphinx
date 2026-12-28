@@ -98,7 +98,7 @@ from pyTooling.Decorators     import export, readonly
 from pyTooling.Licensing      import BaseLicense, LicenseExpression, LicenseExpressionError
 from pyTooling.MetaClasses    import ExtendedType
 from pyTooling.Sphinx         import BaseDirective, SphinxExtensionError, strip
-from pyTooling.Sphinx.Picture import PictureFormat
+from pyTooling.Sphinx.Drawing import DrawingFormat
 
 
 __all__ = ["SHIELDS_SERVICE_SVG", "SHIELDS_SERVICE_PNG", "BADGE_HEIGHT", "SVG_CONVERTERS", "SVG_LIBRARY_CONVERTERS",
@@ -173,10 +173,10 @@ class ImageFormat(StringEnum):
 		return self._category
 
 
-ShieldFormat = PictureFormat
+ShieldFormat = DrawingFormat
 """
 The image format of the badges, as the directive's option ``:format:`` states it: the name of
-:class:`~pyTooling.Sphinx.Picture.PictureFormat` before pyTooling.Sphinx 1.4.
+:class:`~pyTooling.Sphinx.Drawing.DrawingFormat` before pyTooling.Sphinx 1.4.
 
 ``auto`` is the vector format for HTML, and the raster format for LaTeX. ``raster`` and ``vector`` name an
 :class:`ImageCategory`: each badge's source picks its format of that category. ``png`` and ``svg`` name an

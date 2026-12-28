@@ -20,13 +20,13 @@ Version 1.x (2026)
      the file's code is reported at the file's line (:ref:`Code from a File <DIR/Canvas/File>`). ``:show-code:`` shows
      the file's code, too.
 
-   * Module :mod:`pyTooling.Sphinx.Picture` holds the options shared by the directives drawing a picture, also of
-     other extensions: ``PictureFormat`` for ``:format:``, and ``LegendPosition`` for ``:legend:`` with the four
+   * Module :mod:`pyTooling.Sphinx.Drawing` holds the options shared by the directives with a drawing, also of
+     other extensions: ``DrawingFormat`` for ``:format:``, and ``LegendPosition`` for ``:legend:`` with the four
      corners as new positions.
-   * New node :class:`~pyTooling.Sphinx.Node.Picture` for a finished drawing of :mod:`pyTooling.Cartesian2D`, e.g. a
+   * New node :class:`~pyTooling.Sphinx.Node.Drawing` for a finished drawing of :mod:`pyTooling.Cartesian2D`, e.g. a
      laid out graph, which a directive of another extension returns: inline SVG or PNG in HTML, TikZ or PNG in LaTeX -
      a wide drawing on a landscape page -, and a text in other formats. The other extension registers it by
-     :func:`~pyTooling.Sphinx.Picture.registerPictures`.
+     :func:`~pyTooling.Sphinx.Drawing.registerDrawings`.
 
    * Directive :ref:`pytooling:zoom-box <DIR/ZoomBox>` puts any content into a box, which a reader of the HTML page
      zooms and moves, e.g. a large drawing or table: with buttons, mouse, keyboard or touch screen, in full size, and
@@ -35,8 +35,8 @@ Version 1.x (2026)
    .. rubric:: Changes
 
    * pyTooling 10.10 is required.
-   * ``Shields.ShieldFormat`` is the former name of ``PictureFormat``, and ``LegendPosition`` moved from ``Tree`` to
-     ``Picture``; both old names can still be imported.
+   * ``Shields.ShieldFormat`` is the former name of ``DrawingFormat``, and ``LegendPosition`` moved from ``Tree`` to
+     ``Drawing``; both old names can still be imported.
 
 .. topic:: :gh:`v1.3.0 - 17.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
 

@@ -29,17 +29,19 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for :mod:`pyTooling.Sphinx.Picture`: the options shared by the directives drawing a picture, and the node
+Unit tests for :mod:`pyTooling.Sphinx.Drawing`: the options shared by the directives with a drawing, and the node
 of a finished drawing.
 """
 from pathlib                  import Path
 from textwrap                 import dedent
-from unittest.mock            import patch
+from unittest.mock            import MagicMock, patch
 
 from pyTooling.Testing        import Testcase, testsuite, testcase
 
-from pyTooling.Sphinx.Node    import Picture
-from pyTooling.Sphinx.Picture import LegendPosition, PictureFormat, legendAboveOrBelow
+from pyTooling.Sphinx         import NODES
+from pyTooling.Sphinx.Drawing import DrawingFormat, LegendPosition, PutDrawingsOnLandscapePages, ReplaceDrawings, \
+                                     legendAboveOrBelow, registerDrawings
+from pyTooling.Sphinx.Node    import Drawing
 from pyTooling.Sphinx.Shields import ShieldFormat
 from pyTooling.Sphinx.Tree    import LegendPosition as TreeLegendPosition
 
@@ -52,9 +54,9 @@ if __name__ == "__main__":  # pragma: no cover
 	exit(1)
 
 
-@testsuite("Picture format")
+@testsuite("Drawing format")
 class Format(Testcase):
-	"""Option ':format:' of the directives drawing a picture."""
+	"""Option ':format:' of the directives with a drawing."""
 
 	@testcase("Values")
 	def Values(self) -> None:
@@ -64,15 +66,15 @@ class Format(Testcase):
 		Parses each value and no value, and checks the members.
 		"""
 		for value, member in (
-			("auto",   PictureFormat.Auto),
-			("raster", PictureFormat.Raster),
-			("vector", PictureFormat.Vector),
-			("png",    PictureFormat.PNG),
-			("svg",    PictureFormat.SVG),
-			(None,     PictureFormat.Auto),
+			("auto",   DrawingFormat.Auto),
+			("raster", DrawingFormat.Raster),
+			("vector", DrawingFormat.Vector),
+			("png",    DrawingFormat.PNG),
+			("svg",    DrawingFormat.SVG),
+			(None,     DrawingFormat.Auto),
 		):
 			with self.subTest(value=value):
-				self.assertIs(member, PictureFormat.Parse(value))
+				self.assertIs(member, DrawingFormat.Parse(value))
 
 	@testcase("Former names")
 	def FormerNames(self) -> None:
@@ -81,7 +83,7 @@ class Format(Testcase):
 
 		Checks that both are the same class as the new one.
 		"""
-		self.assertIs(PictureFormat, ShieldFormat)
+		self.assertIs(DrawingFormat, ShieldFormat)
 		self.assertIs(LegendPosition, TreeLegendPosition)
 
 
@@ -172,14 +174,14 @@ CONF = dedent("""\
 	from pyTooling.Cartesian2D.Drawing import Rectangle
 	from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
 
-	from pyTooling.Sphinx.Node         import Picture
-	from pyTooling.Sphinx.Picture      import PictureFormat, registerPictures
+	from pyTooling.Sphinx.Node         import Drawing
+	from pyTooling.Sphinx.Drawing      import DrawingFormat, registerDrawings
 
 
 	class RectangleDirective(Directive):
 		required_arguments = 2
 		option_spec = {
-			"format":       PictureFormat.Parse,
+			"format":       DrawingFormat.Parse,
 			"text":         directives.unchanged,
 			"caption":      directives.unchanged,
 			"name":         directives.unchanged,
@@ -192,20 +194,20 @@ CONF = dedent("""\
 			canvas = Canvas2D(YAxisDirection.Down, Size2D(width, height), [
 				Rectangle(Point2D(1, 1), Point2D(width - 1, 1), Point2D(width - 1, height - 1), Point2D(1, height - 1))
 			])
-			picture = Picture(
-				"", canvas=canvas, format=self.options.get("format", PictureFormat.DEFAULT), alt="A <rectangle>.",
+			drawing = Drawing(
+				"", canvas=canvas, format=self.options.get("format", DrawingFormat.DEFAULT), alt="A <rectangle>.",
 				classes=["test"]
 			)
-			picture.source, picture.line = self.state_machine.get_source_and_line(self.lineno)
+			drawing.source, drawing.line = self.state_machine.get_source_and_line(self.lineno)
 			if "text" in self.options:
-				picture["text"] = self.options["text"]
+				drawing["text"] = self.options["text"]
 
 			if "landscape" in self.options or "no-landscape" in self.options:
-				picture["landscape"] = "landscape" in self.options
+				drawing["landscape"] = "landscape" in self.options
 
-			result = picture
+			result = drawing
 			if "caption" in self.options:
-				result = nodes.figure("", picture)
+				result = nodes.figure("", drawing)
 				result += nodes.caption("", self.options["caption"])
 
 			self.add_name(result)
@@ -213,12 +215,12 @@ CONF = dedent("""\
 
 
 	def setup(sphinx):
-		registerPictures(sphinx)
+		registerDrawings(sphinx)
 		sphinx.add_directive("rectangle", RectangleDirective)
 """)
 
 
-class PictureProject(Project):
+class DrawingProject(Project):
 	"""Base-class of the testcases building a document with directive ``rectangle``."""
 
 	def _draw(self, arguments: str = "100 50", options: str = "", builder: str = "html", conf: str = "") -> str:
@@ -243,11 +245,11 @@ class PictureProject(Project):
 		:param directory: Optional, the directory below the build directory holding them. Default: ``"html/_images"``.
 		:returns:         The files.
 		"""
-		return list((self._path / "build" / directory).glob("picture-*.png"))
+		return list((self._path / "build" / directory).glob("drawing-*.png"))
 
 
-@testsuite("Picture in HTML")
-class HTML(PictureProject):
+@testsuite("Drawing in HTML")
+class HTML(DrawingProject):
 	"""A finished drawing in HTML."""
 
 	@testcase("Vector")
@@ -257,12 +259,12 @@ class HTML(PictureProject):
 
 		Builds each format, and checks the element, the title and that there is no image file.
 		"""
-		for pictureFormat in ("auto", "vector", "svg"):
-			with self.subTest(format=pictureFormat):
-				html = self._draw(options=f"   :format: {pictureFormat}\n")
+		for drawingFormat in ("auto", "vector", "svg"):
+			with self.subTest(format=drawingFormat):
+				html = self._draw(options=f"   :format: {drawingFormat}\n")
 
 				self.assertEqual([], self._warningLines())
-				self.assertIn('<div class="test pytooling-picture" style="overflow-x: auto;">', html)
+				self.assertIn('<div class="test pytooling-drawing" style="overflow-x: auto;">', html)
 				self.assertIn("<title>A &lt;rectangle&gt;.</title>", html)
 				self.assertEqual([], self._images())
 
@@ -273,9 +275,9 @@ class HTML(PictureProject):
 
 		Builds both formats, and checks the element and the image file.
 		"""
-		for pictureFormat in ("raster", "png"):
-			with self.subTest(format=pictureFormat):
-				html = self._draw(options=f"   :format: {pictureFormat}\n")
+		for drawingFormat in ("raster", "png"):
+			with self.subTest(format=drawingFormat):
+				html = self._draw(options=f"   :format: {drawingFormat}\n")
 
 				self.assertEqual([], self._warningLines())
 				images = self._images()
@@ -291,7 +293,7 @@ class HTML(PictureProject):
 	@testcase("Without matplotlib")
 	def MissingDependency(self) -> None:
 		"""
-		Without matplotlib, a raster image is warned about, and drawn as vector picture.
+		Without matplotlib, a raster image is warned about, and drawn as vector graphic.
 
 		Builds a raster image with matplotlib hidden, and checks the warning and the SVG image.
 		"""
@@ -300,8 +302,8 @@ class HTML(PictureProject):
 
 		self.assertEqual(
 			[
-				"src/index.rst:4: WARNING: Drawn as vector picture, as matplotlib isn't installed. Install it with: "
-				"pip install pyTooling.Sphinx[canvas] [pyTooling.picture]"
+				"src/index.rst:4: WARNING: Drawn as vector graphic, as matplotlib isn't installed. Install it with: "
+				"pip install pyTooling.Sphinx[canvas] [pyTooling.drawing]"
 			],
 			self._warningLines()
 		)
@@ -314,11 +316,11 @@ class HTML(PictureProject):
 
 		Builds a named drawing and checks its 'id'.
 		"""
-		self.assertIn('<div class="test pytooling-picture" id="box" style=', self._draw(options="   :name: box\n"))
+		self.assertIn('<div class="test pytooling-drawing" id="box" style=', self._draw(options="   :name: box\n"))
 
 
-@testsuite("Picture in LaTeX")
-class LaTeX(PictureProject):
+@testsuite("Drawing in LaTeX")
+class LaTeX(DrawingProject):
 	"""A finished drawing in LaTeX."""
 
 	@testcase("Vector")
@@ -326,7 +328,7 @@ class LaTeX(PictureProject):
 		"""
 		A vector format is a TikZ picture, whose package is loaded once.
 
-		Builds the default format, and checks the picture, the package and that there is no landscape page.
+		Builds the default format, and checks the drawing, the package and that there is no landscape page.
 		"""
 		tex = self._draw(builder="latex")
 
@@ -365,14 +367,14 @@ class LaTeX(PictureProject):
 		"""
 		LaTeX can't include an SVG image: it's warned about, and drawn as TikZ picture.
 
-		Builds format 'svg', and checks the warning and the picture.
+		Builds format 'svg', and checks the warning and the drawing.
 		"""
 		tex = self._draw(options="   :format: svg\n", builder="latex")
 
 		self.assertEqual(
 			[
 				"src/index.rst:4: WARNING: LaTeX can't include an SVG image: drawn as TikZ picture. Use format 'auto' or "
-				"'vector'. [pyTooling.picture]"
+				"'vector'. [pyTooling.drawing]"
 			],
 			self._warningLines()
 		)
@@ -413,8 +415,8 @@ class LaTeX(PictureProject):
 		self.assertEqual(1, tex.count("\\label{\\detokenize{index:box}}"))
 
 
-@testsuite("Picture in other formats")
-class Text(PictureProject):
+@testsuite("Drawing in other formats")
+class Text(DrawingProject):
 	"""A finished drawing in an output format without images."""
 
 	@testcase("Text")
@@ -428,8 +430,8 @@ class Text(PictureProject):
 		self.assertIn("\n[image: A <rectangle>.]\n", self._draw(builder="text"))
 
 
-@testsuite("Register pictures")
-class Register(PictureProject):
+@testsuite("Register drawings")
+class Register(DrawingProject):
 	"""Another extension registers the node, with and without the extension 'pyTooling.Sphinx'."""
 
 	@testcase("Order of extensions")
@@ -446,7 +448,27 @@ class Register(PictureProject):
 				self._build("Index\n#####\n\n.. rectangle:: 100 50\n", conf=f"{prolog}extensions = {extensions}\n")
 
 				self.assertEqual([], self._warningLines())
-				self.assertIn('<div class="test pytooling-picture"', self._html("index"))
+				self.assertIn('<div class="test pytooling-drawing"', self._html("index"))
+
+	@testcase("Registered by another extension")
+	def Registered(self) -> None:
+		"""
+		A node or a post-transform registered already is skipped, but not a foreign node of the same name.
+
+		Registers with a mocked application, whose registry holds the drawing's visitors, those of another node, or none.
+		"""
+		drawing = NODES[-1]
+		self.assertIs(Drawing, drawing["node"])
+
+		for visitors, count in ((drawing["html"], 0), (NODES[0]["html"], 1), (None, 1)):
+			with self.subTest(visitors=visitors):
+				app =                                           MagicMock()
+				app.registry.translation_handlers =             {"html": {} if visitors is None else {"Drawing": visitors}}
+				app.registry.get_post_transforms.return_value = [ReplaceDrawings]
+				registerDrawings(app)
+
+				self.assertEqual(count, app.add_node.call_count)
+				app.add_post_transform.assert_called_once_with(PutDrawingsOnLandscapePages)
 
 	@testcase("Without pyTooling.Sphinx")
 	def Alone(self) -> None:
@@ -457,13 +479,13 @@ class Register(PictureProject):
 		"""
 		conf = "\nextensions = []\n"
 
-		self.assertIn('<div class="test pytooling-picture"', self._draw(conf=conf))
+		self.assertIn('<div class="test pytooling-drawing"', self._draw(conf=conf))
 		self.assertNotIn("\\begin{landscape}", self._draw("760 100", "", "latex", conf))
 		self.assertEqual([], self._warningLines())
 		self.assertNotIn("\\begin{landscape}", self._draw("760 100", "   :landscape:\n", "latex", conf))
 		self.assertEqual(
 			[
-				"src/index.rst:4: WARNING: No landscape page: extension 'pyTooling.Sphinx' isn't loaded. [pyTooling.picture]"
+				"src/index.rst:4: WARNING: No landscape page: extension 'pyTooling.Sphinx' isn't loaded. [pyTooling.drawing]"
 			],
 			self._warningLines()
 		)
@@ -475,7 +497,7 @@ class Register(PictureProject):
 
 		Creates a node and checks them.
 		"""
-		picture = Picture("", canvas=None, format=PictureFormat.Auto, alt="")
+		drawing = Drawing("", canvas=None, format=DrawingFormat.Auto, alt="")
 
-		self.assertNotIn("text", picture)
-		self.assertNotIn("landscape", picture)
+		self.assertNotIn("text", drawing)
+		self.assertNotIn("landscape", drawing)

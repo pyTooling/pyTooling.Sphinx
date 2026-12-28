@@ -44,12 +44,12 @@ from sphinx.writers.latex      import LaTeXTranslator
 from pyTooling.Decorators      import export
 from pyTooling.Sphinx.Node     import COVERAGE_STATES, DOCUMENTATION_STATES, CoverageListing, DocCoverageListing, \
                                       Landscape, LineBreak, ReportIndentation, TaskListCheckbox, CanvasDrawing, \
-                                      Picture, visitFunc, departFunc
+                                      Drawing, visitFunc, departFunc
 
 
 __all__ = [
 	"translateLandscape", "translateCoverageListing", "translateDocCoverageListing",
-	"translateTaskListCheckbox", "translateLineBreak", "translateCanvasDrawing", "translatePicture", "COVERAGE_MARKERS",
+	"translateTaskListCheckbox", "translateLineBreak", "translateCanvasDrawing", "translateDrawing", "COVERAGE_MARKERS",
 	"DOCUMENTATION_MARKERS", "TAB_WIDTH"
 ]
 
@@ -363,7 +363,7 @@ translateCanvasDrawing: tuple[visitFunc, departFunc] = (visit_CanvasDrawing, dep
 
 
 @export
-def visit_Picture(translator: LaTeXTranslator, node: Picture) -> None:
+def visit_Drawing(translator: LaTeXTranslator, node: Drawing) -> None:
 	"""
 	Write a finished drawing in LaTeX, completely: a ``tikzpicture``, or ``\\sphinxincludegraphics`` including the PNG
 	image.
@@ -376,14 +376,14 @@ def visit_Picture(translator: LaTeXTranslator, node: Picture) -> None:
 	:param node:       The drawing.
 	:raises SkipNode:  Always, so the node's children aren't visited.
 	"""
-	# pyTooling.Sphinx.Picture imports this module
+	# pyTooling.Sphinx.Drawing imports this module
 	from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
-	from pyTooling.Sphinx.Picture          import PictureFormat, writeRasterImage
+	from pyTooling.Sphinx.Drawing          import DrawingFormat, writeRasterImage
 
-	if node["format"] is PictureFormat.SVG:
+	if node["format"] is DrawingFormat.SVG:
 		getLogger(__name__).warning(
 			"LaTeX can't include an SVG image: drawn as TikZ picture. Use format 'auto' or 'vector'.",
-			location=node, type="pyTooling", subtype="picture"
+			location=node, type="pyTooling", subtype="drawing"
 		)
 
 	target = translator.hypertarget_to(node, anchor=True) if len(node["ids"]) > 0 else ""
@@ -405,14 +405,14 @@ def visit_Picture(translator: LaTeXTranslator, node: Picture) -> None:
 
 
 @export
-def depart_Picture(translator: LaTeXTranslator, node: Picture) -> None:
+def depart_Drawing(translator: LaTeXTranslator, node: Drawing) -> None:
 	"""
-	Close a finished drawing in LaTeX, which writes nothing: :func:`visit_Picture` wrote it all.
+	Close a finished drawing in LaTeX, which writes nothing: :func:`visit_Drawing` wrote it all.
 
 	:param translator: The LaTeX translator writing the document.
 	:param node:       The drawing.
 	"""
 
 
-translatePicture: tuple[visitFunc, departFunc] = (visit_Picture, depart_Picture)
-"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.Picture` in LaTeX."""
+translateDrawing: tuple[visitFunc, departFunc] = (visit_Drawing, depart_Drawing)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.Drawing` in LaTeX."""
