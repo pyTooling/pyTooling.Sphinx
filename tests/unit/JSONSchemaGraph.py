@@ -187,6 +187,7 @@ class Reader(Testcase):
 			(0, "object",   "object",                "optional"),
 			(0, "remote",   "Other.json",            "optional"),
 			(0, "other",    "any",                   "required"),
+			(0, "*",        "any",                   "0..*"),
 			(0, "type",     "object | null",         ""),
 			simpleTypes=SimpleTypes.Inline
 		)
@@ -212,10 +213,40 @@ class Reader(Testcase):
 		self._AssertRows(
 			schema, "#/additionalProperties",
 			(0, "^x",            "string", "0..*"),
+			(0, "*",             "any",    "0..*"),
 			(0, "not",           "…",      ""),
 			(0, "propertyNames", "[a-z]",  "")
 		)
 		self.assertEqual("Map/*", schema.Types[1].Name)
+
+	@testcase("Open and closed objects")
+	def OpenObjects(self) -> None:
+		"""
+		An object allowing any other property has a row '*', and a closed one has none.
+
+		Reads objects stating it in each way, and a union of objects, which has no properties of its own.
+		"""
+		properties = {"a": {"type": "string"}}
+		schema =     self._Read({"$defs": {
+			"Missing":     {"properties": properties},
+			"True":        {"properties": properties, "additionalProperties": True},
+			"False":       {"properties": properties, "additionalProperties": False},
+			"Unevaluated": {"properties": properties, "unevaluatedProperties": False},
+			"Integers":    {"properties": properties, "additionalProperties": {"type": "integer"}},
+			"Union":       {"oneOf": [{"$ref": "#/$defs/True"}, {"$ref": "#/$defs/False"}]}
+		}})
+
+		for name, rows in (
+			("Missing",     [(0, "*", "any", "0..*")]),
+			("True",        [(0, "*", "any", "0..*")]),
+			("False",       []),
+			("Unevaluated", []),
+			("Integers",    [(0, "*", "integer", "0..*")])
+		):
+			with self.subTest(name=name):
+				self._AssertRows(schema, f"#/$defs/{name}", (0, "a", "string", "optional"), *rows)
+
+		self._AssertRows(schema, "#/$defs/Union", (0, "oneOf", "", ""), (1, "True", "", ""), (1, "False", "", ""))
 
 	@testcase("Arrays")
 	def Arrays(self) -> None:
@@ -261,12 +292,14 @@ class Reader(Testcase):
 			schema, "#",
 			(0, "self",     "Test | null", "optional"),
 			(0, "escaped",  "a/b",         "optional"),
-			(0, "required", "object",      "optional")
+			(0, "required", "object",      "optional"),
+			(0, "*",        "any",         "0..*")
 		)
 		self._AssertRows(schema, "#/$defs/a~1b", (0, "allOf", "", ""), (1, "Test", "", ""), (1, "object", "", ""))
 		self._AssertRows(
 			schema, "#/properties/required",
-			(0, "a", "any", "optional"), (0, "oneOf", "", ""), (1, "required a", "", ""), (1, "not …", "", "")
+			(0, "a", "any", "optional"), (0, "*", "any", "0..*"),
+			(0, "oneOf", "", ""), (1, "required a", "", ""), (1, "not …", "", "")
 		)
 
 	@testcase("Constructs left out")
@@ -277,11 +310,12 @@ class Reader(Testcase):
 		Reads a schema having them, and a schema shipped by pyTooling, which has none, and checks the warnings.
 		"""
 		document = {
-			"unevaluatedProperties": False,
+			"unevaluatedProperties": {"type": "string"},
 			"properties": {
 				"a": {"$ref": "#/$defs/A", "description": "A reference.", "minimum": 1},
 				"b": {"items": [{"type": "string"}]},
-				"c": {"additionalProperties": {"$ref": "Other.json"}}
+				"c": {"additionalProperties": {"$ref": "Other.json"}},
+				"d": {"properties": {}, "unevaluatedProperties": False}
 			},
 			"$defs": {"A": {"anyOf": [{"type": "string", "contentEncoding": "base64"}]}}
 		}
@@ -291,7 +325,7 @@ class Reader(Testcase):
 
 		calls = getLogger.return_value.warning.call_args_list
 		self.assertListEqual([
-			"Keywords aren't drawn: unevaluatedProperties, items (as a list), contentEncoding.",
+			"Keywords aren't drawn: unevaluatedProperties (as a schema), items (as a list), contentEncoding.",
 			"Keywords beside a reference aren't drawn: minimum.",
 			"References to other files aren't followed: Other.json."
 		], [call.args[0] for call in calls])

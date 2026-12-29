@@ -21,6 +21,7 @@
 			"description": "A circle around a point.",
 			"type": "object",
 			"required": ["center", "radius"],
+			"additionalProperties": false,
 			"properties": {
 				"center": {"$ref": "#/$defs/Point"},
 				"radius": {"type": "number", "minimum": 0},
@@ -31,6 +32,7 @@
 			"description": "Shapes moved together.",
 			"type": "object",
 			"required": ["shapes"],
+			"additionalProperties": false,
 			"properties": {
 				"origin": {"$ref": "#/$defs/Point"},
 				"shapes": {"type": "array", "items": {"$ref": "#/$defs/Shape"}}

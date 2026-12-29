@@ -176,7 +176,10 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			if not isinstance(definition, dict):
 				continue
 
-			keywords.extend(keyword for keyword in definition if keyword not in drawn)
+			keywords.extend(keyword for keyword in definition if keyword not in drawn and keyword != "unevaluatedProperties")
+			if definition.get("unevaluatedProperties", False) is not False:
+				keywords.append("unevaluatedProperties (as a schema)")
+
 			if (reference := definition.get("$ref", None)) is not None:
 				siblings.extend(keyword for keyword in definition if keyword != "$ref" and keyword not in self._ANNOTATIONS)
 				if not reference.startswith("#"):
@@ -416,6 +419,9 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		"""
 		Read the values, properties, items, alternatives and restrictions of a type.
 
+		An object declaring properties allows any other property, unless it states ``additionalProperties`` or
+		``unevaluatedProperties``.
+
 		:param definition: The schema.
 		:param schemaType: The type of the model, which gets the members.
 		"""
@@ -444,7 +450,11 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 				schemaType
 			)
 
-		if (additional := definition.get("additionalProperties", False)) is not False:
+		isOpen = (
+			schemaType.Kind is TypeKind.Object and definition.get("unevaluatedProperties", True) is not False
+			and any(keyword in definition for keyword in ("properties", "patternProperties", "required"))
+		)
+		if (additional := definition.get("additionalProperties", isOpen)) is not False:
 			self._ReadMember(
 				MemberKind.Wildcard, "*", additional, (0, None), f"{pointer}/additionalProperties", schemaType
 			)

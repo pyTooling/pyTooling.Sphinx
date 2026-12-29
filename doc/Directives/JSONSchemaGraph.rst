@@ -40,8 +40,10 @@ Reading a Box
 * A **property** is ``required`` or ``optional``. A constant (``const``) is written as fixed value.
 * The type of an **array** is the type of its items followed by ``[]``, and its bounds in braces. An array of listed
   items (``prefixItems``) is a box with a row per item.
-* The row ``*`` is any **other property**, if ``additionalProperties`` states its schema; a pattern
-  (``patternProperties``) is written instead of a name.
+* The row ``*`` is any **other property**, i.e. one the schema doesn't name. Its type is the schema stated by
+  ``additionalProperties``, or ``any``, if the keyword is ``true`` or missing. An object without this row has no other
+  properties (``additionalProperties: false``).
+* The pattern of ``patternProperties`` is written instead of a name.
 * ``allOf``, ``anyOf`` and ``oneOf`` hold a row per **alternative**. If at most one alternative is an object, they are
   written in one row, e.g. ``Style | null``.
 * A value with **restrictions**, e.g. ``minimum`` or ``pattern``, has a box of its own. With ``:simple-types:
@@ -52,9 +54,6 @@ Reading a Box
    Conditions like ``not``, ``if`` or ``dependentSchemas`` are named, but their content isn't drawn: their value is
    ``…``. Any other keyword and a keyword beside a reference aren't drawn, and the file of a reference to another file
    isn't read: the directive warns about them as ``pyTooling.schema_graph``.
-
-   ``additionalProperties: false`` isn't drawn. A row ``*`` states the opposite: other properties are allowed. An object
-   without this keyword has no row ``*``, either.
 
 
 .. _DIR/JSONSchemaGraph/Reference:
