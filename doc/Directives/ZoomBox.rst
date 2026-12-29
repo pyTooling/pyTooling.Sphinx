@@ -73,12 +73,20 @@ Zooming and Moving
      - :kbd:`+`, :kbd:`-`
    * - Full size
      - corners of a square
-     - The wheel zooms without :kbd:`Ctrl`, and one finger moves the content.
+     - The wheel moves the content up and down, with :kbd:`Shift` sideways, and one finger moves it.
      - :kbd:`f`, back: :kbd:`Esc`
    * - Overview
      - small in a large rectangle
-     - Click or drag in the overview to show that part. Drag its top left corner to resize it.
+     - Click or drag in the overview to show that part. Drag its title to move it, and its top left corner to resize it.
      - :kbd:`o`
+   * - Fit all columns, or all rows, of a table
+     - arrows between two lines
+     -
+     - :kbd:`c`, :kbd:`r`
+   * - Switch :ref:`sticky rows and columns <DIR/ZoomBox/Sticky>` of a table off and on
+     - table with a marked edge
+     -
+     -
    * - Restore the start
      - round arrow
      -
@@ -121,6 +129,58 @@ Option :rst:dir:`pytooling:zoom-box:movement` says how far the content is moved:
       5, 25, 125, 625, 3125, 15625, 78125, 390625, 1953125, 9765625, 48828125, 244140625
       6, 36, 216, 1296, 7776, 46656, 279936, 1679616, 10077696, 60466176, 362797056, 2176782336
       7, 49, 343, 2401, 16807, 117649, 823543, 5764801, 40353607, 282475249, 1977326743, 13841287201
+
+
+.. _DIR/ZoomBox/Sticky:
+
+Sticky Rows and Columns
+***********************
+
+The header rows of a table stay at the upper edge of the box, while the table is moved. More rows and columns can be
+sticky, either by options of the box, or by CSS classes of the table:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 30 40
+
+   * - Option of the box
+     - Class of the table
+     - Meaning
+   * - ``:no-sticky-header:``
+     - ``no-sticky-header``
+     - The header rows move with the table.
+   * - ``:sticky-footer:``, ``:sticky-footer: 2``
+     - ``sticky-footer``, ``sticky-footer-2``
+     - The last row, or the last two rows, stay at the lower edge, e.g. a sum.
+   * - ``:sticky-columns:``, ``:sticky-columns: 2``
+     - ``sticky-columns``, ``sticky-columns-2``
+     - The first column, or the first two columns from the left, stay at the left edge.
+   * - ``:sticky-right-columns:``, ``:sticky-right-columns: 2``
+     - ``sticky-right-columns``, ``sticky-right-columns-2``
+     - The last column, or the last two columns, stay at the right edge, e.g. a total of each row.
+
+.. code-block:: ReST
+
+   .. pytooling:zoom-box::
+      :sticky-footer:
+      :sticky-columns: 2
+
+      .. csv-table::
+         :header: Name, Unit, Count, ...
+
+         ...
+
+An option applies to each table in the box. A class of a table has priority, so two tables in one box can differ. If the
+box has option ``:no-sticky-header:``, class ``sticky-header`` keeps the header of one table in view.
+
+A reader switches each sticky part of a table off and on again by its button, which is highlighted, while the part is
+sticky. There's a button only for the parts, which the table has. Restoring the start restores these states, too.
+
+ReStructuredText can give a class to a table, but not to one of its rows, so the rows are counted. A cell, which spans
+into the next column behind the sticky ones, moves with the table.
+
+If the sticky rows would cover more than half of the box, they move with the table; the same goes for the columns. Then,
+a reader can switch off one of the two sides.
 
 
 .. _DIR/ZoomBox/Output:
@@ -175,3 +235,19 @@ Options
    .. rst:directive:option:: hide-overview
 
       Hides the overview, until the reader shows it.
+
+   .. rst:directive:option:: no-sticky-header
+
+      Lets the header rows of a table move with the table (:ref:`DIR/ZoomBox/Sticky`).
+
+   .. rst:directive:option:: sticky-footer: <number>
+
+      The number of last rows of a table staying at the lower edge. Without a value: ``1``.
+
+   .. rst:directive:option:: sticky-columns: <number>
+
+      The number of first columns of a table staying at the left edge. Without a value: ``1``.
+
+   .. rst:directive:option:: sticky-right-columns: <number>
+
+      The number of last columns of a table staying at the right edge. Without a value: ``1``.
