@@ -33,8 +33,9 @@ Unit tests for :mod:`pyTooling.Sphinx.SchemaModel`: the types of a schema and th
 """
 from typing                       import Any, Callable
 
-from pyTooling.Sphinx.SchemaModel import CompositorKind, DerivationKind, DuplicateTypeError, MemberKind, Schema, \
-                                         SchemaCompositor, SchemaMember, SchemaModelError, SchemaType, TypeKind
+from pyTooling.Sphinx.SchemaModel import CompositorKind, ConstraintKind, DerivationKind, DuplicateTypeError, \
+                                         MemberKind, Schema, SchemaCompositor, SchemaConstraint, SchemaMember, \
+                                         SchemaModelError, SchemaType, TypeKind
 from pyTooling.Testing            import Testcase, testsuite, testcase
 
 
@@ -168,6 +169,40 @@ class Parameters(Testcase):
 				TypeError, "Parameter 'parent' is not of type 'SchemaType' or 'SchemaCompositor'."
 			)
 		)
+
+	@testcase("Constraint")
+	def Constraint(self) -> None:
+		"""
+		Every parameter of a constraint is checked, and a rejected constraint isn't added to its parent.
+
+		Creates constraints with one wrong parameter each, then a valid one, and checks its properties.
+		"""
+		kind =       ConstraintKind.KeyReference
+		schemaType = SchemaType("a", "A", TypeKind.Element)
+		parent =     {"parent": schemaType}
+		self._AssertRaises(
+			SchemaConstraint,
+			((None, "a", "b", ()),        parent, ValueError, "Parameter 'kind' is None."),
+			(("key", "a", "b", ()),       parent, TypeError,  "Parameter 'kind' is not of type 'ConstraintKind'."),
+			((kind, None, "b", ()),       parent, ValueError, "Parameter 'name' is None."),
+			((kind, 1, "b", ()),          parent, TypeError,  "Parameter 'name' is not of type 'str'."),
+			((kind, "a", None, ()),       parent, ValueError, "Parameter 'selector' is None."),
+			((kind, "a", 1, ()),          parent, TypeError,  "Parameter 'selector' is not of type 'str'."),
+			((kind, "a", "b", None),      parent, ValueError, "Parameter 'fields' is None."),
+			((kind, "a", "b", "@c"),      parent, TypeError,  "Parameter 'fields' is not an iterable of paths."),
+			((kind, "a", "b", 1),         parent, TypeError,  "Parameter 'fields' is not an iterable of paths."),
+			((kind, "a", "b", (1, )),     parent, TypeError,  "An element of parameter 'fields' is not of type 'str'."),
+			((kind, "a", "b", (), 1),     parent, TypeError,  "Parameter 'keyName' is not of type 'str'."),
+			((kind, "a", "b", ()), {"parent": 1}, TypeError,  "Parameter 'parent' is not of type 'SchemaType'.")
+		)
+		self.assertTupleEqual((), schemaType.Constraints)
+
+		constraint = SchemaConstraint(kind, "a", "b", ["@c", "@d"], "k", parent=schemaType)
+		self.assertTupleEqual((constraint, ), schemaType.Constraints)
+		self.assertIs(schemaType, constraint.Parent)
+		self.assertIs(kind, constraint.Kind)
+		self.assertEqual(["a", "b", "k"], [constraint.Name, constraint.Selector, constraint.KeyName])
+		self.assertTupleEqual(("@c", "@d"), constraint.Fields)
 
 	@testcase("Rejected content")
 	def Content(self) -> None:

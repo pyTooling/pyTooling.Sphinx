@@ -57,7 +57,7 @@ A reader per schema language fills the model, e.g. :class:`~pyTooling.Sphinx.XML
 from __future__            import annotations
 
 from enum                  import Enum
-from typing                import Optional as Nullable, Union
+from typing                import Iterable, Optional as Nullable, Union
 
 from pyTooling.Common      import StringEnum, getFullyQualifiedName
 from pyTooling.Decorators  import export, readonly
@@ -91,8 +91,18 @@ class TypeKind(StringEnum):
 class DerivationKind(StringEnum):
 	"""How a type is derived from its base type."""
 
-	Extension =   "extends"    #: The type adds members to those of its base type.
-	Restriction = "restricts"  #: The type narrows its base type.
+	Extension =    "extends"      #: The type adds members to those of its base type.
+	Restriction =  "restricts"    #: The type narrows its base type.
+	Substitution = "substitutes"  #: XML: the element can be used in place of another global element.
+
+
+@export
+class ConstraintKind(StringEnum):
+	"""What an identity constraint states. A member's value is the name the schema language gives it."""
+
+	Key =          "key"     #: The fields are present and unique.
+	KeyReference = "keyref"  #: The fields have the values of a key.
+	Unique =       "unique"  #: The fields are unique, if they are present.
 
 
 @export
@@ -462,6 +472,157 @@ class SchemaCompositor(BaseWithOccurrence):
 
 
 @export
+class SchemaConstraint(metaclass=ExtendedType, slots=True):
+	"""An identity constraint: some fields of the selected elements identify them, or refer to such elements."""
+
+	_parent:   Nullable[SchemaType]  #: The type holding it.
+	_kind:     ConstraintKind        #: What the constraint states.
+	_name:     str                   #: The constraint's name.
+	_selector: str                   #: The path of the selected elements.
+	_fields:   tuple[str, ...]       #: The paths of the fields, relative to a selected element.
+	_keyName:  Nullable[str]         #: The name of the key a reference refers to.
+
+	def __init__(
+		self,
+		kind:     ConstraintKind,
+		name:     str,
+		selector: str,
+		fields:   Iterable[str],
+		keyName:  Nullable[str] = None,
+		*,
+		parent:   Nullable[SchemaType] = None
+	) -> None:
+		"""
+		Initializes an identity constraint.
+
+		:param kind:        What the constraint states.
+		:param name:        The constraint's name.
+		:param selector:    The path of the selected elements.
+		:param fields:      The paths of the fields, relative to a selected element.
+		:param keyName:     Optional, the name of the key a reference refers to. Default: ``None``.
+		:param parent:      Optional, the type holding the constraint. Default: ``None``.
+		:raises ValueError: If parameter 'kind' is None.
+		:raises TypeError:  If parameter 'kind' is not of type :class:`ConstraintKind`.
+		:raises ValueError: If parameter 'name' is None.
+		:raises TypeError:  If parameter 'name' is not of type :class:`str`.
+		:raises ValueError: If parameter 'selector' is None.
+		:raises TypeError:  If parameter 'selector' is not of type :class:`str`.
+		:raises ValueError: If parameter 'fields' is None.
+		:raises TypeError:  If parameter 'fields' is a string or not iterable.
+		:raises TypeError:  If an element of parameter 'fields' is not of type :class:`str`.
+		:raises TypeError:  If parameter 'keyName' is not of type :class:`str`.
+		:raises TypeError:  If parameter 'parent' is not of type :class:`SchemaType`.
+		"""
+		if kind is None:
+			raise ValueError("Parameter 'kind' is None.")
+		elif not isinstance(kind, ConstraintKind):
+			ex = TypeError("Parameter 'kind' is not of type 'ConstraintKind'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(kind)}'.")
+			raise ex
+
+		for parameterName, text in (
+			("name",     name),
+			("selector", selector)
+		):
+			if text is None:
+				raise ValueError(f"Parameter '{parameterName}' is None.")
+			elif not isinstance(text, str):
+				ex = TypeError(f"Parameter '{parameterName}' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(text)}'.")
+				raise ex
+
+		if fields is None:
+			raise ValueError("Parameter 'fields' is None.")
+		elif isinstance(fields, str) or not isinstance(fields, Iterable):
+			ex = TypeError("Parameter 'fields' is not an iterable of paths.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fields)}'.")
+			raise ex
+
+		fieldList = []
+		for field in fields:
+			if not isinstance(field, str):
+				ex = TypeError("An element of parameter 'fields' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(field)}'.")
+				raise ex
+
+			fieldList.append(field)
+
+		if keyName is not None and not isinstance(keyName, str):
+			ex = TypeError("Parameter 'keyName' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(keyName)}'.")
+			raise ex
+
+		if parent is not None and not isinstance(parent, SchemaType):
+			ex = TypeError("Parameter 'parent' is not of type 'SchemaType'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._parent =   parent
+		self._kind =     kind
+		self._name =     name
+		self._selector = selector
+		self._fields =   tuple(fieldList)
+		self._keyName =  keyName
+
+		if parent is not None:
+			parent._constraints.append(self)
+
+	@readonly
+	def Parent(self) -> Nullable[SchemaType]:
+		"""
+		Read-only property to access the type holding the constraint (:attr:`_parent`).
+
+		:returns: The type, or ``None``.
+		"""
+		return self._parent
+
+	@readonly
+	def Kind(self) -> ConstraintKind:
+		"""
+		Read-only property to access what the constraint states (:attr:`_kind`).
+
+		:returns: The kind.
+		"""
+		return self._kind
+
+	@readonly
+	def Name(self) -> str:
+		"""
+		Read-only property to access the constraint's name (:attr:`_name`).
+
+		:returns: The name.
+		"""
+		return self._name
+
+	@readonly
+	def Selector(self) -> str:
+		"""
+		Read-only property to access the path of the selected elements (:attr:`_selector`).
+
+		:returns: The path.
+		"""
+		return self._selector
+
+	@readonly
+	def Fields(self) -> tuple[str, ...]:
+		"""
+		Read-only property to access the paths of the fields (:attr:`_fields`).
+
+		:returns: A tuple containing the paths, relative to a selected element.
+		"""
+		return self._fields
+
+	@readonly
+	def KeyName(self) -> Nullable[str]:
+		"""
+		Read-only property to access the name of the key a reference refers to (:attr:`_keyName`).
+
+		:returns: The name, or ``None``, if the constraint isn't a reference.
+		"""
+		return self._keyName
+
+
+@export
 class SchemaType(metaclass=ExtendedType, slots=True):
 	"""A type of a schema, drawn as a box."""
 
@@ -474,6 +635,7 @@ class SchemaType(metaclass=ExtendedType, slots=True):
 	_baseName:      str                                          #: The name of the base type.
 	_baseType:      Nullable[SchemaType]                         #: The base type, if it's a type of the schema.
 	_documentation: str                                          #: What the schema says about the type.
+	_constraints:   list[SchemaConstraint]                       #: The identity constraints, in their order.
 	_content:       list[Union[SchemaMember, SchemaCompositor]]  #: The members and compositors, in their order.
 
 	def __init__(
@@ -553,6 +715,7 @@ class SchemaType(metaclass=ExtendedType, slots=True):
 		self._baseName =      ""
 		self._baseType =      None
 		self._documentation = documentation
+		self._constraints =   []
 		self._content =       []
 
 		if parent is not None:
@@ -638,6 +801,15 @@ class SchemaType(metaclass=ExtendedType, slots=True):
 		:returns: The text, which is empty, if it says nothing.
 		"""
 		return self._documentation
+
+	@readonly
+	def Constraints(self) -> tuple[SchemaConstraint, ...]:
+		"""
+		Read-only property to return the identity constraints (:attr:`_constraints`).
+
+		:returns: A tuple containing the constraints, in their order.
+		"""
+		return tuple(self._constraints)
 
 	@readonly
 	def Content(self) -> tuple[Union[SchemaMember, SchemaCompositor], ...]:

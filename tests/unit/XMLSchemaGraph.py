@@ -36,7 +36,6 @@ from pathlib                         import Path
 from tempfile                        import TemporaryDirectory
 from textwrap                        import dedent
 from typing                          import Iterable, Iterator
-from unittest.mock                   import patch
 
 from pyTooling                       import Resources
 from pyTooling.Common                import getResourceFile
@@ -382,46 +381,82 @@ class Details(SchemaTestcase):
 					XMLSchemaReader(schemaFile)
 				self.assertEqual(message, str(context.exception))
 
-	@testcase("Constructs left out")
-	def Warnings(self) -> None:
-		"""
-		Substitution groups and identity constraints are warned about.
+	_LIBRARY = dedent("""\
+		<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:l="urn:l" xmlns:o="urn:o" targetNamespace="urn:l">
+			<xs:element name="Item" type="l:Medium" abstract="true"/>
+			<xs:element name="Book" type="l:Medium" substitutionGroup="l:Item"/>
+			<xs:element name="Root">
+				<xs:complexType><xs:sequence>
+					<xs:element ref="l:Item" maxOccurs="unbounded"/>
+					<xs:element name="Named" type="l:Medium">
+						<xs:unique name="U"><xs:selector xpath=".|./l:a|.//l:b|*"/><xs:field xpath="@a"/></xs:unique>
+					</xs:element>
+					<xs:element name="Anonymous">
+						<xs:complexType><xs:attribute name="a" type="xs:string"/></xs:complexType>
+						<xs:unique name="V"><xs:selector xpath="."/><xs:field xpath="@a"/></xs:unique>
+					</xs:element>
+				</xs:sequence></xs:complexType>
+				<xs:key name="K"><xs:selector xpath="l:Item"/><xs:field xpath="@a"/><xs:field xpath="l:b/@o:c"/></xs:key>
+				<xs:keyref name="R" refer="l:K"><xs:selector xpath="*"/><xs:field xpath="@d"/><xs:field xpath="@e"/></xs:keyref>
+			</xs:element>
+			<xs:complexType name="Medium"><xs:attribute name="a" type="xs:string"/></xs:complexType>
+		</xs:schema>
+		""")  #: A schema with identity constraints and a substitution group.
 
-		Reads a schema, where 'Circle' substitutes 'Shape', and 'Root' and its element 'Item' have identity constraints, and
-		checks the warnings; then checks the schema above, which has neither, isn't warned about.
+	def _Library(self) -> dict[str, SchemaType]:
 		"""
-		source = dedent("""\
-			<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
-				<xs:element name="Shape" type="xs:string"/>
-				<xs:element name="Circle" type="xs:string" substitutionGroup="Shape"/>
-				<xs:element name="Root">
-					<xs:complexType><xs:sequence>
-						<xs:element name="Item" type="item">
-							<xs:unique name="U"><xs:selector xpath="."/><xs:field xpath="@a"/></xs:unique>
-						</xs:element>
-					</xs:sequence></xs:complexType>
-					<xs:key name="K"><xs:selector xpath="Item"/><xs:field xpath="@a"/></xs:key>
-				</xs:element>
-				<xs:complexType name="item"><xs:attribute name="a" type="xs:string"/></xs:complexType>
-			</xs:schema>
-			""")
-		for schema, messages in (
-			(source, [
-				"Substitution groups aren't drawn. Elements having them: Circle.",
-				"Identity constraints aren't drawn. Elements having them: Root, Item."
-			]),
-			(self._SOURCE, [])
-		):
-			with self.subTest(messages=messages), TemporaryDirectory() as directory:
-				schemaFile = Path(directory) / "Warnings.xsd"
-				schemaFile.write_text(schema, encoding="utf-8")
-				with patch("pyTooling.Sphinx.XMLSchemaGraph.getLogger") as getLogger:
-					XMLSchemaReader(schemaFile).Read()
+		Read the schema with identity constraints.
 
-				calls = getLogger.return_value.warning.call_args_list
-				self.assertListEqual(messages, [call.args[0] for call in calls])
-				for call in calls:
-					self.assertEqual(str(schemaFile), call.kwargs["location"])
+		:returns: The types by their ID.
+		"""
+		with TemporaryDirectory() as directory:
+			schemaFile = Path(directory) / "Library.xsd"
+			schemaFile.write_text(self._LIBRARY, encoding="utf-8")
+
+			return {schemaType.ID: schemaType for schemaType in XMLSchemaReader(schemaFile).Read().Types}
+
+	@testcase("Identity constraints")
+	def Constraints(self) -> None:
+		"""
+		The identity constraints are the first rows of the element's box.
+
+		Reads constraints of a global element, of an element of a named type, whose path starts with the element's name, and
+		of an element of an anonymous type, and checks the rows and the key's fields.
+		"""
+		types = self._Library()
+
+		self.assertTupleEqual(("@a", "b/@o:c"), types["<Root>"].Constraints[0].Fields)
+		self.assertListEqual(
+			[
+				("key K",     "Item / @a, b/@o:c"),
+				("keyref R",  "* / @d, @e → K"),
+				("unique U",  "Named|Named/a|Named//b|Named/* /"),
+				("",          " @a"),
+				("Item",      "Item"),
+				("Named",     "Medium"),
+				("Anonymous", "complexType")
+			],
+			[(row.Name, row.TypeName) for row in SchemaBox(types["<Root>"]).IterateRows()]
+		)
+		self.assertListEqual(
+			[("unique V", ". / @a", False), ("@a", "xsd:string", True)],
+			[(row.Name, row.TypeName, row.IsSection) for row in SchemaBox(types["<Root>/Anonymous"]).IterateRows()]
+		)
+		self.assertTupleEqual((), types["Medium"].Constraints)
+
+	@testcase("Substitution group")
+	def Substitution(self) -> None:
+		"""
+		An element of a substitution group is derived from the head, and a reference to the head refers to the element.
+
+		Checks the base of 'Book', and the type 'Item' of the root's content.
+		"""
+		types = self._Library()
+
+		self.assertIs(DerivationKind.Substitution, types["<Book>"].Derivation)
+		self.assertIs(types["<Item>"], types["<Book>"].BaseType)
+		self.assertIs(types["<Item>"], types["<Root>"].Content[0].Type)
+		self.assertEqual("substitutes", SchemaBox(types["<Book>"]).BaseRow.Name)
 
 	@testcase("Simple types inline")
 	def SimpleTypes_Inline(self) -> None:

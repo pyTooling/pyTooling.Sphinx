@@ -53,7 +53,8 @@ Version 1.x (2026)
      ``CanvasDrawing``, the directive's former node, is replaced by :class:`~pyTooling.Sphinx.Node.Drawing`.
    * :ref:`xmlschema-graph <DIR/XMLSchemaGraph>` draws a type as a box with a row per attribute and element, whose edge
      starts at the row, instead of a Graphviz record. The box shows sequences, choices, groups, default values and base
-     types, too. Graphviz isn't needed anymore, and the drawing takes the text color of a dark page.
+     types, too, and the identity constraints and the substitution group of an element. Graphviz isn't needed anymore,
+     and the drawing takes the text color of a dark page.
    * ``Shields.ShieldFormat`` is the former name of ``DrawingFormat``, and ``LegendPosition`` moved from ``Tree`` to
      ``Drawing``; both old names can still be imported.
 
