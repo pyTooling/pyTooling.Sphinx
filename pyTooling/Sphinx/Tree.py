@@ -115,12 +115,12 @@ from docutils                          import nodes
 from docutils.parsers.rst              import directives
 from sphinx.transforms.post_transforms import SphinxPostTransform
 
-from pyTooling.Common                  import StringEnum
 from pyTooling.Decorators              import export
 from pyTooling.Tree                    import Node
 from pyTooling.Sphinx                  import BaseDirective, SphinxExtensionError, strip
 from pyTooling.Sphinx.Node             import TreeDescription, TreeItem, TreeLabel, TreeLegend, TreeLegendItem, \
                                               TreeSeparator
+from pyTooling.Sphinx.Drawing          import LegendPosition, legendAboveOrBelow
 
 
 __all__ = [
@@ -227,22 +227,6 @@ def describedIcon(option: Nullable[str]) -> tuple[str, str]:
 
 
 @export
-class LegendPosition(StringEnum):
-	"""
-	Where a legend is drawn, as a directive's option ``:legend:`` states it.
-
-	A tree's legend gets the CSS class ``tree-legend-<value>``, a unit test summary's legend
-	``report-unittest-legend-<value>``.
-	"""
-
-	Top =    "top"     #: Above the tree or table.
-	Bottom = "bottom"  #: Below the tree or table.
-	Hidden = "none"    #: Not at all.
-
-	DEFAULT = Bottom   #: An option without a value draws the legend below the tree or table.
-
-
-@export
 def markerIcons(option: Nullable[str]) -> dict[str, tuple[str, str]]:
 	"""
 	Option converter reading the markers an entry may start with, each with its icon and the text explaining it in the
@@ -319,7 +303,7 @@ class Tree(BaseDirective):
 		"expanded-icon":   icon,
 		"collapsed-icon":  icon,
 		"icons":           markerIcons,
-		"legend":          LegendPosition.Parse,
+		"legend":          legendAboveOrBelow,
 		"expanded-levels": directives.nonnegative_int,
 		"class":           strip,
 	}
@@ -597,5 +581,6 @@ class RemoveTreeLegends(SphinxPostTransform):
 
 		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
 		"""
+		# a list, as removing a legend makes the generator skip its next sibling
 		for legend in list(self.document.findall(TreeLegend)):
 			legend.parent.remove(legend)

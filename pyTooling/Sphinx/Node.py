@@ -35,11 +35,25 @@ A node is a class here; the functions writing it are in a module per output form
 and :mod:`~pyTooling.Sphinx.LaTeX` - and :data:`~pyTooling.Sphinx.NODES` pairs both for :func:`~pyTooling.Sphinx.setup`.
 A node without visitors for a format is written by the visitors of its base-class there.
 """
-from typing               import Any, Callable, ClassVar, NotRequired, TypedDict
+from __future__                     import annotations
 
-from docutils             import nodes
+from hashlib                        import sha1
+from importlib.metadata             import PackageNotFoundError, version
+from os                             import getpid
+from pathlib                        import Path
+from typing                         import TYPE_CHECKING, Any, Callable, ClassVar, NotRequired, \
+                                           Optional as Nullable, Self, TypedDict
 
-from pyTooling.Decorators import export
+from docutils                       import nodes
+from sphinx.util.logging            import getLogger
+
+from pyTooling.Common               import __version__ as pyToolingVersion, getFullyQualifiedName
+from pyTooling.Decorators           import export
+from pyTooling.Exceptions           import MissingDependencyError
+
+if TYPE_CHECKING:
+	from pyTooling.Cartesian2D.Groups import Canvas2D
+	from pyTooling.Sphinx.Drawing     import DrawingFormat
 
 
 __all__ = ["visitFunc", "departFunc", "COVERAGE_STATES", "DOCUMENTATION_STATES"]
@@ -310,11 +324,189 @@ class FoldedSummary(nodes.paragraph):
 
 
 @export
-class CanvasDrawing(nodes.General, nodes.Element):
+class Drawing(nodes.General, nodes.Element):
 	"""
-	A drawing of the ``pytooling:canvas`` directive: the Python code drawing it, which a format's visitor runs and renders
-	into an image file - HTML into an SVG image, LaTeX into a PDF document.
+	A finished drawing, which HTML writes as inline SVG image or as PNG image, LaTeX as TikZ picture or as PNG image.
 
-	Attribute ``code`` holds the code, ``filename`` the file name the code is compiled with, ``margin`` the space around
-	the drawing, and ``alt`` the alternative text.
+	A directive drawing something itself returns it, e.g. a laid out graph. :meth:`FromCanvas` renders a canvas and
+	creates the node.
+
+	Attributes ``svg`` and ``tikz`` hold the rendered SVG image and TikZ picture, ``png`` the content of the PNG image, or
+	``None``, if the format isn't a raster format. ``format`` holds the
+	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, ``size`` the drawing's :class:`~pyTooling.Cartesian2D.Size2D` in
+	points, which is the same in each format, and ``alt`` the alternative text.
+
+	Attribute ``text`` is optional: the text replacing the drawing in text, manual pages and Texinfo, e.g. a listing of a
+	graph's vertices and edges. Attribute ``landscape`` is optional, too: whether LaTeX puts the drawing on a landscape
+	page, by default if it's too wide for a line.
+	"""
+
+	@classmethod
+	def FromCanvas(
+		cls,
+		canvas:         Canvas2D,
+		drawingFormat:  DrawingFormat,
+		alt:            str,
+		*,
+		margin:         float = 0.0,
+		location:       Nullable[str] = None,
+		cacheDirectory: Nullable[Path] = None,
+		**attributes:   Any
+	) -> Self:
+		"""
+		Render a canvas and create the drawing's node.
+
+		The node holds the rendered pictures, not the canvas: Sphinx stores the nodes of each document in a file, and a
+		canvas refers to the model it was drawn from. SVG image and TikZ picture are always rendered, as a build in another
+		output format uses the stored nodes, without running the directive again.
+
+		If matplotlib - the extra ``canvas`` - isn't installed, a raster format is warned about, and the drawing is a vector
+		graphic.
+
+		:param canvas:           The canvas.
+		:param drawingFormat:    The drawing's format.
+		:param alt:              The alternative text, which is the SVG image's title, too.
+		:param margin:           Optional, space around the drawing in points. Default: ``0.0``.
+		:param location:         Optional, location the warning is reported at. Default: ``None``.
+		:param cacheDirectory:   Optional, directory the PNG image is kept in. The image of an unchanged drawing is read
+		                         from there instead of being rendered again. Default: ``None``.
+		:param attributes:       Further attributes of the node.
+		:returns:                The node.
+		:raises ValueError:      If parameter 'canvas' is None.
+		:raises TypeError:       If parameter 'canvas' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:      If parameter 'drawingFormat' is None.
+		:raises TypeError:       If parameter 'drawingFormat' is not of type
+		                         :class:`~pyTooling.Sphinx.Drawing.DrawingFormat`.
+		:raises ValueError:      If parameter 'alt' is None.
+		:raises TypeError:       If parameter 'alt' is not of type :class:`str`.
+		:raises TypeError:       If parameter 'cacheDirectory' is not of type :class:`~pathlib.Path`.
+		:raises EmptyGroupError: If the canvas has neither a size nor children.
+		"""
+		# imported here, as this module is imported by projects without a drawing, too
+		from pyTooling.Cartesian2D             import Size2D
+		from pyTooling.Cartesian2D.Groups      import Canvas2D
+		from pyTooling.Cartesian2D.Render.SVG  import SVGRenderer
+		from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
+		from pyTooling.Sphinx.Drawing          import DrawingFormat
+
+		if canvas is None:
+			raise ValueError("Parameter 'canvas' is None.")
+		elif not isinstance(canvas, Canvas2D):
+			ex = TypeError("Parameter 'canvas' is not of type 'Canvas2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(canvas)}'.")
+			raise ex
+
+		if drawingFormat is None:
+			raise ValueError("Parameter 'drawingFormat' is None.")
+		elif not isinstance(drawingFormat, DrawingFormat):
+			ex = TypeError("Parameter 'drawingFormat' is not of type 'DrawingFormat'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(drawingFormat)}'.")
+			raise ex
+
+		if alt is None:
+			raise ValueError("Parameter 'alt' is None.")
+		elif not isinstance(alt, str):
+			ex = TypeError("Parameter 'alt' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(alt)}'.")
+			raise ex
+
+		if cacheDirectory is not None and not isinstance(cacheDirectory, Path):
+			ex = TypeError("Parameter 'cacheDirectory' is not of type 'Path'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(cacheDirectory)}'.")
+			raise ex
+
+		svgRenderer = SVGRenderer(canvas, margin=margin, title=alt)
+		extent =      svgRenderer.Extent
+		svg =         svgRenderer.Render()
+		tikz =        TikZRenderer(canvas, margin=margin).Render()
+		png =         None
+		if drawingFormat is DrawingFormat.Raster or drawingFormat is DrawingFormat.PNG:
+			png = cls._RenderPNG(canvas, margin, svg, location, cacheDirectory)
+
+		return cls(
+			"",
+			svg=svg,
+			tikz=tikz,
+			png=png,
+			format=drawingFormat,
+			size=Size2D(extent.Width, extent.Height),
+			alt=alt,
+			**attributes
+		)
+
+	@staticmethod
+	def _RenderPNG(
+		canvas:         Canvas2D,
+		margin:         float,
+		svg:            str,
+		location:       Nullable[str],
+		cacheDirectory: Nullable[Path]
+	) -> Nullable[bytes]:
+		"""
+		Render a canvas as PNG image, or read the image kept by an earlier build.
+
+		The image's file is named by a hash of the SVG image, which describes the same drawing, and of the versions of
+		pyTooling and matplotlib. If the file can't be read or written, it's warned about: the image is rendered again.
+
+		:param canvas:         The canvas.
+		:param margin:         Space around the drawing in points.
+		:param svg:            The SVG image of the canvas.
+		:param location:       Location a warning is reported at, or ``None``.
+		:param cacheDirectory: Directory the image is kept in, or ``None``.
+		:returns:              The image's content, or ``None``, if matplotlib isn't installed.
+		"""
+		from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
+
+		imageFile = None
+		try:
+			if cacheDirectory is not None:
+				hashKey =   "\n".join((svg, pyToolingVersion, version("matplotlib")))
+				imageFile = cacheDirectory / f"drawing-{sha1(hashKey.encode('utf-8'), usedforsecurity=False).hexdigest()}.png"
+				if imageFile.exists():
+					with imageFile.open("rb") as file:
+						return file.read()
+		except PackageNotFoundError:
+			imageFile = None
+		except OSError as ex:
+			getLogger(__name__).warning(
+				f"Couldn't read image file '{imageFile}': {ex.strerror}. The image is rendered again.",
+				location=location, type="pyTooling", subtype="drawing"
+			)
+
+		try:
+			png = MatplotlibRenderer(canvas, margin=margin).Render(MatplotlibFormat.PNG)
+		except MissingDependencyError:
+			getLogger(__name__).warning(
+				"Drawn as vector graphic, as matplotlib isn't installed. Install it with: pip install pyTooling.Sphinx[canvas]",
+				location=location, type="pyTooling", subtype="drawing"
+			)
+			return None
+
+		if imageFile is not None:
+			# renamed when it's complete, as another process might read it
+			temporaryFile = imageFile.with_suffix(f".{getpid()}.tmp")
+			try:
+				imageFile.parent.mkdir(parents=True, exist_ok=True)
+				with temporaryFile.open("wb") as file:
+					file.write(png)
+
+				temporaryFile.replace(imageFile)
+			except OSError as ex:
+				getLogger(__name__).warning(
+					f"Couldn't write image file '{imageFile}': {ex.strerror}. The next build renders the image again.",
+					location=location, type="pyTooling", subtype="drawing"
+				)
+
+		return png
+
+
+@export
+class ZoomContainer(nodes.container):
+	"""
+	The content of a ``pytooling:zoom-box`` directive (:class:`~pyTooling.Sphinx.ZoomBox.ZoomBox`), which a reader of the
+	HTML page zooms and moves. Every other format writes the content only.
+
+	Attribute ``movement`` says how far the content is moved: ``free`` or ``limited``. ``height`` is the box' height and
+	``width`` the width the content is laid out in, both as a length in CSS, or ``None``. ``overview`` states whether the
+	overview may be shown at first.
 	"""

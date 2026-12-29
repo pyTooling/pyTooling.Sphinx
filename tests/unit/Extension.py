@@ -34,13 +34,15 @@ Unit tests for the Sphinx extension :mod:`pyTooling.Sphinx`, each built in a sma
 from io                            import StringIO
 from os                            import sep
 from pathlib                       import Path
-from re                            import search
+from re                            import findall, search
 from tempfile                      import TemporaryDirectory
+from textwrap                      import dedent
 from typing                        import Any, Optional as Nullable
 from unicodedata                   import unidata_version
 from unittest.mock                 import MagicMock
 from warnings                      import catch_warnings, filterwarnings
 
+from docutils                      import nodes
 from sphinx.ext.graphviz           import graphviz
 from sphinx.testing.util           import SphinxTestApp
 from sphinx.util.console           import strip_colors
@@ -51,8 +53,10 @@ from pyTooling.Testing             import Testcase, testsuite, testcase
 from pyTooling.Sphinx              import __version__, LATEX_PACKAGE, NODES, REPORT_ROLES, SUBSTITUTIONS, setup, HTML, \
                                           LaTeX, Resources
 from pyTooling.Sphinx.Abbreviation import ROLES as ABBREVIATION_ROLES, AbbreviationDomain
-from pyTooling.Sphinx.Node         import Landscape
+from pyTooling.Sphinx.Drawing      import DrawingFormat
+from pyTooling.Sphinx.Node         import Drawing, Landscape
 from pyTooling.Sphinx.Roles        import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES
+from pyTooling.Sphinx.SchemaGraph  import DotGraph
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -83,31 +87,47 @@ class Project(Testcase):
 		documents: Nullable[dict[str, str]] = None,
 		parallel: int = 0,
 		conf: str = "",
+		freshEnvironment: bool = True,
 		**config: Any
 	) -> "SphinxTestApp":
 		"""
 		Write the documents and build the project.
 
-		:param index:     Content of the document ``index``.
-		:param builder:   Optional, name of the builder. Default: ``"html"``.
-		:param documents: Optional, more documents, keyed by name; ``index`` lists them in a hidden toctree.
-		:param parallel:  Optional, number of processes reading in parallel; ``0`` reads serially.
-		:param conf:      Optional, Python code appended to :file:`conf.py`, e.g. a directive of the test. Default: ``""``.
-		:param config:    Configuration values overriding the defaults.
-		:returns:         The Sphinx application after the build.
+		A file whose content is unchanged isn't written again, so an incremental build doesn't read it again.
+
+		:param index:            Content of the document ``index``.
+		:param builder:          Optional, name of the builder. Default: ``"html"``.
+		:param documents:        Optional, more documents, keyed by name; ``index`` lists them in a hidden toctree.
+		:param parallel:         Optional, number of processes reading in parallel; ``0`` reads serially.
+		:param conf:             Optional, Python code appended to :file:`conf.py`, e.g. a directive of the test. Default:
+		                         ``""``.
+		:param freshEnvironment: Optional, ``False`` reads only the documents changed since the last build of the
+		                         testcase. Default: ``True``.
+		:param config:           Configuration values overriding the defaults.
+		:returns:                The Sphinx application after the build.
 		"""
+		def writeFile(file: Path, content: str) -> None:
+			"""
+			Nested function writing a file of the project, unless it holds the content already.
+
+			:param file:    The file.
+			:param content: The file's content.
+			"""
+			if not file.exists() or file.read_text(encoding="utf-8") != content:
+				file.write_text(content, encoding="utf-8")
+
 		source = self._path / "src"
-		(source / "conf.py").write_text(f'extensions = ["pyTooling.Sphinx"]\n{conf}', encoding="utf-8")
+		writeFile(source / "conf.py", f'extensions = ["pyTooling.Sphinx"]\n{conf}')
 		if documents is not None:
 			index += "\n.. toctree::\n   :hidden:\n\n" + "".join(f"   {name}\n" for name in documents)
 			for name, content in documents.items():
-				(source / f"{name}.rst").write_text(content, encoding="utf-8")
+				writeFile(source / f"{name}.rst", content)
 
-		(source / "index.rst").write_text(index, encoding="utf-8")
+		writeFile(source / "index.rst", index)
 
 		self._warnings = StringIO()
 		app = SphinxTestApp(
-			builder, source, self._path / "build", freshenv=True, confoverrides=config, status=StringIO(),
+			builder, source, self._path / "build", freshenv=freshEnvironment, confoverrides=config, status=StringIO(),
 			warning=self._warnings, parallel=parallel
 		)
 		try:
@@ -187,8 +207,8 @@ class Registration(Project):
 		)
 		self.assertEqual(
 			{
-				"condensed-class", "dependency-table", "xmlschema-graph", "shields", "tree", "class-tree", "unicode-table",
-				"abbreviations"
+				"condensed-class", "dependency-table", "jsonschema-graph", "xmlschema-graph", "shields", "tree", "class-tree",
+				"unicode-table", "abbreviations"
 			},
 			directives
 		)
@@ -403,6 +423,53 @@ class Rendering(Project):
 		self._build("Index\n#####\n")
 
 		self.assertFalse((self._path / "build" / "html" / f"{LATEX_PACKAGE}.sty").exists())
+
+
+@testsuite("Read the Docs style")
+class ReadTheDocsStyle(Project):
+	"""The stylesheet with the common look, which a configuration value switches on."""
+
+	def _Stylesheets(self) -> list[str]:
+		"""
+		Return the names of the stylesheets a page links.
+
+		:returns: The names without directory, hash and checksum, in the order of the page.
+		"""
+		links = findall(r'<link rel="stylesheet"[^>]* href="[^"]*/([^"/]+?)(?:\?[^"]*)?"', self._html("index"))
+		return [f"{name.split('.')[0]}.css" for name in links]
+
+	@testcase("Off by default")
+	def Default(self) -> None:
+		"""
+		Without the configuration value, the stylesheet is neither installed nor linked.
+
+		Builds a page and checks the linked stylesheets.
+		"""
+		self._build("Index\n#####\n")
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn("pyTooling.css", self._Stylesheets())
+		self.assertNotIn("ReadTheDocs.css", self._Stylesheets())
+		self.assertEqual([], list((self._path / "build" / "html" / "_static").glob("ReadTheDocs.*.css")))
+
+	@testcase("Switched on")
+	def SwitchedOn(self) -> None:
+		"""
+		The stylesheet is linked behind the theme's one, and before the project's own, whose rules have priority.
+
+		Builds a page with a stylesheet of the project, and with a theme, which comes with Sphinx.
+		"""
+		(self._path / "src" / "_static").mkdir()
+		(self._path / "src" / "_static" / "override.css").write_text(":root {}\n", encoding="utf-8")
+		self._build(
+			"Index\n#####\n", html_theme="classic", html_static_path=["_static"], html_css_files=["override.css"],
+			pyTooling_ReadTheDocsStyle=True
+		)
+
+		self.assertEqual([], self._warningLines())
+		order = [name for name in self._Stylesheets() if name in ("classic.css", "ReadTheDocs.css", "override.css")]
+		self.assertEqual(["classic.css", "ReadTheDocs.css", "override.css"], order)
+		self.assertEqual(1, len(list((self._path / "build" / "html" / "_static").glob("ReadTheDocs.*.css"))))
 
 
 @testsuite("LaTeX defaults")
@@ -1207,8 +1274,8 @@ class SchemaGraphRendering(Project):
 		"""
 		With ':package:', the argument names a resource file of that package.
 
-		Builds a document drawing 'TestReport-v0.1.xsd' of 'pyTooling.Resources' - with the 'dummy' builder, so Graphviz
-		needn't be installed - and checks the document holds the schema's graph.
+		Builds a document drawing 'TestReport-v0.1.xsd' of 'pyTooling.Resources', and checks the document holds the drawing
+		with its alternative text, and a listing of the types.
 		"""
 		app = self._build(
 			"Index\n#####\n\n.. xmlschema-graph:: TestReport-v0.1.xsd\n   :package: pyTooling.Resources\n",
@@ -1216,10 +1283,131 @@ class SchemaGraphRendering(Project):
 		)
 
 		self.assertEqual([], self._warningLines())
+		drawings = list(app.env.get_doctree("index").findall(Drawing))
+		self.assertEqual(1, len(drawings))
+		self.assertEqual("Diagram of TestReport-v0.1.xsd", drawings[0]["alt"])
+		self.assertIs(DrawingFormat.Auto, drawings[0]["format"])
+		self.assertIn("testsuite «complexType»\n  @name  xsd:string  required\n", drawings[0]["text"])
+
+	@testcase("JSON schema")
+	def JSONSchema(self) -> None:
+		"""
+		Directive 'jsonschema-graph' draws a JSON schema.
+
+		Builds a document drawing 'Table-v1.0.schema.json' of 'pyTooling.Resources', and checks the drawing's listing.
+		"""
+		app = self._build(
+			"Index\n#####\n\n.. jsonschema-graph:: Table-v1.0.schema.json\n   :package: pyTooling.Resources\n",
+			builder="dummy"
+		)
+
+		self.assertEqual([], self._warningLines())
+		drawing = next(iter(app.env.get_doctree("index").findall(Drawing)))
+		self.assertTrue(drawing["text"].startswith("pyTooling table «object»\n  format  string = 1.0 (fixed)  required\n"))
+
+	@testcase("Options")
+	def Options(self) -> None:
+		"""
+		The options select the types and state how they are drawn.
+
+		Builds a document using every option, and checks the listing, the drawing's format, the alternative text and the
+		caption.
+		"""
+		app = self._build(dedent("""\
+			Index
+			#####
+
+			.. xmlschema-graph:: TestReport-v0.1.xsd
+			   :package: pyTooling.Resources
+			   :caption: A testcase.
+			   :alt: Type testcase
+			   :start: testcase
+			   :depth: 1
+			   :exclude: status
+			   :simple-types: boxes
+			   :documentation:
+			   :direction: left-to-right
+			   :format: vector
+			"""), builder="dummy")
+
+		self.assertEqual([], self._warningLines())
+		doctree = app.env.get_doctree("index")
+		drawing = next(iter(doctree.findall(Drawing)))
+		types =   [line for line in drawing["text"].splitlines() if not line.startswith(" ")]
+		self.assertEqual(["preservingstring «simpleType»", "testcase «complexType»"], types)
+		self.assertIs(DrawingFormat.Vector, drawing["format"])
+		self.assertEqual("Type testcase", drawing["alt"])
+		self.assertEqual("A testcase.", next(iter(doctree.findall(nodes.caption))).astext())
+
+	@testcase("Mistakes in the options")
+	def Options_Mistakes(self) -> None:
+		"""
+		A depth without start is warned about, and an unknown name or an empty selection is an error.
+
+		Builds a document per mistake, and checks the message.
+		"""
+		for options, message in (
+			(":depth: 1",       "xmlschema-graph: Option ':depth:' without option ':start:' is ignored."),
+			(":start: unknown", "ValueError: Parameter 'start' names a type, which isn't in the graph."),
+			(
+				":exclude: TestReport, testreport, testsuite, testcase, status, preservingstring",
+				"SphinxExtensionError: Schema has no type to draw."
+			),
+		):
+			with self.subTest(options=options):
+				self._build(
+					"Index\n#####\n\n.. xmlschema-graph:: TestReport-v0.1.xsd\n   :package: pyTooling.Resources\n"
+					f"   {options}\n",
+					builder="dummy"
+				)
+
+				self.assertIn(message, "\n".join(self._warningLines()))
+
+	@testcase("Schema drawn by Graphviz")
+	def Graphviz(self) -> None:
+		"""
+		A directive deriving from the former base-class is drawn by Graphviz.
+
+		Builds a document using such a directive of :file:`conf.py` - with the 'dummy' builder, so Graphviz needn't be
+		installed -, and checks the document holds the graph.
+		"""
+		conf = dedent("""\
+			from pyTooling.Sphinx.SchemaGraph import DotGraph, SchemaGraph
+
+			class DotDirective(SchemaGraph):
+			  directiveName = "dot-schema"
+
+			  @classmethod
+			  def _RenderGraph(cls, schemaFile):
+			    return str(DotGraph())
+
+			def setup(sphinx):
+			  sphinx.add_directive("dot-schema", DotDirective)
+			""")
+		app = self._build(
+			"Index\n#####\n\n.. dot-schema:: TestReport-v0.1.xsd\n   :package: pyTooling.Resources\n",
+			builder="dummy", conf=conf
+		)
+
+		self.assertEqual([], self._warningLines())
 		graphs = list(app.env.get_doctree("index").findall(graphviz))
 		self.assertEqual(1, len(graphs))
 		self.assertEqual("Diagram of TestReport-v0.1.xsd", graphs[0]["alt"])
-		self.assertIn("testsuite", graphs[0]["code"])
+		self.assertEqual(str(DotGraph()), graphs[0]["code"])
+
+	@testcase("Schema file missing")
+	def File_Missing(self) -> None:
+		"""
+		A schema file that can't be read is an error at the directive, and the build goes on.
+
+		Builds a document naming a file that doesn't exist, and checks the error's location, and the message on the page.
+		"""
+		app = self._build("Index\n#####\n\n.. xmlschema-graph:: Missing.xsd\n", builder="dummy")
+
+		errors = [line for line in self._warningLines() if "Couldn't read schema" in line]
+		self.assertEqual(1, len(errors))
+		self.assertTrue(errors[0].startswith("src/index.rst:4: ERROR: xmlschema-graph: Couldn't read schema '"), errors[0])
+		self.assertIn("read schema", app.env.get_doctree("index").astext())
 
 	@testcase("Schema missing in a package")
 	def Package_Missing(self) -> None:

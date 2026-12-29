@@ -68,8 +68,9 @@ document of every project. This extension declares them once:
   * :rst:dir:`condensed-class` - renders a class' public interface from its source;
   * :rst:dir:`dependency-table` - renders a project's dependencies from its requirements files, which
     :file:`conf.py` declares under ``pyTooling_Dependency_Requirements``;
-  * :rst:dir:`xmlschema-graph` - draws an XML schema as a Graphviz graph. It sets up :mod:`sphinx.ext.graphviz`
-    itself, and needs :mod:`xmlschema` only in a project that uses it.
+  * :rst:dir:`jsonschema-graph` - draws the types of a JSON schema as boxes with their members, connected by edges.
+  * :rst:dir:`xmlschema-graph` - draws the types of an XML schema as boxes with their members, connected by edges. It
+    needs :mod:`xmlschema` only in a project that uses it.
   * :rst:dir:`shields` - renders a project's badges from shields.io, in rows, from the coordinates its options
     state: the GitHub repository, the PyPI package, the licenses, the workflow and the documentation's URL.
   * :rst:dir:`tree` - draws a hierarchy written as an indented list as a tree, each node foldable in HTML.
@@ -92,10 +93,12 @@ document of every project. This extension declares them once:
     and its coverage levels; a package declared with ``pages`` gets a page per package and module
     (:class:`~pyTooling.Sphinx.DocCoverage.DocCoverageReportPages`), which the role ``:doccov:`` refers to.
 
-* the domain ``pytooling`` - drawings made with pyTooling's data models:
+* the domain ``pytooling`` - drawings made with pyTooling's data models, and other large content:
 
   * :rst:dir:`pytooling:canvas` - a drawing built with :mod:`pyTooling.Cartesian2D` by the Python code in its content;
-    HTML gets an SVG image, LaTeX a PDF document, which needs the extra ``canvas`` (matplotlib).
+    HTML gets an SVG image, LaTeX a PDF document, which needs the extra ``canvas`` (matplotlib);
+  * :rst:dir:`pytooling:zoom-box` - a box around any content, e.g. a drawing or a table, which a reader of the HTML
+    page zooms and moves.
 
 * the **nodes** the directives emit, listed in :data:`NODES` with their visitors per output format.
 
@@ -107,7 +110,7 @@ document of every project. This extension declares them once:
 Two classes aren't registered, because they are base-classes for a project's own directives:
 :class:`~pyTooling.Sphinx.BaseDirective` offers typed option access and table construction
 over the untyped mapping and the hand-assembled node trees docutils presents, and
-:class:`~pyTooling.Sphinx.SchemaGraph.SchemaGraph` draws a schema file named as a directive's
+:class:`~pyTooling.Sphinx.SchemaGraph.SchemaDiagram` draws a schema file named as a directive's
 argument, leaving only the reading of that schema to a derived class.
 
 .. attention::
@@ -123,7 +126,7 @@ __author__ =            "Patrick Lehmann"
 __email__ =             "Paebbels@gmail.com"
 __copyright__ =         "2026-2026, Patrick Lehmann"
 __license__ =           "Apache License, Version 2.0"
-__version__ =           "1.3.0"
+__version__ =           "1.4.0"
 __keywords__ =          ["Sphinx", "Sphinx Extension", "Documentation", "Directive", "Role", "Domain", "docutils"]
 __project_url__ =       "https://github.com/pyTooling/pyTooling.Sphinx"
 __documentation_url__ = "https://pyTooling.github.io/pyTooling.Sphinx"
@@ -147,7 +150,8 @@ from sphinx.roles            import XRefRole
 from sphinx.util.logging     import getLogger
 from sphinx.util.nodes       import make_refnode
 
-from pyTooling.Common        import StringEnum, getFullyQualifiedName, getTypeName, readResourceFile
+from pyTooling.Common        import StringEnum, getFullyQualifiedName, getResourceFile, getTypeName, \
+                                    readResourceFile
 from pyTooling.Decorators    import export, readonly
 from pyTooling.Documentation import DocumentationError
 
@@ -163,32 +167,48 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateTaskListCheckbox as translateTaskListCheckboxAsHTML, \
                                     translateFoldedDependencies, translateFoldedSummary, translateLicenseFinding, \
                                     translateOverrideJustification, \
-                                    translateCanvasDrawing as translateCanvasDrawingAsHTML
+                                    translateDrawing as translateDrawingAsHTML, translateZoomContainer
 from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLaTeX, \
                                     translateCoverageListing as translateCoverageListingAsLaTeX, \
                                     translateDocCoverageListing as translateDocCoverageListingAsLaTeX, \
                                     translateLineBreak as translateLineBreakAsLaTeX, \
                                     translateReportIndentation as translateReportIndentationAsLaTeX, \
                                     translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX, \
-                                    translateCanvasDrawing as translateCanvasDrawingAsLaTeX
+                                    translateDrawing as translateDrawingAsLaTeX
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
                                     CopyButton, CoverageListing, DocCoverageListing, TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
                                     FoldedDependencies, FoldedSummary, LicenseFinding, OverrideJustification, \
-                                    CanvasDrawing
+                                    Drawing, ZoomContainer
 
 
 __all__ = [
-	"STYLESHEET", "SCRIPT", "LATEX_PACKAGE", "SUBSTITUTIONS", "NODES", "LINE_ANCHOR", "REPORT_ROLES"
+	"STYLESHEET", "READ_THE_DOCS_STYLESHEET", "READ_THE_DOCS_CONFIG", "SCRIPT", "ZOOM_BOX_SCRIPT", "LATEX_PACKAGE",
+	"SUBSTITUTIONS", "NODES", "LINE_ANCHOR", "REPORT_ROLES"
 ]
 
 STYLESHEET = "pyTooling.css"
 """Name of the stylesheet, in :mod:`pyTooling.Sphinx.Resources`."""
 
+READ_THE_DOCS_STYLESHEET = "ReadTheDocs.css"
+"""
+Name of the stylesheet, in :mod:`pyTooling.Sphinx.Resources`: it has the common look of documentations using the Read
+the Docs theme.
+"""
+
+READ_THE_DOCS_CONFIG = "pyTooling_ReadTheDocsStyle"
+"""Name of the configuration value, which adds :data:`READ_THE_DOCS_STYLESHEET` to each page."""
+
 SCRIPT = "pyTooling.js"
 """
 Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it gives the copy buttons of the ``unicode-table``
 directive their function.
+"""
+
+ZOOM_BOX_SCRIPT = "ZoomBox.js"
+"""
+Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it zooms and moves the content of the
+:rst:dir:`pytooling:zoom-box` directive.
 """
 
 LATEX_PACKAGE = "pyTooling.Sphinx"
@@ -243,8 +263,9 @@ NODES: tuple[RegisteredNode, ...] = (
 	{"name": "FoldedSummary",         "node": FoldedSummary,         "html": translateFoldedSummary},
 	{"name": "LicenseFinding",        "node": LicenseFinding,        "html": translateLicenseFinding},
 	{"name": "OverrideJustification", "node": OverrideJustification, "html": translateOverrideJustification},
-	{"name": "CanvasDrawing",         "node": CanvasDrawing,         "html": translateCanvasDrawingAsHTML,
-	 "latex": translateCanvasDrawingAsLaTeX},
+	{"name": "Drawing",               "node": Drawing,               "html": translateDrawingAsHTML,
+	 "latex": translateDrawingAsLaTeX},
+	{"name": "ZoomContainer",         "node": ZoomContainer,         "html": translateZoomContainer},
 )
 """
 The nodes the extension registers, each with its visitors per output format.
@@ -560,7 +581,7 @@ class BaseDirective(ObjectDescription[str]):
 @export
 def installStaticFiles(sphinx: Sphinx) -> None:
 	"""
-	Call-back for Sphinx' ``builder-inited`` event, writing the stylesheet and the script into the build and linking
+	Call-back for Sphinx' ``builder-inited`` event, writing the stylesheets and the scripts into the build and linking
 	them.
 
 	A file is named by the hash of its content, so a browser re-reads it when it changes and re-uses it when it doesn't.
@@ -572,9 +593,17 @@ def installStaticFiles(sphinx: Sphinx) -> None:
 	staticDirectory.mkdir(exist_ok=True)
 	sphinx.config.html_static_path.append(str(staticDirectory))
 
-	for resource, addFile in ((STYLESHEET, sphinx.add_css_file), (SCRIPT, sphinx.add_js_file)):
+	resources = [
+		(STYLESHEET,      sphinx.add_css_file),
+		(SCRIPT,          sphinx.add_js_file),
+		(ZOOM_BOX_SCRIPT, sphinx.add_js_file)
+	]
+	if getattr(sphinx.config, READ_THE_DOCS_CONFIG):
+		resources.append((READ_THE_DOCS_STYLESHEET, sphinx.add_css_file))
+
+	for resource, addFile in resources:
 		stem, _, suffix = resource.rpartition(".")
-		content = readResourceFile(SphinxResources, resource)
+		content = getResourceFile(SphinxResources, resource).read_text(encoding="utf-8")
 		digest = md5(content.encode("utf-8")).hexdigest()  # nosec B324 - a cache-busting name, not a signature
 		staticFile = staticDirectory / f"{stem}.{digest}.{suffix}"
 		addFile(staticFile.name)
@@ -979,9 +1008,10 @@ class ReportDomain(Domain):
 @export
 class PyToolingDomain(Domain):
 	"""
-	The Sphinx domain ``pytooling``, holding the directives drawing with pyTooling's data models.
+	The Sphinx domain ``pytooling``, holding the directives for drawings and other large content.
 
-	Its directive :rst:dir:`pytooling:canvas` (:class:`~pyTooling.Sphinx.Canvas.Canvas`) is registered by :func:`setup`.
+	Its directives :rst:dir:`pytooling:canvas` (:class:`~pyTooling.Sphinx.Canvas.Canvas`) and
+	:rst:dir:`pytooling:zoom-box` (:class:`~pyTooling.Sphinx.ZoomBox.ZoomBox`) are registered by :func:`setup`.
 	The domain keeps no data: it has no objects to refer to.
 	"""
 
@@ -1059,7 +1089,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	"""
 	from pyTooling.Sphinx.Abbreviation      import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
 	                                               AbbreviationDomain, AbbreviationRole, Abbreviations
-	from pyTooling.Sphinx.Canvas            import Canvas, ReplaceCanvasDrawings
+	from pyTooling.Sphinx.Canvas            import Canvas
 	from pyTooling.Sphinx.ClassTree         import ClassTree
 	from pyTooling.Sphinx.CodeCoverage      import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
 	                                               CodeCoverageBase, CodeCoverageLegend, FileCoverage
@@ -1070,10 +1100,12 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                               prepareEntrypoints, reportBuildTime
 	from pyTooling.Sphinx.DocCoverage       import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
 	                                               DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
+	from pyTooling.Sphinx.Drawing           import PutDrawingsOnLandscapePages, ReplaceDrawings
 	from pyTooling.Sphinx.ExternalLink      import CONFIG_PREFIX as EXTERNAL_LINK_PREFIX, BaseExternalLinkTransform, \
 	                                               MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
 	                                               AddDownloadSizes, checkExternalLinkConfiguration
 	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
+	from pyTooling.Sphinx.JSONSchemaGraph   import JSONSchemaGraph
 	from pyTooling.Sphinx.Roles             import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
 	                                               doiRole, pythonCodeRole, styleRole
 	from pyTooling.Sphinx.Shields           import Shields, checkVectorBadges
@@ -1083,6 +1115,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	from pyTooling.Sphinx.UnittestPages     import UnittestReportPages
 	from pyTooling.Sphinx.Workaround        import FixLatexTableWidths
 	from pyTooling.Sphinx.XMLSchemaGraph    import XMLSchemaGraph
+	from pyTooling.Sphinx.ZoomBox           import ZoomBox
 
 	for roleName in STYLE_ROLES:
 		sphinx.add_role(roleName, styleRole)
@@ -1104,6 +1137,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 
 	sphinx.add_directive("condensed-class", CondensedClass)
 	sphinx.add_directive("dependency-table", DependencyTable)
+	sphinx.add_directive("jsonschema-graph", JSONSchemaGraph)
 	sphinx.add_directive("xmlschema-graph", XMLSchemaGraph)
 	sphinx.add_directive("shields", Shields)
 	sphinx.add_directive("tree", Tree)
@@ -1126,24 +1160,36 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 
 	sphinx.add_domain(PyToolingDomain)
 	sphinx.add_directive_to_domain(PyToolingDomain.name, "canvas", Canvas)
+	sphinx.add_directive_to_domain(PyToolingDomain.name, "zoom-box", ZoomBox)
 
-	for registeredNode in NODES:
-		if "latex" in registeredNode:
-			sphinx.add_node(registeredNode["node"], html=registeredNode["html"], latex=registeredNode["latex"])
+	for entry in NODES:
+		if "latex" in entry:
+			sphinx.add_node(entry["node"], html=entry["html"], latex=entry["latex"])
 		else:
-			sphinx.add_node(registeredNode["node"], html=registeredNode["html"])
+			sphinx.add_node(entry["node"], html=entry["html"])
+
+	# those of the same priority run in this order
+	for transformation in (
+		ReplaceDrawings,
+		PutDrawingsOnLandscapePages,
+		FixLatexTableWidths,
+		RemoveTreeLegends,
+		ReplaceFoldedDependencies,
+		ReplaceOverrideNotes,
+		RemoveUnicodeGlyphs,
+		RasterizeShieldsBadges,
+		# HTML only: the first marks the links written with their URI, the second the links resolved in between
+		MarkExternalLinks,
+		MarkIntersphinxLinks,
+		MarkDownloadLinks,
+		AddDownloadSizes
+	):
+		sphinx.add_post_transform(transformation)
 
 	# the report tables are put into 'Landscape' nodes, whose LaTeX environment is package 'pdflscape''s
 	sphinx.add_latex_package("pdflscape")
 	# the extension's own package, which 'installLaTeXPackage' copies into the build
 	sphinx.add_latex_package(LATEX_PACKAGE)
-	sphinx.add_post_transform(FixLatexTableWidths)
-	sphinx.add_post_transform(RemoveTreeLegends)
-	sphinx.add_post_transform(ReplaceFoldedDependencies)
-	sphinx.add_post_transform(ReplaceOverrideNotes)
-	sphinx.add_post_transform(RemoveUnicodeGlyphs)
-	sphinx.add_post_transform(RasterizeShieldsBadges)
-	sphinx.add_post_transform(ReplaceCanvasDrawings)
 
 	sphinx.setup_extension("sphinx.ext.graphviz")
 	sphinx.setup_extension("sphinx.ext.imgconverter")
@@ -1162,12 +1208,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.add_config_value(f"{ABBREVIATION_PREFIX}_{configName}", default, rebuild, types)
 
 	sphinx.add_config_value(PROJECT_ROOT_CONFIG, None, "env", (str, Path))
-
-	# HTML only: the first marks the links written with their URI, the second the links resolved in between
-	sphinx.add_post_transform(MarkExternalLinks)
-	sphinx.add_post_transform(MarkIntersphinxLinks)
-	sphinx.add_post_transform(MarkDownloadLinks)
-	sphinx.add_post_transform(AddDownloadSizes)
+	sphinx.add_config_value(READ_THE_DOCS_CONFIG, False, "html", (bool, ))
 
 	sphinx.connect("config-inited", extendProlog)
 	sphinx.connect("config-inited", setLaTeXDefaults)
@@ -1186,4 +1227,9 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("doctree-resolved", checkVectorBadges)
 
 	# The extension's version is the package's, so a second number to keep in step would only ever disagree.
-	return {"version": __version__, "parallel_read_safe": True, "parallel_write_safe": True}
+	return {
+		"version":             __version__,
+		"env_version":         1,  # to be increased, if a node changes: Sphinx reads the stored documents again
+		"parallel_read_safe":  True,
+		"parallel_write_safe": True
+	}

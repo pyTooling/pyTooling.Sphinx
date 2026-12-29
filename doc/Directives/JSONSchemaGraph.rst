@@ -3,13 +3,69 @@
 jsonschema-graph
 ################
 
-.. attention::
+.. grid:: 2
 
-   This directive is planned and not available yet.
+   .. grid-item::
+      :columns: 6
 
-The ``jsonschema-graph`` directive is to draw a JSON schema as a Graphviz graph, as
-:ref:`xmlschema-graph <DIR/XMLSchemaGraph>` draws an XML schema, derived from the same language-neutral
-base-class :class:`~pyTooling.Sphinx.SchemaGraph.SchemaGraph`.
+      The ``jsonschema-graph`` directive draws the types of a JSON schema, from the schema file itself: every object and
+      every enumeration is a box, and an edge leads from a property to its type.
 
-.. todo:: SPHINX::jsonschema-graph Implement the directive: read a JSON schema into a
-   :class:`~pyTooling.Sphinx.SchemaGraph.DotGraph`.
+      It draws like :ref:`xmlschema-graph <DIR/XMLSchemaGraph>`, has the same **options**, and needs no further package.
+      The schema file becomes a dependency of the page.
+
+   .. grid-item::
+      :columns: 6
+
+      .. code-block:: ReST
+
+         .. jsonschema-graph:: Drawing.schema.json
+            :caption: The types of a drawing.
+
+This is how the example renders, drawing :download:`Drawing.schema.json <JSONSchemaGraph/Drawing.schema.json>`:
+
+.. jsonschema-graph:: JSONSchemaGraph/Drawing.schema.json
+   :caption: The types of a drawing.
+
+
+.. _DIR/JSONSchemaGraph/Box:
+
+Reading a Box
+*************
+
+:ref:`DIR/XMLSchemaGraph/Box` explains rows, dots, rings and loops. In a JSON schema:
+
+* The **schema itself** is a box named by its ``title``, or by the file's name. Each definition in ``$defs`` or
+  ``definitions`` is named by its key, and an object without a name by the property holding it.
+* A **property** is ``required`` or ``optional``. A constant (``const``) is written as fixed value.
+* The type of an **array** is the type of its items followed by ``[]``, and its bounds in braces. An array of listed
+  items (``prefixItems``) is a box with a row per item.
+* The row ``*`` is any **other property**, i.e. one the schema doesn't name. Its type is the schema stated by
+  ``additionalProperties``, or ``any``, if the keyword is ``true`` or missing. An object without this row has no other
+  properties (``additionalProperties: false``).
+* The pattern of ``patternProperties`` is written instead of a name.
+* ``allOf``, ``anyOf`` and ``oneOf`` hold a row per **alternative**. If at most one alternative is an object, they are
+  written in one row, e.g. ``Style | null``.
+* A value with **restrictions**, e.g. ``minimum`` or ``pattern``, has a box of its own. With ``:simple-types:
+  enumerations``, a property's restrictions are in braces behind its type. Those of an object are below its properties.
+
+.. note::
+
+   Conditions like ``not``, ``if`` or ``dependentSchemas`` are named, but their content isn't drawn: their value is
+   ``…``. Any other keyword and a keyword beside a reference aren't drawn, and the file of a reference to another file
+   isn't read: the directive warns about them as ``pyTooling.schema_graph``.
+
+
+.. _DIR/JSONSchemaGraph/Reference:
+
+Directive Reference
+*******************
+
+.. rst:directive:: .. jsonschema-graph:: <path of a JSON schema>
+
+   Draws the schema the argument names: a file relative to the document, or with option ``:package:`` a resource file of
+   a package.
+
+   Its options are those of :rst:dir:`xmlschema-graph`: ``:package:``, ``:caption:``, ``:alt:``, ``:start:``,
+   ``:depth:``, ``:exclude:``, ``:simple-types:``, ``:documentation:``, ``:direction:`` and ``:format:``. A type is
+   named by its name, or by its JSON pointer, e.g. ``#/$defs/Point``, or ``#`` for the schema itself.

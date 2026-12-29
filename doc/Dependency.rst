@@ -143,9 +143,9 @@ other projects in the repository.
 Canvas Drawings (Optional)
 **************************
 
-The directive :ref:`pytooling:canvas <DIR/Canvas>` renders a drawing for LaTeX/PDF output as a PDF document with this
-package; HTML gets an SVG image, which needs no further package. It is optional - only a project building LaTeX/PDF
-output of a drawing needs it - and installed with the extra ``canvas``:
+A :class:`~pyTooling.Sphinx.Node.Drawing` is rendered as PNG image with this package, if its directive offers a raster
+format. SVG images and TikZ pictures, like those of :ref:`pytooling:canvas <DIR/Canvas>`, need no further package. It is
+optional, and installed with the extra ``canvas``:
 
 .. tab-set::
 
@@ -165,7 +165,7 @@ output of a drawing needs it - and installed with the extra ``canvas``:
 
 .. rubric:: Dependency List
 
-:pypi:`matplotlib` draws the PDF document.
+:pypi:`matplotlib` draws the PNG image.
 
 .. dependency-table:: canvas
    :caption: Dependencies added by the ``canvas`` extra.

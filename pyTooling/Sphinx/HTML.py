@@ -43,8 +43,8 @@ from pyTooling.Decorators  import export
 from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescription, TreeItem, TreeLabel, \
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
-                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, \
-                                  OverrideJustification, OverrideNote, CanvasDrawing, visitFunc, departFunc
+                                  TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, ZoomContainer, \
+                                  OverrideJustification, OverrideNote, Drawing, visitFunc, departFunc
 
 
 __all__ = [
@@ -52,7 +52,8 @@ __all__ = [
 	"translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation", "translateCoverageListing",
 	"translateDocCoverageListing", "translateCopyButton", "translateEmoji", "translateTaskListCheckbox",
 	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateLicenseFinding",
-	"translateOverrideJustification", "translateCanvasDrawing", "COPY_ICONS"
+	"translateZoomContainer",
+	"translateOverrideJustification", "translateDrawing", "COPY_ICONS"
 ]
 
 _SVG = (
@@ -812,35 +813,78 @@ translateFoldedSummary: tuple[visitFunc, departFunc] = (
 
 
 @export
-def visit_CanvasDrawing(translator: HTML5Translator, node: CanvasDrawing) -> None:
+def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 	"""
-	Write a drawing of the ``pytooling:canvas`` directive in HTML, completely: an ``<img>`` element showing the SVG image
-	:meth:`Canvas.WriteImage <pyTooling.Sphinx.Canvas.Canvas.WriteImage>` renders.
+	Write a finished drawing in HTML, completely: a ``<div>`` element holding the inline SVG image, or an ``<img>``
+	element showing the PNG image.
 
-	The image's ``id`` is the drawing's target, if it has one.
+	The element has the CSS class ``pytooling-drawing``. A drawing wider than the page's content scrolls horizontally
+	instead of overflowing it.
 
 	:param translator: The HTML translator writing the page.
 	:param node:       The drawing.
 	:raises SkipNode:  Always, so the node's children aren't visited.
 	"""
-	# pyTooling.Sphinx.Canvas imports the package, which imports this module
-	from pyTooling.Sphinx.Canvas import Canvas
+	# pyTooling.Sphinx.Drawing imports this module
+	from pyTooling.Sphinx.Drawing import writeRasterImage
 
-	source = Canvas.WriteImage(translator.builder, node, "svg")
-	translator.body.append(translator.emptytag(node, "img", "", src=source, alt=node["alt"], CLASS="pytooling-canvas"))
+	translator.body.append(translator.starttag(node, "div", "", CLASS="pytooling-drawing", style="overflow-x: auto;"))
+	if (source := writeRasterImage(translator.builder, node)) is None:
+		translator.body.append(node["svg"])
+	else:
+		style = f"width: {node['size'].Width:g}pt; max-width: none;"
+		translator.body.append(f"<img src=\"{source}\" alt=\"{translator.attval(node['alt'])}\" style=\"{style}\" />")
+
+	translator.body.append("</div>\n")
 
 	raise nodes.SkipNode
 
 
 @export
-def depart_CanvasDrawing(translator: HTML5Translator, node: CanvasDrawing) -> None:
+def depart_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 	"""
-	Close a drawing in HTML, which writes nothing: :func:`visit_CanvasDrawing` wrote it all.
+	Close a finished drawing in HTML, which writes nothing: :func:`visit_Drawing` wrote it all.
 
 	:param translator: The HTML translator writing the page.
 	:param node:       The drawing.
 	"""
 
 
-translateCanvasDrawing: tuple[visitFunc, departFunc] = (visit_CanvasDrawing, depart_CanvasDrawing)
-"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.CanvasDrawing` in HTML."""
+translateDrawing: tuple[visitFunc, departFunc] = (visit_Drawing, depart_Drawing)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.Drawing` in HTML."""
+
+
+@export
+def visit_ZoomContainer(translator: HTML5Translator, node: ZoomContainer) -> None:
+	"""
+	Open a zoom box in HTML: the box, its view and the content, each a ``<div>``. The script :file:`ZoomBox.js` adds the
+	buttons and the overview.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The content of the box.
+	"""
+	attributes = {"data-movement": node["movement"]}
+	if not node["overview"]:
+		attributes["data-overview"] = "hidden"
+
+	style = "; ".join(f"--pyTooling-zoom-{name}: {node[name]}" for name in ("height", "width") if node[name] is not None)
+	if style != "":
+		attributes["style"] = style
+
+	translator.body.append(translator.starttag(node, "div", CLASS="pytooling-zoom", **attributes))
+	translator.body.append('<div class="pytooling-zoom-view">\n<div class="pytooling-zoom-content">\n')
+
+
+@export
+def depart_ZoomContainer(translator: HTML5Translator, node: ZoomContainer) -> None:
+	"""
+	Close a zoom box in HTML.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The content of the box.
+	"""
+	translator.body.append("</div>\n</div>\n</div>\n")
+
+
+translateZoomContainer: tuple[visitFunc, departFunc] = (visit_ZoomContainer, depart_ZoomContainer)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.ZoomContainer` in HTML."""

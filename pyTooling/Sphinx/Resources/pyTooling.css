@@ -1,3 +1,6 @@
+/* Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany
+   SPDX-License-Identifier: Apache-2.0 */
+
 /* Styles for the ReST roles registered by pyTooling.Documentation.Sphinx. */
 
 /* Previously injected into every document by a 'raw:: html' block in each project's doc/prolog.inc. */
@@ -82,6 +85,21 @@
 
   --pyTooling-github-topic-title-size:   1.15em;
   --pyTooling-github-topic-title-border: 1px solid #e1e4e5;
+
+  /* --pyTooling-zoom-height and --pyTooling-zoom-width are set per box: by the directive's options or the script. */
+  --pyTooling-zoom-border:              1px solid #c8ccd4;
+  --pyTooling-zoom-background:          #fff;
+  --pyTooling-zoom-bar-background:      #f0f2f6;
+  --pyTooling-zoom-sticky-background:   #e8edf7;
+  --pyTooling-zoom-button-size:         28px;
+  --pyTooling-zoom-button-color:        #404040;
+  --pyTooling-zoom-button-border:       1px solid #b5bac5;
+  --pyTooling-zoom-button-background:   rgba(255, 255, 255, 0.92);
+  --pyTooling-zoom-hover-background:    #e6edff;
+  --pyTooling-zoom-pressed-background:  #bcd0fb;
+  --pyTooling-zoom-minimize-background: #ffd6d6;
+  --pyTooling-zoom-frame-border:        1.5px solid #3366dd;
+  --pyTooling-zoom-frame-background:    rgba(51, 102, 221, 0.12);
 }
 
 span.bolditalic {
@@ -1299,4 +1317,290 @@ table.github-table td.github-align-center {
 table.github-table th.github-align-right,
 table.github-table td.github-align-right {
   text-align: right;
+}
+
+
+/* Styles for the 'pytooling:zoom-box' directive.
+
+   Without the script - or before it ran - the view scrolls a wide content. The script marks a box by 'is-active': the
+   view gets a fixed height, and the content is moved by a transformation. */
+div.pytooling-zoom {
+  position: relative;
+  box-sizing: border-box;
+  margin: 0 0 24px 0;
+  border: var(--pyTooling-zoom-border);
+  background: var(--pyTooling-zoom-background);
+}
+div.pytooling-zoom-view {
+  overflow: auto;
+}
+div.pytooling-zoom.is-active > div.pytooling-zoom-view {
+  position: relative;
+  overflow: hidden;
+  height: var(--pyTooling-zoom-height);
+  cursor: grab;
+  touch-action: pan-x pan-y;
+  user-select: none;
+}
+div.pytooling-zoom.is-active > div.pytooling-zoom-view.is-moving {
+  cursor: grabbing;
+}
+div.pytooling-zoom.is-active > div.pytooling-zoom-view.is-selecting {
+  cursor: text;
+  user-select: text;
+}
+div.pytooling-zoom.is-active > div.pytooling-zoom-view > div.pytooling-zoom-content {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--pyTooling-zoom-width, max-content);
+  transform-origin: 0 0;
+}
+
+/* The content keeps its size: a theme limits images to the page's width, and puts a table into a scrollable box. */
+.pytooling-zoom-view img,
+.pytooling-zoom-view svg,
+.pytooling-zoom-copy img,
+.pytooling-zoom-copy svg {
+  max-width: none !important;
+}
+.pytooling-zoom-view .wy-table-responsive,
+.pytooling-zoom-copy .wy-table-responsive {
+  overflow: visible;
+  max-width: none;
+  margin-bottom: 0;
+}
+.pytooling-zoom-content > :last-child,
+.pytooling-zoom-content > .wy-table-responsive > table:last-child,
+.pytooling-zoom-copy > :last-child,
+.pytooling-zoom-copy > .wy-table-responsive > table:last-child {
+  margin-bottom: 0 !important;
+}
+
+/* The Read the Docs theme writes each cell in one line; a content laid out in a given width breaks its lines. */
+div.pytooling-zoom[style*="--pyTooling-zoom-width"] .pytooling-zoom-content td,
+div.pytooling-zoom[style*="--pyTooling-zoom-width"] .pytooling-zoom-copy td {
+  white-space: normal;
+}
+
+/* An '<object>', e.g. of sphinx.ext.graphviz, is a document of its own, which would keep the pointer's events. */
+.pytooling-zoom-view object {
+  pointer-events: none;
+}
+
+/* Above the overview, which the reader can move to the buttons. */
+div.pytooling-zoom-buttons {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, var(--pyTooling-zoom-button-size));
+  gap: 3px;
+}
+div.pytooling-zoom-buttons > button {
+  box-sizing: border-box;
+  width: var(--pyTooling-zoom-button-size);
+  height: var(--pyTooling-zoom-button-size);
+  padding: 3px;
+  border: var(--pyTooling-zoom-button-border);
+  border-radius: 4px;
+  background: var(--pyTooling-zoom-button-background);
+  color: var(--pyTooling-zoom-button-color);
+  cursor: pointer;
+}
+div.pytooling-zoom-buttons > button > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+div.pytooling-zoom-buttons > button[aria-pressed="true"] {
+  background: var(--pyTooling-zoom-pressed-background);
+}
+div.pytooling-zoom-buttons > button:hover {
+  background: var(--pyTooling-zoom-hover-background);
+}
+div.pytooling-zoom.is-full-size > div.pytooling-zoom-buttons > button.pytooling-zoom-button-enlarge {
+  background: var(--pyTooling-zoom-minimize-background);
+}
+
+div.pytooling-zoom-scale {
+  position: absolute;
+  z-index: 1;
+  bottom: 6px;
+  left: 8px;
+  padding: 0 4px;
+  background: var(--pyTooling-zoom-button-background);
+  color: var(--pyTooling-zoom-button-color);
+  font-size: 80%;
+  pointer-events: none;
+}
+
+/* A limited content can't be moved from below the buttons, so they are in a row above it. */
+div.pytooling-zoom.is-active[data-movement="limited"] {
+  display: flex;
+  flex-direction: column;
+}
+div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons {
+  position: static;
+  order: -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 3px;
+  border-bottom: var(--pyTooling-zoom-button-border);
+  background: var(--pyTooling-zoom-bar-background);
+}
+div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons > div.pytooling-zoom-scale {
+  position: static;
+  order: -1;
+  margin-right: auto;
+  background: none;
+}
+
+/* The sticky rows and columns of a table lie above the other cells, so they need a background. */
+.pytooling-zoom-content .pytooling-zoom-sticky,
+.pytooling-zoom-content .pytooling-zoom-sticky-cell {
+  position: relative;
+  z-index: 1;
+}
+.pytooling-zoom-content .pytooling-zoom-sticky {
+  z-index: 2;
+}
+.pytooling-zoom-content .pytooling-zoom-sticky > tr > *,
+.pytooling-zoom-content tr.pytooling-zoom-sticky > *,
+.pytooling-zoom-content .pytooling-zoom-sticky-cell {
+  background-color: var(--pyTooling-zoom-sticky-background) !important;
+}
+.pytooling-zoom-content thead.pytooling-zoom-sticky.is-moved {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+.pytooling-zoom-content tr.pytooling-zoom-sticky-footer.is-moved {
+  box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.25);
+}
+
+/* The collapsed borders of a table belong to the table: a cell's background ends at them, and a cell has no shadow. So
+   a moved cell covers them, else the cells behind it shine through. */
+.pytooling-zoom-content thead.pytooling-zoom-sticky.is-moved > tr > *,
+.pytooling-zoom-content tr.pytooling-zoom-sticky.is-moved > * {
+  position: relative;
+  isolation: isolate;
+}
+.pytooling-zoom-content thead.pytooling-zoom-sticky.is-moved > tr > *::before,
+.pytooling-zoom-content tr.pytooling-zoom-sticky.is-moved > *::before,
+.pytooling-zoom-content .pytooling-zoom-sticky-cell.is-moved::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1px 0;
+  background-color: var(--pyTooling-zoom-sticky-background);
+}
+.pytooling-zoom-content .pytooling-zoom-sticky-cell.is-moved::before {
+  inset: 0 -1px;
+}
+.pytooling-zoom-content .pytooling-zoom-sticky.is-moved .pytooling-zoom-sticky-cell.is-moved::before {
+  inset: -1px;
+}
+.pytooling-zoom-content .pytooling-zoom-sticky-first.is-moved::before {
+  border-right: 1px solid #b5bac5;
+}
+.pytooling-zoom-content .pytooling-zoom-sticky-last.is-moved::before {
+  border-left: 1px solid #b5bac5;
+}
+
+div.pytooling-zoom-overview {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  bottom: 8px;
+  border: var(--pyTooling-zoom-button-border);
+  background: var(--pyTooling-zoom-background);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
+}
+div.pytooling-zoom-overview[hidden] {
+  display: none;
+}
+div.pytooling-zoom-overview-title {
+  overflow: hidden;
+  padding: 1px 6px 1px 18px;
+  border-bottom: var(--pyTooling-zoom-button-border);
+  background: var(--pyTooling-zoom-bar-background);
+  color: var(--pyTooling-zoom-button-color);
+  font-size: 80%;
+  font-weight: bold;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+div.pytooling-zoom-overview-handle {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  background: repeating-linear-gradient(135deg, #8a93a3 0 1px, transparent 1px 4px);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+div.pytooling-zoom-map {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+}
+div.pytooling-zoom-copy {
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+div.pytooling-zoom-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: var(--pyTooling-zoom-frame-border);
+  background: var(--pyTooling-zoom-frame-background);
+  pointer-events: none;
+}
+
+div.pytooling-zoom.is-full-size {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+  border: none;
+}
+div.pytooling-zoom.is-maximized {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+}
+div.pytooling-zoom.is-full-size > div.pytooling-zoom-view {
+  flex: 1;
+  height: auto;
+  touch-action: none;
+}
+
+/* On paper, the content is written as without the script. */
+@media print {
+  div.pytooling-zoom-buttons,
+  div.pytooling-zoom-scale,
+  div.pytooling-zoom-overview {
+    display: none !important;
+  }
+  div.pytooling-zoom.is-active > div.pytooling-zoom-view {
+    overflow: visible;
+    height: auto;
+  }
+  div.pytooling-zoom.is-active > div.pytooling-zoom-view > div.pytooling-zoom-content {
+    position: static;
+    width: auto;
+    transform: none !important;
+  }
+  .pytooling-zoom-view img,
+  .pytooling-zoom-view svg {
+    max-width: 100% !important;
+    height: auto;
+  }
 }

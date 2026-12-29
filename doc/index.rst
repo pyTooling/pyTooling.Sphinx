@@ -43,7 +43,7 @@ The extension is enabled in :file:`conf.py`:
    ]
 
 It links its stylesheet into every HTML page, appends its substitutions to ``rst_prolog``, and sets up
-:mod:`sphinx.ext.graphviz` for the schema graphs.
+:mod:`sphinx.ext.graphviz` for schema graphs written in the DOT language.
 
 Appended to ``rst_prolog``, after the project's own prolog:
 
@@ -98,9 +98,9 @@ Roles and Directives
 :ref:`dependency-table <DIR/DependencyTable>`
   |rarr| A project's dependencies with versions and licenses, from its requirements files and the package index.
 :ref:`jsonschema-graph <DIR/JSONSchemaGraph>`
-  |rarr| Planned: a JSON schema as a Graphviz graph.
+  |rarr| The types of a JSON schema as boxes listing their properties, connected by edges.
 :ref:`xmlschema-graph <DIR/XMLSchemaGraph>`
-  |rarr| An XML schema as a Graphviz graph, drawn from the schema file.
+  |rarr| The types of an XML schema as boxes listing their attributes and elements, connected by edges.
 :ref:`shields <DIR/Shields>`
   |rarr| A project's badges from shields.io, in rows.
 :ref:`tree <DIR/Tree>`
@@ -132,14 +132,21 @@ Roles and Directives
 .. rubric:: Directives of domain ``pytooling``
 
 :ref:`pytooling:canvas <DIR/Canvas>`
-  |rarr| A drawing built by Python code with pyTooling's 2D drawing model: an SVG image in HTML, a PDF document in
-  LaTeX (extra ``canvas``).
+  |rarr| A drawing built by Python code with pyTooling's 2D drawing model: an SVG image in HTML, a TikZ picture in
+  LaTeX.
+:ref:`pytooling:zoom-box <DIR/ZoomBox>`
+  |rarr| A box around any content, e.g. a large drawing or table, which a reader of the HTML page zooms and moves.
 
 .. rubric:: Links
 
 :ref:`External link icons <LINK/External>`
   |rarr| In HTML, an icon behind each external link, chosen by its target: e.g. GitHub's mark, Python's logo, an
   envelope for an e-mail address.
+
+.. rubric:: Style
+
+:ref:`Read the Docs style <STYLE/ReadTheDocs>`
+  |rarr| The common look of pyTooling's documentations for the theme ``sphinx_rtd_theme``.
 
 
 .. _CONSUMERS:
@@ -222,6 +229,7 @@ License
    Directives/UnicodeTable
    Directives/Abbreviations
    Directives/Canvas
+   Directives/ZoomBox
 
 .. toctree::
    :caption: Reports
@@ -232,10 +240,11 @@ License
    Directives/DocCoverage
 
 .. toctree::
-   :caption: Links
+   :caption: Links and Style
    :hidden:
 
    Links/External
+   Style/ReadTheDocs
 
 .. raw:: latex
 

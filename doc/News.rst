@@ -10,6 +10,64 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.4.0 - 30.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.4.0>`
+
+   .. rubric:: New Features
+
+   * Option ``:file:`` of :ref:`pytooling:canvas <DIR/Canvas>` names a Python file, whose code runs before the
+     content, e.g. an example module shown beside its drawing. The document depends on the file: an incremental build
+     draws a changed file's drawing again. A mistake in the file's code is reported at the file's line
+     (:ref:`Code from a File <DIR/Canvas/File>`). ``:show-code:`` shows the file's code, too.
+
+   * Option ``:format:`` of :ref:`pytooling:canvas <DIR/Canvas>` draws a PNG image. LaTeX puts a wide drawing on a
+     landscape page; options ``:landscape:`` and ``:no-landscape:`` decide it.
+
+   * Module :mod:`pyTooling.Sphinx.Drawing` holds the options shared by the directives with a drawing, also of
+     other extensions: ``DrawingFormat`` for ``:format:``, ``DiagramDirection`` for ``:direction:``, and
+     ``LegendPosition`` for ``:legend:`` with the four corners as new positions.
+   * New node :class:`~pyTooling.Sphinx.Node.Drawing` for a finished drawing of :mod:`pyTooling.Cartesian2D`, e.g. a
+     laid out graph, which a directive of another extension returns: inline SVG or PNG in HTML, TikZ or PNG in LaTeX -
+     a wide drawing on a landscape page -, and a text in other formats. The other extension loads
+     ``pyTooling.Sphinx`` by ``sphinx.setup_extension("pyTooling.Sphinx")``. The PNG image of an unchanged drawing is
+     kept beside Sphinx' stored documents, and isn't rendered again.
+
+   * Directive :ref:`pytooling:zoom-box <DIR/ZoomBox>` puts any content into a box, which a reader of the HTML page
+     zooms and moves, e.g. a large drawing or table: with buttons, mouse, keyboard or touch screen, in full size, and
+     with an overview. The header rows of a table are sticky; its last rows, and columns at the left and
+     the right can be sticky. A reader switches them off and on.
+
+   * Module :mod:`pyTooling.Sphinx.SchemaModel` holds the types of a schema, independent of the schema language:
+     attributes, elements, sequences, choices, enumerations, restrictions and base types.
+   * :ref:`xmlschema-graph <DIR/XMLSchemaGraph>` got options: ``:start:``, ``:depth:`` and ``:exclude:`` draw a part of
+     a large schema, ``:simple-types:`` states which simple types have a box, ``:documentation:`` writes the
+     documentation of the types, and ``:direction:``, ``:format:`` and ``:alt:`` are those of other drawings.
+   * New directive :ref:`jsonschema-graph <DIR/JSONSchemaGraph>` draws the types of a JSON schema: its definitions,
+     objects and enumerations. It has the options of :ref:`xmlschema-graph <DIR/XMLSchemaGraph>`.
+   * :class:`~pyTooling.Sphinx.SchemaGraph.SchemaDiagram` is the base-class of a directive drawing another schema
+     language: it reads a schema into the model of :mod:`pyTooling.Sphinx.SchemaModel`.
+
+   * Configuration value ``pyTooling_ReadTheDocsStyle`` gives a documentation with the theme ``sphinx_rtd_theme`` the
+     common look of pyTooling's documentations (:ref:`STYLE/ReadTheDocs`). A project doesn't need a copy of the
+     stylesheet anymore.
+
+   .. rubric:: Changes
+
+   * pyTooling 10.11 is required.
+   * :ref:`pytooling:canvas <DIR/Canvas>` draws an inline SVG image in HTML, whose lines have the text color of the
+     page, and a TikZ picture in LaTeX. LaTeX doesn't need the extra ``canvas`` any more, and the code runs only once.
+     ``CanvasDrawing``, the directive's former node, is replaced by :class:`~pyTooling.Sphinx.Node.Drawing`.
+   * :ref:`xmlschema-graph <DIR/XMLSchemaGraph>` draws a type as a box with a row per attribute and element, whose edge
+     starts at the row, instead of a Graphviz record. The box shows sequences, choices, groups, default values and base
+     types, too, and the identity constraints and the substitution group of an element. Graphviz isn't needed anymore,
+     and the drawing takes the text color of a dark page.
+   * ``Shields.ShieldFormat`` is the former name of ``DrawingFormat``, and ``LegendPosition`` moved from ``Tree`` to
+     ``Drawing``; both old names can still be imported.
+
+   .. rubric:: Bug Fixes
+
+   * :ref:`xmlschema-graph <DIR/XMLSchemaGraph>` failed for a schema having a complex type with simple content, a
+     wildcard attribute, or an enumeration of numbers, and drew every anonymous type as the same node ``(anonymous)``.
+
 .. topic:: :gh:`v1.3.0 - 17.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
 
    .. rubric:: New Features

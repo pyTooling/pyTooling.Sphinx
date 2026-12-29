@@ -81,7 +81,7 @@ from pyTooling.Sphinx                   import BaseDirective, ReportExtensionErr
                                                SphinxExtensionError, strip, stripAndNormalize
 from pyTooling.Sphinx.Node              import Landscape, ReportIndentation
 from pyTooling.Sphinx.Pages             import ReportPages
-from pyTooling.Sphinx.Tree              import LegendPosition
+from pyTooling.Sphinx.Drawing           import LegendPosition, legendAboveOrBelow
 
 if TYPE_CHECKING:  # pragma: no cover
 	# pyEDAA.Reports is an optional dependency (extra 'reports'), imported where a report is read.
@@ -360,7 +360,7 @@ class UnittestSummaryBase(BaseDirective):
 	file by :meth:`_ReadReport`, reads its options in :meth:`_CheckOptions`, and returns its pages by :meth:`_Pages`.
 
 	A legend of the status symbols (:attr:`_LEGEND`) is drawn below the table, or above it or not at all, as option
-	``:legend:`` chooses; a derived class accepts the option by adding ``"legend": LegendPosition.Parse`` to its
+	``:legend:`` chooses; a derived class accepts the option by adding ``"legend": legendAboveOrBelow`` to its
 	``option_spec``.
 	"""
 
@@ -858,7 +858,7 @@ class UnittestSummary(UnittestSummaryBase):
 		"show-testcases":         stripAndNormalize,
 		"no-assertions":          flag,
 		"hide-testsuite-summary": flag,
-		"legend":                 LegendPosition.Parse
+		"legend":                 legendAboveOrBelow
 	}  #: Mapping of option names to validator functions.
 
 	configValues: ClassVar[dict[str, tuple[Any, str, Any]]] = {

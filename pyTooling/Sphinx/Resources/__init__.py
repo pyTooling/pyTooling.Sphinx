@@ -34,11 +34,15 @@ Resources shipped for :mod:`pyTooling.Sphinx`.
 .. rubric:: Stylesheets
 
 * :file:`pyTooling.css` - the styles the roles in :mod:`~pyTooling.Sphinx.Roles`, the dependency tables, the
-  trees, the Unicode tables, the report tables of domain ``report`` and the icons behind external links need.
+  trees, the Unicode tables, the zoom boxes, the report tables of domain ``report`` and the icons behind external links
+  need.
+* :file:`ReadTheDocs.css` - the common look of documentations using the Read the Docs theme, which the configuration
+  value ``pyTooling_ReadTheDocsStyle`` switches on.
 
 .. rubric:: Scripts
 
 * :file:`pyTooling.js` - copies a text into the clipboard, when a reader clicks a copy button of a Unicode table.
+* :file:`ZoomBox.js` - zooms and moves the content of a zoom box (:mod:`~pyTooling.Sphinx.ZoomBox`).
 
 .. rubric:: LaTeX Packages
 

@@ -508,12 +508,12 @@ class RemoveUnicodeGlyphs(SphinxPostTransform):
 
 		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
 		"""
-		for table in list(self.document.findall(nodes.table)):
+		for table in self.document.findall(nodes.table):
 			if TABLE_CLASS not in table["classes"]:
 				continue
 
 			tableGroup = table.next_node(nodes.tgroup)
 			tableGroup["cols"] -= 1
 			tableGroup.remove(tableGroup.next_node(nodes.colspec))
-			for row in list(tableGroup.findall(nodes.row)):
+			for row in tableGroup.findall(nodes.row):
 				row.remove(row[0])

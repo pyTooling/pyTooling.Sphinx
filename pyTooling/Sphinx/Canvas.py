@@ -47,9 +47,12 @@ drawing model's names and a canvas named ``canvas`` (:meth:`Canvas._CreateNamesp
       altitude = triangle.Altitude(triangle.Points[2])
       LineSegment2D(altitude.Start, altitude.End, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
 
-The code runs when the document is read, so a mistake in it is reported at the code's line in the document. Each output
-format renders the drawing when it writes the page (:meth:`Canvas.WriteImage`): HTML as an SVG image, LaTeX with
-matplotlib as a PDF document, which needs the extra ``canvas``.
+Option ``:file:`` names a Python file, whose code runs before the content in the same namespace, e.g. an example module
+building the model, which the content draws. The page is read again when the file changes.
+
+The code runs when the document is read, so a mistake in it is reported at the code's line in the document, or in the
+file. The canvas is rendered right after it, and becomes a :class:`~pyTooling.Sphinx.Node.Drawing`: an inline SVG image
+in HTML, and a TikZ picture in LaTeX, or a PNG image in both.
 
 .. seealso::
 
@@ -60,42 +63,24 @@ matplotlib as a PDF document, which needs the extra ``canvas``.
    :mod:`pyTooling.Sphinx`
       |rarr| The extension this belongs to, and what else it brings.
 """
-from hashlib                                 import sha1
-from math                                    import isfinite
-from pathlib                                 import Path
-from posixpath                               import join as joinPosixPath
-from traceback                               import extract_tb
-from typing                                  import Any, ClassVar
+from math                         import isfinite
+from pathlib                      import Path
+from traceback                    import extract_tb
+from typing                       import Any, ClassVar, Iterable, Optional as Nullable
 
-from docutils                                import nodes
-from docutils.parsers.rst                    import directives
-from sphinx.builders                         import Builder
-from sphinx.ext.graphviz                     import figure_wrapper
-from sphinx.transforms.post_transforms       import SphinxPostTransform
-from sphinx.util.logging                     import getLogger
+from docutils                     import nodes
+from docutils.parsers.rst         import directives
+from sphinx.ext.graphviz          import figure_wrapper
+from sphinx.util.logging          import getLogger
 
-from pyTooling.Common                        import __version__ as pyToolingVersion, getFullyQualifiedName, getTypeName
-from pyTooling.Decorators                    import export
-from pyTooling.Exceptions                    import MissingDependencyError
-from pyTooling                               import Cartesian2D
-from pyTooling.Cartesian2D                   import Drawing, Groups, Shapes
-from pyTooling.Cartesian2D.Groups            import Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibRenderer
-from pyTooling.Cartesian2D.Render.SVG        import SVGRenderer
-from pyTooling.Sphinx                        import BaseDirective, SphinxExtensionError, strip
-from pyTooling.Sphinx.Node                   import CanvasDrawing
-
-
-__all__ = ["RENDERERS"]
-
-RENDERERS = {
-	"svg": SVGRenderer,
-	"pdf": MatplotlibRenderer,
-}
-"""
-The renderer writing a drawing into an image file, by the file's suffix: SVG for HTML, and PDF with matplotlib for
-LaTeX.
-"""
+from pyTooling.Common             import getFullyQualifiedName, getTypeName
+from pyTooling.Decorators         import export
+from pyTooling                    import Cartesian2D
+from pyTooling.Cartesian2D        import Drawing, Groups, Shapes
+from pyTooling.Cartesian2D.Groups import Canvas2D, YAxisDirection
+from pyTooling.Sphinx             import BaseDirective, SphinxExtensionError, strip
+from pyTooling.Sphinx.Drawing     import DrawingFormat
+from pyTooling.Sphinx.Node        import Drawing as DrawingNode
 
 
 @export
@@ -134,12 +119,19 @@ class Canvas(BaseDirective):
 	"""
 	The ``pytooling:canvas`` directive: a drawing built by the Python code in its content.
 
-	The code runs in the namespace of :meth:`_CreateNamespace` and draws on ``canvas``. A mistake in the code - an
-	exception, a syntax error, or ``canvas`` bound to something else - is logged as an error naming the code's line, and
-	its message replaces the drawing in the document. A canvas without elements is warned about and not drawn.
+	The code runs in the namespace of :meth:`_CreateNamespace` and draws on ``canvas``. ``:file:`` names a Python file
+	relative to the document, whose code runs first in the same namespace; the document depends on the file. A mistake in
+	the code - an exception, a syntax error, or ``canvas`` bound to something else - is logged as an error naming the
+	code's line, in the document or in the file, and its message replaces the drawing in the document. A file that can't
+	be read is an error at the directive. A canvas without elements is warned about and not drawn.
 
 	``:caption:`` wraps the drawing into a figure, ``:alt:`` sets the alternative text, ``:name:`` makes the drawing - or
-	its figure - a target, ``:margin:`` adds space around the drawing, and ``:show-code:`` shows the code below it.
+	its figure - a target, ``:margin:`` adds space around the drawing, ``:format:`` picks the image's format, and
+	``:show-code:`` shows the file's code and the content's code below it.
+
+	In LaTeX, a wide drawing is put on a landscape page, see
+	:class:`~pyTooling.Sphinx.Drawing.PutDrawingsOnLandscapePages`. ``:landscape:`` puts any drawing there, and
+	``:no-landscape:`` keeps it on the page.
 	"""
 
 	directiveName: str = "pytooling:canvas"  #: Name the directive is invoked by.
@@ -154,40 +146,72 @@ class Canvas(BaseDirective):
 	# spelling of this override a conflict with one of them
 	#: Mapping of option names to validator functions.
 	option_spec: dict[str, Any] = {  # type: ignore[misc]
-		"caption":   strip,
-		"alt":       strip,
-		"name":      strip,
-		"margin":    nonNegativeFloat,
-		"show-code": directives.flag,
+		"caption":      strip,
+		"alt":          strip,
+		"name":         strip,
+		"file":         directives.path,
+		"margin":       nonNegativeFloat,
+		"format":       DrawingFormat.Parse,
+		"landscape":    directives.flag,
+		"no-landscape": directives.flag,
+		"show-code":    directives.flag,
 	}
 
 	def run(self) -> list[nodes.Node]:
 		"""
-		Run the code, and return a node drawing the canvas it leaves in ``canvas``.
+		Run the file's code and the content's code, and return a node drawing the canvas they leave in ``canvas``.
 
-		:returns: The drawing, wrapped in a figure when a caption was given, followed by the code if ``:show-code:`` was
-		          given, or the message of what went wrong in the code.
+		:returns: The drawing, wrapped in a figure when a caption was given, followed by the file's code and the content's
+		          code if ``:show-code:`` was given, or the message of what went wrong in the code.
 		"""
 		code =     "\n".join(self.content)
 		filename = f"<{self.directiveName} in {self.env.docname}>"
 
-		try:
-			canvas = self._ExecuteCode(code, filename)
-		except CanvasError as ex:
-			return self._Error(f"{self.directiveName}: {ex}", self.lineno, ex)
-		except Exception as ex:
-			if isinstance(ex, SyntaxError) and ex.filename == filename:
-				line =   ex.lineno
-				reason = ex.msg
-			else:
-				line =   [frame.lineno for frame in extract_tb(ex.__traceback__) if frame.filename == filename][-1]
-				reason = str(ex)
+		fileCode: Nullable[str] = None
+		filePath: Nullable[str] = None
+		if (file := self.options.get("file", None)) is not None:
+			relativePath, filePath = self.env.relfn2path(file)
+			self.env.note_dependency(relativePath)
+			try:
+				with Path(filePath).open("r", encoding="utf-8") as sourceFile:
+					fileCode = sourceFile.read()
+			except (OSError, UnicodeDecodeError) as ex:
+				reason =       ex.strerror if isinstance(ex, OSError) else str(ex)
+				source, line = self.state_machine.get_source_and_line(self.lineno)
+				return self._Error(
+					f"{self.directiveName}: Couldn't read file '{file}': {getTypeName(ex)}: {reason}",
+					source,
+					line,
+					getattr(ex, "__notes__", [])
+				)
 
-			return self._Error(
-				f"{self.directiveName}: Line {line} of the code raised {getTypeName(ex)}: {reason}",
-				self.content_offset + line,
-				ex
-			)
+		try:
+			canvas = self._ExecuteCode(code, filename, fileCode, filePath)
+		except CanvasError as ex:
+			source, line = self.state_machine.get_source_and_line(self.lineno)
+			return self._Error(f"{self.directiveName}: {ex}", source, line, ex.__notes__)
+		except Exception as ex:
+			if isinstance(ex, SyntaxError) and ex.filename in (filename, filePath):
+				codeFile = ex.filename
+				codeLine = ex.lineno
+				reason =   ex.msg
+			else:
+				frame =    [frame for frame in extract_tb(ex.__traceback__) if frame.filename in (filename, filePath)][-1]
+				codeFile = frame.filename
+				codeLine = frame.lineno
+				reason =   str(ex)
+
+			notes = list(getattr(ex, "__notes__", []))
+			if codeFile == filename:
+				message =      f"{self.directiveName}: Line {codeLine} of the code raised {getTypeName(ex)}: {reason}"
+				source, line = self.state_machine.get_source_and_line(self.content_offset + codeLine)
+			else:
+				message = f"{self.directiveName}: Line {codeLine} of file '{file}' raised {getTypeName(ex)}: {reason}"
+				source =  codeFile
+				line =    codeLine
+				notes.append(f"Drawing at {self.get_location()}.")
+
+			return self._Error(message, source, line, notes)
 
 		result: list[nodes.Node] = []
 		if len(canvas.Children) == 0:
@@ -199,14 +223,30 @@ class Canvas(BaseDirective):
 			)
 		else:
 			caption = self.options.get("caption", None)
-			drawing = CanvasDrawing(
-				"",
-				code=code,
-				filename=filename,
-				margin=self.options.get("margin", self._DEFAULT_MARGIN),
-				alt=self.options.get("alt", "Drawing" if caption is None else caption)
-			)
+			try:
+				drawing = DrawingNode.FromCanvas(
+					canvas,
+					self.options.get("format", DrawingFormat.DEFAULT),
+					self.options.get("alt", "Drawing" if caption is None else caption),
+					margin=self.options.get("margin", self._DEFAULT_MARGIN),
+					location=self.get_location(),
+					cacheDirectory=Path(self.env.doctreedir),
+					classes=["pytooling-canvas"]
+				)
+			except Exception as ex:
+				source, line = self.state_machine.get_source_and_line(self.lineno)
+				return self._Error(
+					f"{self.directiveName}: Couldn't render the drawing: {getTypeName(ex)}: {ex}",
+					source,
+					line,
+					getattr(ex, "__notes__", [])
+				)
+
 			self.set_source_info(drawing)
+			if "landscape" in self.options:
+				drawing["landscape"] = True
+			elif "no-landscape" in self.options:
+				drawing["landscape"] = False
 
 			if caption is None:
 				self.add_name(drawing)
@@ -217,88 +257,63 @@ class Canvas(BaseDirective):
 				result.append(figure)
 
 		if "show-code" in self.options:
-			codeBlock = nodes.literal_block(code, code, language="python")
-			self.set_source_info(codeBlock)
-			result.append(codeBlock)
+			if fileCode is not None:
+				fileText =         fileCode.strip("\n")
+				codeBlock =        nodes.literal_block(fileText, fileText, language="python")
+				codeBlock.source = filePath
+				codeBlock.line =   1
+				result.append(codeBlock)
+
+			if code != "":
+				codeBlock = nodes.literal_block(code, code, language="python")
+				self.set_source_info(codeBlock)
+				result.append(codeBlock)
 
 		return result
 
-	def _Error(self, message: str, line: int, exception: Exception) -> list[nodes.Node]:
+	def _Error(self, message: str, source: str, line: int, notes: Iterable[str]) -> list[nodes.Node]:
 		"""
 		Report a mistake in the code, in the log **and** on the page.
 
-		The log names the line of the document and the exception's notes; the page gets the message in place of the
+		The log names the file and line, and the notes below the message; the page gets the message in place of the
 		drawing.
 
-		:param message:   What went wrong, in one sentence.
-		:param line:      The line in the document, which the mistake is reported at.
-		:param exception: The exception that was caught.
-		:returns:         A container holding the message, as the list a directive's ``run`` returns.
+		:param message: What went wrong, in one sentence.
+		:param source:  The file, which the mistake is reported in: the document, or the file of ``:file:``.
+		:param line:    The line in the file, which the mistake is reported at.
+		:param notes:   Lines logged below the message, e.g. the notes of the exception that was caught.
+		:returns:       A container holding the message, as the list a directive's ``run`` returns.
 		"""
-		paragraph = nodes.paragraph(text=message)
-		paragraph.source, paragraph.line = self.state_machine.get_source_and_line(line)
+		paragraph =        nodes.paragraph(text=message)
+		paragraph.source = source
+		paragraph.line =   line
 
-		notes = "".join(f"\n  {note}" for note in getattr(exception, "__notes__", ()))
-		getLogger(__name__).error(f"{message}{notes}", location=paragraph)
+		lines = "".join(f"\n  {note}" for note in notes)
+		getLogger(__name__).error(f"{message}{lines}", location=paragraph)
 
 		return [nodes.container("", paragraph)]
 
 	@classmethod
-	def WriteImage(cls, builder: Builder, node: CanvasDrawing, suffix: str) -> str:
-		"""
-		Render a drawing into an image file in the builder's image directory, unless the file exists already.
-
-		The file is named by a hash of the code, the margin, the suffix and pyTooling's version, so a drawing is rendered
-		again only when one of them changed. To render it, the code runs again (:meth:`_ExecuteCode`), and the renderer of
-		:data:`RENDERERS` writes the file.
-
-		If the drawing can't be rendered, the error is logged at the drawing's location, and the drawing is skipped.
-
-		:param builder:   The builder writing the document.
-		:param node:      The drawing.
-		:param suffix:    The image file's suffix, a key of :data:`RENDERERS`.
-		:returns:         The image file's path relative to the page, with ``/`` as separator.
-		:raises SkipNode: If the drawing couldn't be rendered.
-		"""
-		hashKey =   "\n".join((node["code"], str(node["margin"]), suffix, pyToolingVersion))
-		fileName =  f"canvas-{sha1(hashKey.encode('utf-8'), usedforsecurity=False).hexdigest()}.{suffix}"
-		imageFile = Path(builder.outdir) / builder.imagedir / fileName
-
-		if not imageFile.exists():
-			try:
-				RENDERERS[suffix](cls._ExecuteCode(node["code"], node["filename"]), margin=node["margin"]).Write(imageFile)
-			except MissingDependencyError as ex:
-				getLogger(__name__).error(
-					f"{cls.directiveName}: Rendering a drawing as {suffix.upper()} needs 'matplotlib', which isn't installed."
-					"\n  Install it with: pip install pyTooling.Sphinx[canvas]",
-					location=node
-				)
-				raise nodes.SkipNode from ex
-			except Exception as ex:
-				notes = "".join(f"\n  {note}" for note in getattr(ex, "__notes__", ()))
-				getLogger(__name__).error(
-					f"{cls.directiveName}: Couldn't render the drawing as {suffix.upper()}: {getTypeName(ex)}: {ex}{notes}",
-					location=node
-				)
-				raise nodes.SkipNode from ex
-
-		return joinPosixPath(builder.imgpath, fileName)
-
-	@classmethod
-	def _ExecuteCode(cls, code: str, filename: str) -> Canvas2D:
+	def _ExecuteCode(cls, code: str, filename: str, fileCode: Nullable[str], filePath: Nullable[str]) -> Canvas2D:
 		"""
 		Run the code of a ``pytooling:canvas`` directive in a new namespace (:meth:`_CreateNamespace`), and return the
 		canvas it leaves in ``canvas``.
 
-		An exception the code raises is passed on.
+		The code of ``:file:`` runs first, then the content's code, in the same namespace. An exception the code raises is
+		passed on.
 
-		:param code:         The Python code.
-		:param filename:     The file name the code is compiled with, which a traceback names.
+		:param code:         The Python code of the content.
+		:param filename:     The file name the content's code is compiled with, which a traceback names.
+		:param fileCode:     The Python code of the file, or ``None`` without ``:file:``.
+		:param filePath:     The file's path, which its code is compiled with, or ``None`` without ``:file:``.
 		:returns:            The canvas holding the drawing.
 		:raises ValueError:  If parameter 'code' is None.
 		:raises TypeError:   If parameter 'code' is not of type :class:`str`.
 		:raises ValueError:  If parameter 'filename' is None.
 		:raises TypeError:   If parameter 'filename' is not of type :class:`str`.
+		:raises TypeError:   If parameter 'fileCode' is not of type :class:`str`.
+		:raises ValueError:  If parameter 'filePath' is None, but parameter 'fileCode' isn't.
+		:raises TypeError:   If parameter 'filePath' is not of type :class:`str`.
 		:raises SyntaxError: If the code isn't valid Python.
 		:raises CanvasError: If the code bound ``canvas`` to something else than a
 		                     :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, or deleted it.
@@ -317,7 +332,23 @@ class Canvas(BaseDirective):
 			ex.add_note(f"Got type '{getFullyQualifiedName(filename)}'.")
 			raise ex
 
+		if fileCode is not None and not isinstance(fileCode, str):
+			ex = TypeError("Parameter 'fileCode' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fileCode)}'.")
+			raise ex
+
+		if filePath is None:
+			if fileCode is not None:
+				raise ValueError("Parameter 'filePath' is None, but parameter 'fileCode' isn't.")
+		elif not isinstance(filePath, str):
+			ex = TypeError("Parameter 'filePath' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(filePath)}'.")
+			raise ex
+
 		namespace = cls._CreateNamespace()
+		if fileCode is not None:
+			exec(compile(fileCode, filePath, "exec"), namespace)  # nosec B102 - the documentation's own code, as in conf.py
+
 		exec(compile(code, filename, "exec"), namespace)  # nosec B102 - the documentation's own code, as in conf.py
 
 		if not isinstance(canvas := namespace.get("canvas", None), Canvas2D):
@@ -349,25 +380,3 @@ class Canvas(BaseDirective):
 		namespace["canvas"] = Canvas2D(YAxisDirection.Up)
 
 		return namespace
-
-
-@export
-class ReplaceCanvasDrawings(SphinxPostTransform):
-	"""
-	A post-transform replacing the drawings of the ``pytooling:canvas`` directive by their alternative text, in the
-	output formats that get no image of them: text, manual pages and Texinfo.
-
-	A drawing becomes a paragraph ``[image: <alternative text>]``, as text and manual pages write an image.
-	"""
-
-	default_priority = 200                         #: Priority among the post-transforms.
-	formats =          ("text", "man", "texinfo")  #: Output formats the transform runs for.
-
-	def run(self, **kwargs: Any) -> None:
-		"""
-		Replace every drawing by a paragraph of its alternative text.
-
-		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
-		"""
-		for drawing in list(self.document.findall(CanvasDrawing)):
-			drawing.replace_self(nodes.paragraph("", f"[image: {drawing['alt']}]"))

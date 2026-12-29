@@ -533,7 +533,7 @@ class AddDownloadSizes(SphinxPostTransform):
 		timeout =  self.config[f"{CONFIG_PREFIX}_RemoteSizeTimeout"]
 		sizes =    self._remoteSizes.setdefault(self.env, {})
 		failures = self._remoteFailures.setdefault(self.env, {})
-		for reference in list(self.document.findall(nodes.reference)):
+		for reference in self.document.findall(nodes.reference):
 			isDownload = isinstance(reference, download_reference)
 			if next(reference.findall(nodes.image), None) is not None:
 				continue
