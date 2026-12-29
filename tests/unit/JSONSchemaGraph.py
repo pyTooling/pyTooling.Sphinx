@@ -35,13 +35,13 @@ schema graph.
 from json                             import dumps
 from pathlib                          import Path
 from tempfile                         import TemporaryDirectory
-from typing                           import Any
+from typing                           import Any, Iterable, Iterator
 from unittest.mock                    import patch
 
 from pyTooling                        import Resources
 from pyTooling.Common                 import getResourceFile
 from pyTooling.Sphinx.JSONSchemaGraph import JSONSchemaGraph, JSONSchemaReader
-from pyTooling.Sphinx.SchemaDrawing   import SchemaBox, SimpleTypes
+from pyTooling.Sphinx.SchemaDrawing   import SchemaBox, SchemaRow, SimpleTypes
 from pyTooling.Sphinx.SchemaModel     import Schema, TypeKind
 from pyTooling.Testing                import Testcase, testsuite, testcase
 
@@ -86,7 +86,22 @@ class Reader(Testcase):
 		:param simpleTypes: Optional, how simple types are drawn. Default: ``SimpleTypes.Enumerations``.
 		"""
 		schemaType = {schemaType.ID: schemaType for schemaType in schema.Types}[identifier]
-		self.assertListEqual(list(rows), [row[0:4] for row in SchemaBox(schemaType, simpleTypes).Rows])
+		def iterate(rows: Iterable[SchemaRow], indent: int) -> Iterator[tuple[int, str, str, str]]:
+			"""
+			Nested function for recursion.
+
+			:param rows:   The rows.
+			:param indent: Number of rows they are nested in.
+			:returns:      An iterator of the nesting depth and the texts.
+			"""
+			for row in rows:
+				yield indent, row.Name, row.TypeName, row.Occurrence
+				yield from iterate(row.Rows, indent + 1)
+
+		box = SchemaBox(schemaType, simpleTypes)
+		self.assertListEqual(
+			list(rows), [text for compartment in box.Compartments for text in iterate(compartment.Rows, 0)]
+		)
 
 	@testcase("Shipped schema")
 	def Table(self) -> None:
