@@ -169,7 +169,7 @@ class SchemaGraphs(Testcase):
 		"""
 		A type is a vertex, and a row referring to another type is an edge.
 
-		Creates the graph and checks the vertices, and per edge its source, its row's index and its destination.
+		Creates the graph and checks the vertices, and per edge its source, its row's ID and its destination.
 		"""
 		graph = createSchemaGraph(self._Schema())
 
@@ -201,7 +201,7 @@ class SchemaGraphs(Testcase):
 
 		self.assertListEqual(["<Root>", "root", "color"], [vertex.ID for vertex in graph.IterateVertices()])
 		self.assertListEqual(
-			["@color", "Root", "Leaf"], [row.Name for row in graph.GetVertexByID("root").Value.Rows]
+			["@color", "Root", "Leaf"], [row.Name for row in graph.GetVertexByID("root").Value.IterateRows()]
 		)
 
 	@testcase("Selected types")

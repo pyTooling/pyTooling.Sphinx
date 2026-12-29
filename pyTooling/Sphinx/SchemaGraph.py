@@ -70,7 +70,7 @@ from pyTooling.Graph.Layout         import LayoutDirection, collectNeighbourhood
 from pyTooling.Sphinx               import BaseDirective, SphinxExtensionError, strip
 from pyTooling.Sphinx.Drawing       import DrawingFormat
 from pyTooling.Sphinx.Node          import Drawing
-from pyTooling.Sphinx.SchemaDrawing import SchemaBox, SchemaGraphBuilder, SimpleTypes
+from pyTooling.Sphinx.SchemaDrawing import SchemaBox, SchemaGraphBuilder, SchemaRow, SimpleTypes
 from pyTooling.Sphinx.SchemaModel   import Schema
 
 
@@ -293,7 +293,7 @@ def createSchemaGraph(
 	Create the graph of a schema: a vertex per type having a box, and an edge per row referring to such a type.
 
 	A vertex' ID is the type's ID, and its value the :class:`~pyTooling.Sphinx.SchemaDrawing.SchemaBox`. An edge's value
-	is the index of the row it starts at. A reference of a type to itself has no edge.
+	is the ID of the row it starts at. A reference of a type to itself has no edge.
 
 	:param schema:        The schema.
 	:param exclude:       Optional, the names or IDs of types left out. Default: ``None``.
@@ -358,9 +358,9 @@ def createSchemaGraph(
 			vertices[schemaType] = Vertex(schemaType.ID, SchemaBox(schemaType, simpleTypes, documentation), graph=graph)
 
 	for schemaType, vertex in vertices.items():
-		for index, row in enumerate(vertex.Value.Rows):
+		for row in vertex.Value.References:
 			if row.Type is not schemaType and row.Type in vertices:
-				vertex.EdgeToVertex(vertices[row.Type], edgeValue=index)
+				vertex.EdgeToVertex(vertices[row.Type], edgeValue=row.ID)
 
 	return graph
 
@@ -488,12 +488,24 @@ class SchemaDiagram(SchemaGraph):
 		builder =     SchemaGraphBuilder(LayoutDirection.TopToBottom if isDownwards else LayoutDirection.LeftToRight)
 
 		lines = []
+
+		def addRows(rows: Iterable[SchemaRow], depth: int) -> None:
+			"""
+			Nested function for recursion.
+
+			:param rows:  The rows, whose texts are added.
+			:param depth: Number of rows they are nested in, and the box.
+			"""
+			for row in rows:
+				texts = (text for text in (row.Name, row.TypeName, row.Occurrence) if text != "")
+				lines.append(f"{'  ' * depth}{'  '.join(texts)}")
+				addRows(row.Rows, depth + 1)
+
 		for vertex in vertices:
 			box = vertex.Value
-			lines.append(f"{box.Type.Name} {box.KindLabel}")
-			for row in box.Rows:
-				texts = (text for text in (row.Name, row.TypeName, row.Occurrence) if text != "")
-				lines.append(f"{'  ' * (row.Indent + 1)}{'  '.join(texts)}")
+			lines.append(f"{box.Name} {box.Kind}")
+			for compartment in box.Compartments:
+				addRows(compartment.Rows, 1)
 
 		return Drawing.FromCanvas(
 			builder.Draw(graph, vertices),

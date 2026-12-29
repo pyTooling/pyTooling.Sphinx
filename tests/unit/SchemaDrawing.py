@@ -34,7 +34,7 @@ Unit tests for :mod:`pyTooling.Sphinx.SchemaDrawing`: the boxes of a schema's ty
 from typing                             import Iterator
 
 from pyTooling.Cartesian2D              import Element2D
-from pyTooling.Cartesian2D.Drawing      import Circle, CorneredPolygon, Polygon, Text
+from pyTooling.Cartesian2D.Drawing      import Circle, CorneredPolygon, Path, Text
 from pyTooling.Cartesian2D.Groups       import Canvas2D, Group2D
 from pyTooling.Cartesian2D.Render.SVG   import SVGRenderer
 from pyTooling.Cartesian2D.Render.TikZ  import TikZRenderer
@@ -62,13 +62,14 @@ class Boxes(Testcase):
 		"""
 		The box is as large as its texts.
 
-		Creates the box of a type without members, whose name and kind are 11 characters and a gap of 2, and the box with a
-		member, and checks the sizes: a character is 5.4 wide, the padding 7.2, the header 17.1 high and a row 13.5.
+		Creates the box of a type without members, whose name are 4 characters, a gap of 2, and the kind 8 small characters,
+		and the box with a member. Checks the sizes: a character is 5.4 wide, a small one 4.32, the padding 7.2, the header
+		17.1 high and a row 13.5.
 		"""
 		schemaType = SchemaType("a", "Type", TypeKind.Object)
 		size =       SchemaBox(schemaType).Size
 
-		self.assertAlmostEqual(14 * 5.4 + 14.4, size.Width)
+		self.assertAlmostEqual(6 * 5.4 + 8 * 4.32 + 14.4, size.Width)
 		self.assertAlmostEqual(17.1, size.Height)
 
 		SchemaMember(MemberKind.Element, "aMember", "aType", minimum=0, parent=schemaType)
@@ -76,13 +77,12 @@ class Boxes(Testcase):
 
 		self.assertAlmostEqual((7 + 2 + 5 + 2 + 8) * 5.4 + 14.4, box.Size.Width)
 		self.assertAlmostEqual(17.1 + 13.5, box.Size.Height)
-		self.assertAlmostEqual(9 * 5.4 + 7.2, box.TypeColumn)
-		self.assertAlmostEqual(17.1 + 6.75, box.RowPosition(0))
+		self.assertTupleEqual((), box.References)
 
 	@testcase("Sections and brackets")
 	def Sections(self) -> None:
 		"""
-		A separator is below the base type and below the attributes, and a compositor has a bracket.
+		A separator is below the base type and below the attributes, and the content of a compositor is nested.
 
 		Creates a derived type with an attribute, and an element in nested compositors, and checks both.
 		"""
@@ -94,28 +94,53 @@ class Boxes(Testcase):
 		SchemaMember(MemberKind.Element, "b", parent=sequence)
 		box = SchemaBox(schemaType)
 
-		self.assertListEqual(
-			[("extends", False), ("@a", True), ("choice", True), ("sequence", False), ("b", False)],
-			[(row.Name, row.IsSection) for row in box.Rows]
-		)
-		self.assertListEqual([False, True, False, False, True], [row.IsMember for row in box.Rows])
-		self.assertTupleEqual(((1, 3, 4), (0, 2, 4)), box.Brackets)
+		self.assertListEqual(["extends", "@a", "choice", "sequence", "b"], [row.Name for row in box.IterateRows()])
+		self.assertListEqual([False, True, True, False, False], [row.IsSection for row in box.IterateRows()])
+
+		base, attribute, outer = box.Compartments[0].Rows
+		self.assertIs(base, box.BaseRow)
+		self.assertTupleEqual((), attribute.Rows)
+		self.assertEqual("sequence", outer.Rows[0].Name)
+		self.assertEqual("b", outer.Rows[0].Rows[0].Name)
+
+	@testcase("References")
+	def References(self) -> None:
+		"""
+		A row referring to a type having a box has an ID; the row of a base type without box has none.
+
+		Creates a type derived from a builtin type, with an element of a type and one of a builtin type.
+		"""
+		other =      SchemaType("b", "Other", TypeKind.ComplexType)
+		schemaType = SchemaType("a", "Type", TypeKind.ComplexType)
+		schemaType.DeriveFrom(DerivationKind.Extension, "xsd:string")
+		SchemaMember(MemberKind.Element, "builtin", "xsd:int", parent=schemaType)
+		SchemaMember(MemberKind.Element, "other", "Other", other, parent=schemaType)
+		box = SchemaBox(schemaType)
+
+		self.assertIsNone(box.BaseRow.ID)
+		self.assertIsNone(box.BaseRow.Type)
+		self.assertEqual(1, len(box.References))
+		self.assertEqual(0, box.References[0].ID)
+		self.assertIs(other, box.References[0].Type)
+		self.assertAlmostEqual(17.1 + 2.5 * 13.5, box.RowPosition(0))
 
 	@testcase("Documentation")
 	def Documentation(self) -> None:
 		"""
-		A documentation is wrapped into at most four lines.
+		A documentation is shortened to 150 characters.
 
-		Creates the box of a type with a long documentation, without and with drawing it.
+		Creates the box of a type with a long documentation, without and with drawing it, and with one of several lines.
 		"""
 		schemaType = SchemaType("a", "Type", TypeKind.ComplexType, documentation="Lorem ipsum " * 30)
 
-		self.assertTupleEqual((), SchemaBox(schemaType).Documentation)
+		self.assertIsNone(SchemaBox(schemaType).Description)
 
-		box = SchemaBox(schemaType, documentation=True)
-		self.assertEqual(4, len(box.Documentation))
-		self.assertTrue(box.Documentation[-1].endswith("…"))
-		self.assertAlmostEqual(17.1 + 4.5 * 9, box.HeaderHeight)
+		description = SchemaBox(schemaType, documentation=True).Description
+		self.assertLessEqual(len(description), 150)
+		self.assertTrue(description.endswith(" …"))
+
+		schemaType = SchemaType("a", "Type", TypeKind.ComplexType, documentation="Lorem\n    ipsum\n")
+		self.assertEqual("Lorem ipsum", SchemaBox(schemaType, documentation=True).Description)
 
 	@testcase("Long texts")
 	def Shorten(self) -> None:
@@ -128,15 +153,15 @@ class Boxes(Testcase):
 		SchemaMember(MemberKind.Restriction, "pattern", "x" * 40, minimum=None, parent=schemaType)
 		SchemaMember(MemberKind.Attribute, "a", "string", default="", parent=schemaType)
 
-		self.assertListEqual(["x" * 31 + "…", 'string = ""'], [row.TypeName for row in SchemaBox(schemaType).Rows])
+		self.assertListEqual(["x" * 31 + "…", 'string = ""'], [row.TypeName for row in SchemaBox(schemaType).IterateRows()])
 
 		enumeration = SchemaType("b", "Enumeration", TypeKind.Enumeration)
 		for value in range(15):
 			SchemaMember(MemberKind.Value, str(value), minimum=None, parent=enumeration)
 
-		rows = SchemaBox(enumeration).Rows
-		self.assertEqual(13, len(rows))
-		self.assertEqual("… 3 more", rows[-1].Name)
+		names = [row.Name for row in SchemaBox(enumeration).IterateRows()]
+		self.assertEqual(13, len(names))
+		self.assertEqual("… 3 more", names[-1])
 
 	@testcase("Union drawn inline")
 	def Describe(self) -> None:
@@ -157,7 +182,7 @@ class Boxes(Testcase):
 		SchemaMember(MemberKind.Element, "a", "", union, parent=schemaType)
 
 		box = SchemaBox(schemaType, SimpleTypes.Enumerations)
-		self.assertEqual("number | string {[a-z]} | strin…", box.Rows[0].TypeName)
+		self.assertListEqual(["number | string {[a-z]} | strin…"], [row.TypeName for row in box.IterateRows()])
 
 	@testcase("Anonymous types")
 	def Anonymous(self) -> None:
@@ -181,7 +206,7 @@ class Boxes(Testcase):
 				schemaType = SchemaType("t", "t", TypeKind.Object)
 				SchemaMember(MemberKind.Element, "a", "", anonymous, parent=schemaType)
 
-				self.assertEqual(text, SchemaBox(schemaType).Rows[0].TypeName)
+				self.assertListEqual([text], [row.TypeName for row in SchemaBox(schemaType).IterateRows()])
 
 	@testcase("Types with box")
 	def HasBox(self) -> None:
@@ -287,8 +312,8 @@ class Drawings(Testcase):
 		"""
 		A row referring to a drawn type has a dot, to a type left out a ring, and to its own type a loop.
 
-		Draws the whole schema, then 'tree' alone, and checks the circles and the number of polygons without outline, which
-		are the arrowheads of loops.
+		Draws the whole schema, then 'tree' alone, and checks the circles and the number of loops, which are the paths in
+		the group of a box.
 		"""
 		graph = createSchemaGraph(self._Schema())
 		for vertices, dots in (
@@ -296,8 +321,12 @@ class Drawings(Testcase):
 			(selectTypes(graph, ["tree"], 0), [False])
 		):
 			with self.subTest(dots=dots):
-				elements = list(self._Iterate(SchemaGraphBuilder().Draw(graph, vertices)))
-				loops =    [shape for shape in elements if type(shape) is Polygon and shape.Stroke is None]
+				canvas =   SchemaGraphBuilder().Draw(graph, vertices)
+				elements = list(self._Iterate(canvas))
+				loops =    [
+					shape for group in canvas.Children if isinstance(group.Value, SchemaBox)
+					for shape in group.Children if isinstance(shape, Path)
+				]
 
 				self.assertListEqual(
 					dots, [shape.Fill is not None for shape in elements if isinstance(shape, Circle) and shape.Stroke is not None]
@@ -312,11 +341,31 @@ class Drawings(Testcase):
 		Draws the schema and checks the arrowheads: from 'leaf' to 'tree', and from 'tree' to 'color'.
 		"""
 		canvas =     SchemaGraphBuilder().Draw(createSchemaGraph(self._Schema()))
-		arrowheads = [
-			shape for shape in self._Iterate(canvas) if type(shape) is Polygon and shape.Stroke is not None
-		]
+		arrowheads = {
+			(group.Value.Source.ID, group.Value.Destination.ID): group.Children[1]
+			for group in canvas.Children if isinstance(group.Value, Edge)
+		}
 
-		self.assertCountEqual([False, True], [arrowhead.Fill is not None for arrowhead in arrowheads])
+		self.assertEqual(2, len(arrowheads))
+		self.assertIsNone(arrowheads["leaf", "tree"].Fill)
+		self.assertIsNotNone(arrowheads["tree", "color"].Fill)
+
+	@testcase("Base type without box")
+	def BaseTypeWithoutBox(self) -> None:
+		"""
+		The arrowhead at a member's type is filled, if the base type has no box.
+
+		Draws a type derived from a builtin type, with an element of another type.
+		"""
+		schema = Schema()
+		other =  SchemaType("other", "other", TypeKind.ComplexType, parent=schema)
+		tree =   SchemaType("tree", "tree", TypeKind.ComplexType, parent=schema)
+		tree.DeriveFrom(DerivationKind.Extension, "xsd:string")
+		SchemaMember(MemberKind.Element, "Other", "other", other, parent=tree)
+		canvas = SchemaGraphBuilder().Draw(createSchemaGraph(schema))
+
+		(edge, ) = (group for group in canvas.Children if isinstance(group.Value, Edge))
+		self.assertIsNotNone(edge.Children[1].Fill)
 
 	@testcase("Cycle")
 	def Cycle(self) -> None:

@@ -157,7 +157,7 @@ Directive Reference
 
    .. rst:directive:option:: documentation
 
-      Writes the documentation of a type below its name, in up to four lines.
+      Writes the documentation of a type below its name, in up to 150 characters.
 
    .. rst:directive:option:: direction: top-to-bottom | left-to-right
 

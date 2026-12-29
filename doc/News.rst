@@ -10,29 +10,6 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
-.. topic:: :gh:`v1.5.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.5.0>`
-
-   .. rubric:: New Features
-
-   * Module :mod:`pyTooling.Sphinx.SchemaModel` holds the types of a schema, independent of the schema language:
-     attributes, elements, sequences, choices, enumerations, restrictions and base types.
-   * :ref:`xmlschema-graph <DIR/XMLSchemaGraph>` got options: ``:start:``, ``:depth:`` and ``:exclude:`` draw a part of
-     a large schema, ``:simple-types:`` states which simple types have a box, ``:documentation:`` writes the
-     documentation of the types, and ``:direction:``, ``:format:`` and ``:alt:`` are those of other drawings.
-   * :class:`~pyTooling.Sphinx.SchemaGraph.SchemaDiagram` is the base-class of a directive drawing another schema
-     language: it reads a schema into the model of :mod:`pyTooling.Sphinx.SchemaModel`.
-
-   .. rubric:: Changes
-
-   * :ref:`xmlschema-graph <DIR/XMLSchemaGraph>` draws a type as a box with a row per attribute and element, whose edge
-     starts at the row, instead of a Graphviz record. The box shows sequences, choices, groups, default values and base
-     types, too. Graphviz isn't needed anymore, and the drawing takes the text color of a dark page.
-
-   .. rubric:: Bug Fixes
-
-   * :ref:`xmlschema-graph <DIR/XMLSchemaGraph>` failed for a schema having a complex type with simple content, a
-     wildcard attribute, or an enumeration of numbers, and drew every anonymous type as the same node ``(anonymous)``.
-
 .. topic:: :gh:`v1.4.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.4.0>`
 
    .. rubric:: New Features
@@ -60,14 +37,30 @@ Version 1.x (2026)
      with an overview. The header rows of a table are sticky; its last rows, and columns at the left and
      the right can be sticky. A reader switches them off and on.
 
+   * Module :mod:`pyTooling.Sphinx.SchemaModel` holds the types of a schema, independent of the schema language:
+     attributes, elements, sequences, choices, enumerations, restrictions and base types.
+   * :ref:`xmlschema-graph <DIR/XMLSchemaGraph>` got options: ``:start:``, ``:depth:`` and ``:exclude:`` draw a part of
+     a large schema, ``:simple-types:`` states which simple types have a box, ``:documentation:`` writes the
+     documentation of the types, and ``:direction:``, ``:format:`` and ``:alt:`` are those of other drawings.
+   * :class:`~pyTooling.Sphinx.SchemaGraph.SchemaDiagram` is the base-class of a directive drawing another schema
+     language: it reads a schema into the model of :mod:`pyTooling.Sphinx.SchemaModel`.
+
    .. rubric:: Changes
 
-   * pyTooling 10.10 is required.
+   * pyTooling 10.11 is required.
    * :ref:`pytooling:canvas <DIR/Canvas>` draws an inline SVG image in HTML, whose lines have the text color of the
      page, and a TikZ picture in LaTeX. LaTeX doesn't need the extra ``canvas`` any more, and the code runs only once.
      ``CanvasDrawing``, the directive's former node, is replaced by :class:`~pyTooling.Sphinx.Node.Drawing`.
+   * :ref:`xmlschema-graph <DIR/XMLSchemaGraph>` draws a type as a box with a row per attribute and element, whose edge
+     starts at the row, instead of a Graphviz record. The box shows sequences, choices, groups, default values and base
+     types, too. Graphviz isn't needed anymore, and the drawing takes the text color of a dark page.
    * ``Shields.ShieldFormat`` is the former name of ``DrawingFormat``, and ``LegendPosition`` moved from ``Tree`` to
      ``Drawing``; both old names can still be imported.
+
+   .. rubric:: Bug Fixes
+
+   * :ref:`xmlschema-graph <DIR/XMLSchemaGraph>` failed for a schema having a complex type with simple content, a
+     wildcard attribute, or an enumeration of numbers, and drew every anonymous type as the same node ``(anonymous)``.
 
 .. topic:: :gh:`v1.3.0 - 17.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.3.0>`
 

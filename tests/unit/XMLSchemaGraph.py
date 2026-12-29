@@ -35,11 +35,12 @@ schema graph.
 from pathlib                         import Path
 from tempfile                        import TemporaryDirectory
 from textwrap                        import dedent
+from typing                          import Iterable, Iterator
 from unittest.mock                   import patch
 
 from pyTooling                       import Resources
 from pyTooling.Common                import getResourceFile
-from pyTooling.Sphinx.SchemaDrawing  import SchemaBox, SimpleTypes
+from pyTooling.Sphinx.SchemaDrawing  import SchemaBox, SchemaRow, SimpleTypes
 from pyTooling.Sphinx.SchemaModel    import DerivationKind, Schema, SchemaType, TypeKind
 from pyTooling.Sphinx.XMLSchemaGraph import XMLSchemaGraph, XMLSchemaReader
 from pyTooling.Testing               import Testcase, testsuite, testcase
@@ -72,7 +73,20 @@ class SchemaTestcase(Testcase):
 		:param identifier: The type's ID.
 		:param rows:       Per row its indentation, name, type and occurrence.
 		"""
-		self.assertListEqual(list(rows), [row[0:4] for row in SchemaBox(self._Type(identifier)).Rows])
+		def iterate(rows: Iterable[SchemaRow], indent: int) -> Iterator[tuple[int, str, str, str]]:
+			"""
+			Nested function for recursion.
+
+			:param rows:   The rows.
+			:param indent: Number of rows they are nested in.
+			:returns:      An iterator of the nesting depth and the texts.
+			"""
+			for row in rows:
+				yield indent, row.Name, row.TypeName, row.Occurrence
+				yield from iterate(row.Rows, indent + 1)
+
+		(compartment, ) = SchemaBox(self._Type(identifier)).Compartments
+		self.assertListEqual(list(rows), list(iterate(compartment.Rows, 0)))
 
 
 @testsuite("Shipped XML schema")
@@ -141,7 +155,7 @@ class TestReport(SchemaTestcase):
 		)
 		self.assertListEqual(
 			[self._Type("testsuite"), self._Type("testcase")],
-			[row.Type for row in SchemaBox(self._Type("testsuite")).Rows][-2:]
+			[row.Type for row in SchemaBox(self._Type("testsuite")).IterateRows()][-2:]
 		)
 
 	@testcase("Enumeration")
@@ -263,7 +277,7 @@ class Details(SchemaTestcase):
 			(0, "@*",    "##other",                 "0..*"),
 			(0, "Label", "xsd:string",              "optional")
 		)
-		self.assertEqual("«abstract complexType»", SchemaBox(self._Type("shape")).KindLabel)
+		self.assertEqual("«abstract complexType»", SchemaBox(self._Type("shape")).Kind)
 
 	@testcase("Extended and restricted type")
 	def Derivation(self) -> None:
@@ -349,7 +363,8 @@ class Details(SchemaTestcase):
 
 			for schemaType, (value, text) in zip(schema.Types, values):
 				with self.subTest(targetNamespace=targetNamespace, value=value):
-					self.assertListEqual([("*", text, "required")], [row[1:4] for row in SchemaBox(schemaType).Rows])
+					(row, ) = SchemaBox(schemaType).IterateRows()
+					self.assertTupleEqual(("*", text, "required"), (row.Name, row.TypeName, row.Occurrence))
 
 	@testcase("Parameter checks")
 	def Parameters(self) -> None:
@@ -421,6 +436,6 @@ class Details(SchemaTestcase):
 			("<Drawing>/Page", 0, "color | xsd:integer"),
 		):
 			with self.subTest(identifier=identifier):
-				row = SchemaBox(self._Type(identifier), SimpleTypes.Inline).Rows[index]
+				row = tuple(SchemaBox(self._Type(identifier), SimpleTypes.Inline).IterateRows())[index]
 				self.assertEqual(text, row.TypeName)
 				self.assertIsNone(row.Type)
