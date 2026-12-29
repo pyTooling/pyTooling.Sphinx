@@ -20,6 +20,9 @@ Version 1.x (2026)
      the file's code is reported at the file's line (:ref:`Code from a File <DIR/Canvas/File>`). ``:show-code:`` shows
      the file's code, too.
 
+   * Option ``:format:`` of :ref:`pytooling:canvas <DIR/Canvas>` draws a PNG image. LaTeX puts a wide drawing on a
+     landscape page; options ``:landscape:`` and ``:no-landscape:`` decide it.
+
    * Module :mod:`pyTooling.Sphinx.Drawing` holds the options shared by the directives with a drawing, also of
      other extensions: ``DrawingFormat`` for ``:format:``, and ``LegendPosition`` for ``:legend:`` with the four
      corners as new positions.
@@ -37,6 +40,9 @@ Version 1.x (2026)
    .. rubric:: Changes
 
    * pyTooling 10.10 is required.
+   * :ref:`pytooling:canvas <DIR/Canvas>` draws an inline SVG image in HTML, whose lines have the text color of the
+     page, and a TikZ picture in LaTeX. LaTeX doesn't need the extra ``canvas`` any more, and the code runs only once.
+     ``CanvasDrawing``, the directive's former node, is replaced by :class:`~pyTooling.Sphinx.Node.Drawing`.
    * ``Shields.ShieldFormat`` is the former name of ``DrawingFormat``, and ``LegendPosition`` moved from ``Tree`` to
      ``Drawing``; both old names can still be imported.
 

@@ -39,7 +39,6 @@ from textwrap                         import dedent
 from unittest.mock                    import MagicMock
 
 from pyTooling.Sphinx                 import LegendStyle, ReportDomain, ReportRole, setup
-from pyTooling.Sphinx.Canvas          import ReplaceCanvasDrawings
 from pyTooling.Sphinx.DependencyTable import ReplaceFoldedDependencies, ReplaceOverrideNotes
 from pyTooling.Sphinx.Drawing         import PutDrawingsOnLandscapePages, ReplaceDrawings
 from pyTooling.Sphinx.ExternalLink    import AddDownloadSizes, MarkDownloadLinks, MarkExternalLinks, \
@@ -148,7 +147,7 @@ class Registration(ReportProject):
 			[
 				ReplaceDrawings, PutDrawingsOnLandscapePages, FixLatexTableWidths, RemoveTreeLegends,
 				ReplaceFoldedDependencies, ReplaceOverrideNotes, RemoveUnicodeGlyphs, RasterizeShieldsBadges,
-				ReplaceCanvasDrawings, MarkExternalLinks, MarkIntersphinxLinks, MarkDownloadLinks, AddDownloadSizes
+				MarkExternalLinks, MarkIntersphinxLinks, MarkDownloadLinks, AddDownloadSizes
 			],
 			[call.args[0] for call in app.add_post_transform.call_args_list]
 		)

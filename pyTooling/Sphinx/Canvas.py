@@ -51,8 +51,8 @@ Option ``:file:`` names a Python file, whose code runs before the content in the
 building the model, which the content draws. The page is read again when the file changes.
 
 The code runs when the document is read, so a mistake in it is reported at the code's line in the document, or in the
-file. Each output format renders the drawing when it writes the page (:meth:`Canvas.WriteImage`): HTML as an SVG image,
-LaTeX with matplotlib as a PDF document, which needs the extra ``canvas``.
+file. The canvas is rendered right after it, and becomes a :class:`~pyTooling.Sphinx.Node.Drawing`: an inline SVG image
+in HTML, and a TikZ picture in LaTeX, or a PNG image in both.
 
 .. seealso::
 
@@ -63,42 +63,24 @@ LaTeX with matplotlib as a PDF document, which needs the extra ``canvas``.
    :mod:`pyTooling.Sphinx`
       |rarr| The extension this belongs to, and what else it brings.
 """
-from hashlib                                 import sha1
-from math                                    import isfinite
-from pathlib                                 import Path
-from posixpath                               import join as joinPosixPath
-from traceback                               import extract_tb
-from typing                                  import Any, ClassVar, Iterable, Optional as Nullable
+from math                         import isfinite
+from pathlib                      import Path
+from traceback                    import extract_tb
+from typing                       import Any, ClassVar, Iterable, Optional as Nullable
 
-from docutils                                import nodes
-from docutils.parsers.rst                    import directives
-from sphinx.builders                         import Builder
-from sphinx.ext.graphviz                     import figure_wrapper
-from sphinx.transforms.post_transforms       import SphinxPostTransform
-from sphinx.util.logging                     import getLogger
+from docutils                     import nodes
+from docutils.parsers.rst         import directives
+from sphinx.ext.graphviz          import figure_wrapper
+from sphinx.util.logging          import getLogger
 
-from pyTooling.Common                        import __version__ as pyToolingVersion, getFullyQualifiedName, getTypeName
-from pyTooling.Decorators                    import export
-from pyTooling.Exceptions                    import MissingDependencyError
-from pyTooling                               import Cartesian2D
-from pyTooling.Cartesian2D                   import Drawing, Groups, Shapes
-from pyTooling.Cartesian2D.Groups            import Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibRenderer
-from pyTooling.Cartesian2D.Render.SVG        import SVGRenderer
-from pyTooling.Sphinx                        import BaseDirective, SphinxExtensionError, strip
-from pyTooling.Sphinx.Node                   import CanvasDrawing
-
-
-__all__ = ["RENDERERS"]
-
-RENDERERS = {
-	"svg": SVGRenderer,
-	"pdf": MatplotlibRenderer,
-}
-"""
-The renderer writing a drawing into an image file, by the file's suffix: SVG for HTML, and PDF with matplotlib for
-LaTeX.
-"""
+from pyTooling.Common             import getFullyQualifiedName, getTypeName
+from pyTooling.Decorators         import export
+from pyTooling                    import Cartesian2D
+from pyTooling.Cartesian2D        import Drawing, Groups, Shapes
+from pyTooling.Cartesian2D.Groups import Canvas2D, YAxisDirection
+from pyTooling.Sphinx             import BaseDirective, SphinxExtensionError, strip
+from pyTooling.Sphinx.Drawing     import DrawingFormat
+from pyTooling.Sphinx.Node        import Drawing as DrawingNode
 
 
 @export
@@ -144,8 +126,12 @@ class Canvas(BaseDirective):
 	be read is an error at the directive. A canvas without elements is warned about and not drawn.
 
 	``:caption:`` wraps the drawing into a figure, ``:alt:`` sets the alternative text, ``:name:`` makes the drawing - or
-	its figure - a target, ``:margin:`` adds space around the drawing, and ``:show-code:`` shows the file's code and the
-	content's code below it.
+	its figure - a target, ``:margin:`` adds space around the drawing, ``:format:`` picks the image's format, and
+	``:show-code:`` shows the file's code and the content's code below it.
+
+	In LaTeX, a wide drawing is put on a landscape page, see
+	:class:`~pyTooling.Sphinx.Drawing.PutDrawingsOnLandscapePages`. ``:landscape:`` puts any drawing there, and
+	``:no-landscape:`` keeps it on the page.
 	"""
 
 	directiveName: str = "pytooling:canvas"  #: Name the directive is invoked by.
@@ -160,12 +146,15 @@ class Canvas(BaseDirective):
 	# spelling of this override a conflict with one of them
 	#: Mapping of option names to validator functions.
 	option_spec: dict[str, Any] = {  # type: ignore[misc]
-		"caption":   strip,
-		"alt":       strip,
-		"name":      strip,
-		"file":      directives.path,
-		"margin":    nonNegativeFloat,
-		"show-code": directives.flag,
+		"caption":      strip,
+		"alt":          strip,
+		"name":         strip,
+		"file":         directives.path,
+		"margin":       nonNegativeFloat,
+		"format":       DrawingFormat.Parse,
+		"landscape":    directives.flag,
+		"no-landscape": directives.flag,
+		"show-code":    directives.flag,
 	}
 
 	def run(self) -> list[nodes.Node]:
@@ -234,16 +223,30 @@ class Canvas(BaseDirective):
 			)
 		else:
 			caption = self.options.get("caption", None)
-			drawing = CanvasDrawing(
-				"",
-				code=code,
-				filename=filename,
-				margin=self.options.get("margin", self._DEFAULT_MARGIN),
-				alt=self.options.get("alt", "Drawing" if caption is None else caption)
-			)
-			drawing["fileCode"] = fileCode
-			drawing["filePath"] = filePath
+			try:
+				drawing = DrawingNode.FromCanvas(
+					canvas,
+					self.options.get("format", DrawingFormat.DEFAULT),
+					self.options.get("alt", "Drawing" if caption is None else caption),
+					margin=self.options.get("margin", self._DEFAULT_MARGIN),
+					location=self.get_location(),
+					cacheDirectory=Path(self.env.doctreedir),
+					classes=["pytooling-canvas"]
+				)
+			except Exception as ex:
+				source, line = self.state_machine.get_source_and_line(self.lineno)
+				return self._Error(
+					f"{self.directiveName}: Couldn't render the drawing: {getTypeName(ex)}: {ex}",
+					source,
+					line,
+					getattr(ex, "__notes__", [])
+				)
+
 			self.set_source_info(drawing)
+			if "landscape" in self.options:
+				drawing["landscape"] = True
+			elif "no-landscape" in self.options:
+				drawing["landscape"] = False
 
 			if caption is None:
 				self.add_name(drawing)
@@ -289,50 +292,6 @@ class Canvas(BaseDirective):
 		getLogger(__name__).error(f"{message}{lines}", location=paragraph)
 
 		return [nodes.container("", paragraph)]
-
-	@classmethod
-	def WriteImage(cls, builder: Builder, node: CanvasDrawing, suffix: str) -> str:
-		"""
-		Render a drawing into an image file in the builder's image directory, unless the file exists already.
-
-		The file is named by a hash of the code, the code of ``:file:``, the margin, the suffix and pyTooling's version, so
-		a drawing is rendered again only when one of them changed. To render it, the code runs again (:meth:`_ExecuteCode`),
-		and the renderer of :data:`RENDERERS` writes the file. A drawing without the attributes of ``:file:``, read from a
-		doctree of an earlier version, is rendered as a drawing without the option.
-
-		If the drawing can't be rendered, the error is logged at the drawing's location, and the drawing is skipped.
-
-		:param builder:   The builder writing the document.
-		:param node:      The drawing.
-		:param suffix:    The image file's suffix, a key of :data:`RENDERERS`.
-		:returns:         The image file's path relative to the page, with ``/`` as separator.
-		:raises SkipNode: If the drawing couldn't be rendered.
-		"""
-		fileCode =  node.get("fileCode", None)
-		hashKey =   "\n".join((node["code"], fileCode or "", str(node["margin"]), suffix, pyToolingVersion))
-		fileName =  f"canvas-{sha1(hashKey.encode('utf-8'), usedforsecurity=False).hexdigest()}.{suffix}"
-		imageFile = Path(builder.outdir) / builder.imagedir / fileName
-
-		if not imageFile.exists():
-			try:
-				canvas = cls._ExecuteCode(node["code"], node["filename"], fileCode, node.get("filePath", None))
-				RENDERERS[suffix](canvas, margin=node["margin"]).Write(imageFile)
-			except MissingDependencyError as ex:
-				getLogger(__name__).error(
-					f"{cls.directiveName}: Rendering a drawing as {suffix.upper()} needs 'matplotlib', which isn't installed."
-					"\n  Install it with: pip install pyTooling.Sphinx[canvas]",
-					location=node
-				)
-				raise nodes.SkipNode from ex
-			except Exception as ex:
-				notes = "".join(f"\n  {note}" for note in getattr(ex, "__notes__", ()))
-				getLogger(__name__).error(
-					f"{cls.directiveName}: Couldn't render the drawing as {suffix.upper()}: {getTypeName(ex)}: {ex}{notes}",
-					location=node
-				)
-				raise nodes.SkipNode from ex
-
-		return joinPosixPath(builder.imgpath, fileName)
 
 	@classmethod
 	def _ExecuteCode(cls, code: str, filename: str, fileCode: Nullable[str], filePath: Nullable[str]) -> Canvas2D:
@@ -421,25 +380,3 @@ class Canvas(BaseDirective):
 		namespace["canvas"] = Canvas2D(YAxisDirection.Up)
 
 		return namespace
-
-
-@export
-class ReplaceCanvasDrawings(SphinxPostTransform):
-	"""
-	A post-transform replacing the drawings of the ``pytooling:canvas`` directive by their alternative text, in the
-	output formats that get no image of them: text, manual pages and Texinfo.
-
-	A drawing becomes a paragraph ``[image: <alternative text>]``, as text and manual pages write an image.
-	"""
-
-	default_priority = 200                         #: Priority among the post-transforms.
-	formats =          ("text", "man", "texinfo")  #: Output formats the transform runs for.
-
-	def run(self, **kwargs: Any) -> None:
-		"""
-		Replace every drawing by a paragraph of its alternative text.
-
-		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
-		"""
-		for drawing in self.document.findall(CanvasDrawing):
-			drawing.replace_self(nodes.paragraph("", f"[image: {drawing['alt']}]"))

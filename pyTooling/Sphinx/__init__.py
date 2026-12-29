@@ -166,7 +166,6 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateTaskListCheckbox as translateTaskListCheckboxAsHTML, \
                                     translateFoldedDependencies, translateFoldedSummary, translateLicenseFinding, \
                                     translateOverrideJustification, \
-                                    translateCanvasDrawing as translateCanvasDrawingAsHTML, \
                                     translateDrawing as translateDrawingAsHTML, translateZoomContainer
 from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLaTeX, \
                                     translateCoverageListing as translateCoverageListingAsLaTeX, \
@@ -174,13 +173,12 @@ from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLa
                                     translateLineBreak as translateLineBreakAsLaTeX, \
                                     translateReportIndentation as translateReportIndentationAsLaTeX, \
                                     translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX, \
-                                    translateCanvasDrawing as translateCanvasDrawingAsLaTeX, \
                                     translateDrawing as translateDrawingAsLaTeX
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
                                     CopyButton, CoverageListing, DocCoverageListing, TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
                                     FoldedDependencies, FoldedSummary, LicenseFinding, OverrideJustification, \
-                                    CanvasDrawing, Drawing, ZoomContainer
+                                    Drawing, ZoomContainer
 
 
 __all__ = [
@@ -254,8 +252,6 @@ NODES: tuple[RegisteredNode, ...] = (
 	{"name": "FoldedSummary",         "node": FoldedSummary,         "html": translateFoldedSummary},
 	{"name": "LicenseFinding",        "node": LicenseFinding,        "html": translateLicenseFinding},
 	{"name": "OverrideJustification", "node": OverrideJustification, "html": translateOverrideJustification},
-	{"name": "CanvasDrawing",         "node": CanvasDrawing,         "html": translateCanvasDrawingAsHTML,
-	 "latex": translateCanvasDrawingAsLaTeX},
 	{"name": "Drawing",               "node": Drawing,               "html": translateDrawingAsHTML,
 	 "latex": translateDrawingAsLaTeX},
 	{"name": "ZoomContainer",         "node": ZoomContainer,         "html": translateZoomContainer},
@@ -1078,7 +1074,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	"""
 	from pyTooling.Sphinx.Abbreviation      import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
 	                                               AbbreviationDomain, AbbreviationRole, Abbreviations
-	from pyTooling.Sphinx.Canvas            import Canvas, ReplaceCanvasDrawings
+	from pyTooling.Sphinx.Canvas            import Canvas
 	from pyTooling.Sphinx.ClassTree         import ClassTree
 	from pyTooling.Sphinx.CodeCoverage      import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
 	                                               CodeCoverageBase, CodeCoverageLegend, FileCoverage
@@ -1165,7 +1161,6 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		ReplaceOverrideNotes,
 		RemoveUnicodeGlyphs,
 		RasterizeShieldsBadges,
-		ReplaceCanvasDrawings,
 		# HTML only: the first marks the links written with their URI, the second the links resolved in between
 		MarkExternalLinks,
 		MarkIntersphinxLinks,
@@ -1214,4 +1209,9 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("doctree-resolved", checkVectorBadges)
 
 	# The extension's version is the package's, so a second number to keep in step would only ever disagree.
-	return {"version": __version__, "parallel_read_safe": True, "parallel_write_safe": True}
+	return {
+		"version":             __version__,
+		"env_version":         1,  # to be increased, if a node changes: Sphinx reads the stored documents again
+		"parallel_read_safe":  True,
+		"parallel_write_safe": True
+	}

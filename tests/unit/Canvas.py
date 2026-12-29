@@ -34,18 +34,16 @@ and the ``pytooling:canvas`` directive in built pages.
 """
 from os                            import utime
 from pathlib                       import Path
-from tempfile                      import TemporaryDirectory
+from re                            import DOTALL, findall
 from traceback                     import extract_tb
-from unittest.mock                 import MagicMock, patch
+from unittest.mock                 import MagicMock
 
 from pyTooling.Cartesian2D         import Angle, Drawing, Shapes
 from pyTooling.Cartesian2D.Groups  import Canvas2D, Group2D, YAxisDirection
-from pyTooling.Exceptions          import MissingDependencyError
 from pyTooling.Testing             import Testcase, testsuite, testcase
 
 from pyTooling.Sphinx              import PyToolingDomain, setup
-from pyTooling.Sphinx.Canvas       import RENDERERS, Canvas, CanvasError, ReplaceCanvasDrawings, nonNegativeFloat
-from pyTooling.Sphinx.Node         import CanvasDrawing
+from pyTooling.Sphinx.Canvas       import Canvas, CanvasError, nonNegativeFloat
 
 from tests.unit.Extension          import Project
 
@@ -108,21 +106,6 @@ class Code(Testcase):
 		self.assertIsInstance(canvas, Canvas2D)
 		self.assertEqual(1, len(canvas.Children))
 		self.assertIsInstance(canvas.Children[0], Drawing.Circle)
-
-	@testcase("Drawing of an old doctree")
-	def WriteImage_OldDoctree(self) -> None:
-		"""
-		A drawing pickled by v1.3.0 has no 'fileCode' and 'filePath'; it is rendered as a drawing without ':file:'.
-
-		Writes the image of a node without both attributes, and checks the file exists.
-		"""
-		node = CanvasDrawing("", code=CIRCLE, filename="<test>", margin=4.0, alt="Drawing")
-		with TemporaryDirectory() as directory:
-			builder = MagicMock(outdir=directory, imagedir="_images", imgpath="_images")
-			(Path(directory) / "_images").mkdir()
-			path =    Canvas.WriteImage(builder, node, "svg")
-
-			self.assertTrue((Path(directory) / path).exists())
 
 	@testcase("Rebound canvas")
 	def Execute_Rebound(self) -> None:
@@ -258,10 +241,9 @@ class Registration(Testcase):
 	@testcase("Domain and directive")
 	def DomainAndDirective(self) -> None:
 		"""
-		The extension registers the domain 'pytooling' with its directive 'canvas', and the post-transform.
+		The extension registers the domain 'pytooling' with its directive 'canvas'.
 
-		Calls setup() with a mocked application and checks the calls of 'add_domain', 'add_directive_to_domain' and
-		'add_post_transform'.
+		Calls setup() with a mocked application and checks the calls of 'add_domain' and 'add_directive_to_domain'.
 		"""
 		app = MagicMock()
 		setup(app)
@@ -270,7 +252,6 @@ class Registration(Testcase):
 		self.assertEqual("pyTooling", PyToolingDomain.label)
 		app.add_domain.assert_any_call(PyToolingDomain)
 		app.add_directive_to_domain.assert_any_call("pytooling", "canvas", Canvas)
-		app.add_post_transform.assert_any_call(ReplaceCanvasDrawings)
 
 
 @testsuite("Canvas in a document")
@@ -290,14 +271,16 @@ class Rendering(Project):
 		content = "".join(f"   {line}\n" for line in code.splitlines())
 		return f"Index\n#####\n\n.. pytooling:canvas::\n{options}\n{content}"
 
-	def _images(self, directory: str = "html/_images") -> list[Path]:
+	def _drawings(self, name: str = "index") -> list[str]:
 		"""
-		Return the image files of the drawings.
+		Return the drawings of a page.
 
-		:param directory: Optional, the directory below the build directory holding them.
-		:returns:         The files, sorted.
+		:param name: Optional, the page's name. Default: ``"index"``.
+		:returns:    The inline SVG images.
 		"""
-		return sorted((self._path / "build" / directory).glob("canvas-*"))
+		return findall(
+			r'<div class="pytooling-canvas pytooling-drawing"[^>]*>(<svg .*?</svg>)\n</div>', self._html(name), flags=DOTALL
+		)
 
 	def _latex(self) -> str:
 		"""
@@ -322,70 +305,91 @@ class Rendering(Project):
 	@testcase("HTML")
 	def HTML(self) -> None:
 		"""
-		HTML gets an SVG image in the builder's image directory, shown by an '<img>' element.
+		HTML gets an inline SVG image.
 
-		Builds the circle and checks there are no warnings, one SVG image as wide as the circle and its stroke plus the
-		default margin of 2 points on each side, and the element showing it with the default alternative text.
+		Builds the circle and checks there are no warnings, no image file, one SVG image as wide as the circle and its
+		stroke plus the default margin of 2 points on each side, and the default alternative text as its title.
 		"""
 		self._build(self._document())
 
 		self.assertEqual([], self._warningLines())
-		images = self._images()
-		self.assertEqual(1, len(images))
-		self.assertEqual(".svg", images[0].suffix)
-		self.assertIn('width="25pt" height="25pt"', images[0].read_text(encoding="utf-8"))
-		self.assertIn(
-			f'<img alt="Drawing" class="pytooling-canvas" src="_images/{images[0].name}" />', self._html("index")
-		)
+		self.assertFalse((self._path / "build" / "html" / "_images").exists())
+		drawings = self._drawings()
+		self.assertEqual(1, len(drawings))
+		self.assertIn('width="25pt" height="25pt"', drawings[0])
+		self.assertIn("<title>Drawing</title>", drawings[0])
 
 	@testcase("LaTeX")
 	def LaTeX(self) -> None:
 		"""
-		LaTeX gets a PDF document, rendered with matplotlib, included by '\\sphinxincludegraphics'.
+		LaTeX gets a TikZ picture.
 
-		Builds the circle with the LaTeX builder and checks there are no warnings, one PDF document, and the command
-		including it.
+		Builds the circle with the LaTeX builder, and checks there are no warnings, and the picture.
 		"""
 		self._build(self._document(), "latex")
 
 		self.assertEqual([], self._warningLines())
-		images = self._images("latex")
-		self.assertEqual(1, len(images))
-		self.assertEqual(".pdf", images[0].suffix)
-		self.assertTrue(images[0].read_bytes().startswith(b"%PDF"))
-		self.assertIn(f"\n\\noindent\\sphinxincludegraphics{{{images[0].name}}}\n", self._latex())
+		self.assertIn("\\begin{tikzpicture}", self._latex())
 
-	@testcase("LaTeX without matplotlib")
-	def LaTeX_MissingMatplotlib(self) -> None:
+	@testcase("Landscape page")
+	def Landscape(self) -> None:
 		"""
-		Without matplotlib, the drawing is reported as an error naming the extra, and left out.
+		A drawing much wider than a page is on a landscape page, unless an option states something else.
 
-		Builds the circle with the LaTeX builder and a PDF renderer raising MissingDependencyError, and checks the error
-		and the missing image.
+		Builds a circle, which is as high as wide, and a long line with the LaTeX builder, and looks for a landscape page.
 		"""
-		class Renderer:
-			"""A renderer failing as the matplotlib renderer does without matplotlib."""
+		line = "LineSegment2D(Point2D(0, 0), Point2D(900, 50), stroke=Stroke(1, CurrentColor()), parent=canvas)"
+		for code, options, isLandscape in (
+			(CIRCLE, "",                                      False),
+			(CIRCLE, "   :landscape:\n",                      True),
+			(line,   "",                                      True),
+			(line,   "   :no-landscape:\n",                   False),
+			(line,   "   :landscape:\n   :no-landscape:\n", True)
+		):
+			with self.subTest(code=code, options=options):
+				self._build(self._document(code, options), "latex")
 
-			def __init__(self, element: Canvas2D, margin: float) -> None:
-				"""Take the canvas and the margin, which aren't used."""
+				self.assertEqual([], self._warningLines())
+				self.assertEqual(isLandscape, "\\begin{landscape}" in self._latex())
 
-			def Write(self, path: Path) -> None:
-				"""Raise the exception of a missing matplotlib."""
-				raise MissingDependencyError(dependency="matplotlib", extra="diagram")
+	@testcase("Format")
+	def Format(self) -> None:
+		"""
+		A raster format is a PNG image, in HTML and in LaTeX.
 
-		with patch.dict(RENDERERS, {"pdf": Renderer}):
-			self._build(self._document(), "latex")
+		Builds the circle in each format, and counts the image files and the inline SVG images.
+		"""
+		for drawingFormat, images, drawings in (
+			("auto",   0, 1),
+			("vector", 0, 1),
+			("svg",    0, 1),
+			("raster", 1, 0),
+			("png",    1, 0)
+		):
+			with self.subTest(format=drawingFormat):
+				self._build(self._document(options=f"   :format: {drawingFormat}\n"))
 
-		self.assertEqual(
-			[
-				"src/index.rst:4: ERROR: pytooling:canvas: Rendering a drawing as PDF needs 'matplotlib', which isn't "
-				"installed.",
-				"  Install it with: pip install pyTooling.Sphinx[canvas]"
-			],
-			self._warningLines()
-		)
-		self.assertEqual([], self._images("latex"))
-		self.assertNotIn("\\sphinxincludegraphics", self._latex())
+				self.assertEqual([], self._warningLines())
+				self.assertEqual(images, len(findall(r' src="_images/drawing-[0-9a-f]{40}\.png"', self._html("index"))))
+				self.assertEqual(drawings, len(self._drawings()))
+
+		self._build(self._document(options="   :format: png\n"), "latex")
+
+		self.assertEqual([], self._warningLines())
+		self.assertNotIn("tikzpicture", self._latex())
+		self.assertRegex(self._latex(), r"\\sphinxincludegraphics\{drawing-[0-9a-f]{40}\.png\}")
+
+	@testcase("Invalid format")
+	def Format_Invalid(self) -> None:
+		"""
+		An unknown format is an error of the directive.
+
+		Builds the circle with format 'jpg' and checks the error, and that nothing is drawn.
+		"""
+		self._build(self._document(options="   :format: jpg\n"))
+
+		self.assertEqual('src/index.rst:4: ERROR: Error in "pytooling:canvas" directive:', self._warningLines()[0])
+		self.assertEqual([], self._drawings())
 
 	@testcase("Text")
 	def Text(self) -> None:
@@ -405,13 +409,14 @@ class Rendering(Project):
 		"""
 		A caption wraps the drawing into a figure; the caption is the alternative text.
 
-		Builds the circle with a caption and checks the figure, its caption and the image's alternative text.
+		Builds the circle with a caption and checks the figure, its caption and the image's title.
 		"""
 		self._build(self._document(options="   :caption: A circle.\n"))
 
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
-		self.assertIn('<figure class="align-default" id="id1">\n<img alt="A circle." class="pytooling-canvas"', html)
+		self.assertIn('<figure class="align-default" id="id1">\n<div class="pytooling-canvas pytooling-drawing"', html)
+		self.assertIn("<title>A circle.</title>", html)
 		self.assertIn('<span class="caption-text">A circle.</span>', html)
 
 	@testcase("Alternative text")
@@ -419,12 +424,12 @@ class Rendering(Project):
 		"""
 		The alternative text wins over the caption.
 
-		Builds the circle with a caption and an alternative text, and checks the image's alternative text.
+		Builds the circle with a caption and an alternative text, and checks the image's title.
 		"""
 		self._build(self._document(options="   :caption: A circle.\n   :alt:     Round.\n"))
 
 		self.assertEqual([], self._warningLines())
-		self.assertIn('<img alt="Round." class="pytooling-canvas"', self._html("index"))
+		self.assertIn("<title>Round.</title>", self._drawings()[0])
 
 	@testcase("Target")
 	def Name(self) -> None:
@@ -443,7 +448,7 @@ class Rendering(Project):
 
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
-		self.assertIn('<img alt="Drawing" class="pytooling-canvas" id="plain"', html)
+		self.assertIn('<div class="pytooling-canvas pytooling-drawing" id="plain"', html)
 		self.assertIn('<figure class="align-default" id="figure">', html)
 		self.assertIn('href="#figure"', html)
 		self.assertIn('href="#plain"', html)
@@ -451,7 +456,7 @@ class Rendering(Project):
 		self._build(document, "latex")
 
 		latex = self._latex()
-		self.assertIn("\\noindent\\phantomsection\\label{\\detokenize{index:plain}}\\sphinxincludegraphics{", latex)
+		self.assertIn("\\noindent\\phantomsection\\label{\\detokenize{index:plain}}\\resizebox", latex)
 		self.assertIn("\\label{\\detokenize{index:figure}}", latex)
 
 	@testcase("Margin")
@@ -465,7 +470,7 @@ class Rendering(Project):
 		self._build(self._document(options="   :margin: 5\n"))
 
 		self.assertEqual([], self._warningLines())
-		self.assertIn('width="31pt" height="31pt"', self._images()[0].read_text(encoding="utf-8"))
+		self.assertIn('width="31pt" height="31pt"', self._drawings()[0])
 
 	@testcase("Invalid margin")
 	def Margin_Invalid(self) -> None:
@@ -480,7 +485,7 @@ class Rendering(Project):
 		self.assertEqual('src/index.rst:4: ERROR: Error in "pytooling:canvas" directive:', warnings[0])
 		self.assertEqual("invalid option value: (option: \"margin\"; value: '-1')", warnings[1])
 		self.assertEqual("Value is negative.", warnings[2])
-		self.assertEqual([], self._images())
+		self.assertEqual([], self._drawings())
 
 	@testcase("Show code")
 	def ShowCode(self) -> None:
@@ -493,7 +498,7 @@ class Rendering(Project):
 
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
-		self.assertLess(html.index('class="pytooling-canvas"'), html.index('<div class="highlight-python notranslate">'))
+		self.assertLess(html.index('class="pytooling-canvas '), html.index('<div class="highlight-python notranslate">'))
 		self.assertIn('<span class="n">Circle</span>', html)
 
 	@testcase("Without show code")
@@ -506,31 +511,6 @@ class Rendering(Project):
 		self._build(self._document())
 
 		self.assertNotIn("highlight-python", self._html("index"))
-
-	@testcase("Same code, same image")
-	def Cache(self) -> None:
-		"""
-		An image file is named by a hash of the code and the margin, so equal drawings share one file.
-
-		Builds the circle twice, and once more with a margin, and checks there are two SVG images; builds the same
-		document again and checks the images aren't written again.
-		"""
-		document = (
-			self._document() + "\n" +
-			self._document().removeprefix("Index\n#####\n") + "\n" +
-			self._document(options="   :margin: 1\n").removeprefix("Index\n#####\n")
-		)
-		self._build(document)
-
-		images = self._images()
-		self.assertEqual(2, len(images))
-
-		modified = [image.stat().st_mtime_ns for image in images]
-		with patch.dict(RENDERERS, {"svg": None}):
-			self._build(document)
-
-		self.assertEqual([], self._warningLines())
-		self.assertEqual(modified, [image.stat().st_mtime_ns for image in self._images()])
 
 	@testcase("Exception in the code")
 	def Error_Exception(self) -> None:
@@ -549,7 +529,7 @@ class Rendering(Project):
 		self.assertIn(
 			"<p>pytooling:canvas: Line 2 of the code raised ZeroDivisionError: division by zero</p>", self._html("index")
 		)
-		self.assertEqual([], self._images())
+		self.assertEqual([], self._drawings())
 
 	@testcase("Exception with notes")
 	def Error_Notes(self) -> None:
@@ -583,7 +563,7 @@ class Rendering(Project):
 			self._warningLines()
 		)
 		self.assertIn("Line 3 of the code raised SyntaxError", self._html("index"))
-		self.assertEqual([], self._images())
+		self.assertEqual([], self._drawings())
 
 	@testcase("Rebound canvas")
 	def Error_Rebound(self) -> None:
@@ -601,7 +581,7 @@ class Rendering(Project):
 			],
 			self._warningLines()
 		)
-		self.assertEqual([], self._images())
+		self.assertEqual([], self._drawings())
 
 	@testcase("Drawing that can't be rendered")
 	def Error_Rendering(self) -> None:
@@ -614,14 +594,26 @@ class Rendering(Project):
 
 		self.assertEqual(
 			[
-				"src/index.rst:4: ERROR: pytooling:canvas: Couldn't render the drawing as SVG: TypeError: Element is not "
+				"src/index.rst:4: ERROR: pytooling:canvas: Couldn't render the drawing: TypeError: Element is not "
 				"supported by 'SVGRenderer'.",
 				"  Got type 'pyTooling.Cartesian2D.Shapes.Circle'.",
 				"  Draw it with a drawable class of 'pyTooling.Cartesian2D.Drawing'."
 			],
 			self._warningLines()
 		)
-		self.assertNotIn('class="pytooling-canvas"', self._html("index"))
+		self.assertEqual([], self._drawings())
+
+	@testcase("Class defined in the code")
+	def ClassInCode(self) -> None:
+		"""
+		The code may define classes of its own, also of shapes.
+
+		Builds code drawing by a class derived from 'Circle', and checks there are no warnings and the image.
+		"""
+		self._build(self._document("class Dot(Circle):\n  pass\n\n" + CIRCLE.replace("Circle", "Dot")))
+
+		self.assertEqual([], self._warningLines())
+		self.assertEqual(1, len(self._drawings()))
 
 	@testcase("Empty canvas")
 	def Empty(self) -> None:
@@ -636,8 +628,8 @@ class Rendering(Project):
 			["src/index.rst:4: WARNING: pytooling:canvas: Canvas has no elements, so nothing is drawn. [pyTooling.canvas]"],
 			self._warningLines()
 		)
-		self.assertEqual([], self._images())
-		self.assertNotIn('class="pytooling-canvas"', self._html("index"))
+		self.assertEqual([], self._drawings())
+		self.assertEqual([], self._drawings())
 
 	def _writeFile(self, name: str, code: str) -> Path:
 		"""
@@ -665,9 +657,9 @@ class Rendering(Project):
 		app = self._build(self._document(CIRCLE.replace("Point2D(0, 0)", "center"), "   :file: example.py\n"))
 
 		self.assertEqual([], self._warningLines())
-		images = self._images()
-		self.assertEqual(1, len(images))
-		self.assertIn('width="25pt" height="25pt"', images[0].read_text(encoding="utf-8"))
+		drawings = self._drawings()
+		self.assertEqual(1, len(drawings))
+		self.assertIn('width="25pt" height="25pt"', drawings[0])
 		dependencies = {Path(path).resolve() for path in app.env.dependencies["index"]}
 		self.assertIn((self._path / "src" / "example.py").resolve(), dependencies)
 
@@ -682,7 +674,7 @@ class Rendering(Project):
 		self._build(self._document("", "   :file: example.py\n"))
 
 		self.assertEqual([], self._warningLines())
-		self.assertEqual(1, len(self._images()))
+		self.assertEqual(1, len(self._drawings()))
 
 	@testcase("File paths")
 	def File_Paths(self) -> None:
@@ -702,7 +694,7 @@ class Rendering(Project):
 		app = self._build("Index\n#####\n", documents={"sub/page": document.replace("Index\n#####", "Page\n####")})
 
 		self.assertEqual([], self._warningLines())
-		self.assertEqual(2, len(self._images()))
+		self.assertEqual(2, len(self._drawings("sub/page")))
 		dependencies = {Path(path).resolve() for path in app.env.dependencies["sub/page"]}
 		self.assertIn((self._path / "src" / "code" / "one.py").resolve(), dependencies)
 		self.assertIn((self._path / "src" / "code" / "two.py").resolve(), dependencies)
@@ -718,7 +710,7 @@ class Rendering(Project):
 		file =     self._writeFile("example.py", CIRCLE)
 		document = self._document("", "   :file: example.py\n")
 		self._build(document)
-		firstImage = self._images()[0]
+		self.assertIn('width="25pt" height="25pt"', self._drawings()[0])
 
 		file.write_text(CIRCLE.replace("10", "18"), encoding="utf-8")
 		modified = file.stat().st_mtime + 10
@@ -726,10 +718,7 @@ class Rendering(Project):
 		self._build(document, freshEnvironment=False)
 
 		self.assertEqual([], self._warningLines())
-		newImages = [image for image in self._images() if image != firstImage]
-		self.assertEqual(1, len(newImages))
-		self.assertIn('width="41pt" height="41pt"', newImages[0].read_text(encoding="utf-8"))
-		self.assertIn(f'src="_images/{newImages[0].name}"', self._html("index"))
+		self.assertIn('width="41pt" height="41pt"', self._drawings()[0])
 
 	@testcase("Show code with a file")
 	def File_ShowCode(self) -> None:
@@ -745,7 +734,7 @@ class Rendering(Project):
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
 		self.assertEqual(2, html.count('<div class="highlight-python notranslate">'))
-		self.assertLess(html.index('class="pytooling-canvas"'), html.index('<div class="highlight-python notranslate">'))
+		self.assertLess(html.index('class="pytooling-canvas '), html.index('<div class="highlight-python notranslate">'))
 		self.assertLess(html.index('<span class="mi">10</span>'), html.index('<span class="n">Circle</span>'))
 
 	@testcase("Show code with a file, without content")
@@ -783,7 +772,7 @@ class Rendering(Project):
 			"<p>pytooling:canvas: Couldn’t read file ‘missing.py’: FileNotFoundError: No such file or directory</p>",
 			self._html("index")
 		)
-		self.assertEqual([], self._images())
+		self.assertEqual([], self._drawings())
 
 	@testcase("Exception in the file's code")
 	def Error_FileException(self) -> None:
@@ -808,7 +797,7 @@ class Rendering(Project):
 			"<p>pytooling:canvas: Line 2 of file ‘example.py’ raised ZeroDivisionError: division by zero</p>",
 			self._html("index")
 		)
-		self.assertEqual([], self._images())
+		self.assertEqual([], self._drawings())
 
 	@testcase("Exception in a function of the file")
 	def Error_FileFunction(self) -> None:
@@ -849,7 +838,7 @@ class Rendering(Project):
 			],
 			self._warningLines()
 		)
-		self.assertEqual([], self._images())
+		self.assertEqual([], self._drawings())
 
 	@testcase("File not in UTF-8")
 	def Error_FileEncoding(self) -> None:
@@ -868,4 +857,4 @@ class Rendering(Project):
 			],
 			self._warningLines()
 		)
-		self.assertEqual([], self._images())
+		self.assertEqual([], self._drawings())
