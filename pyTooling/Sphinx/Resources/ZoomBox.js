@@ -1,3 +1,6 @@
+/* Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany
+   SPDX-License-Identifier: Apache-2.0 */
+
 /* Script of pyTooling.Sphinx: the boxes of the 'pytooling:zoom-box' directive, whose content a reader zooms and moves.
 
    A box is a '<div class="pytooling-zoom">' holding the view '<div class="pytooling-zoom-view">', which holds the
@@ -59,13 +62,13 @@
   /* The buttons, row by row: name of the icon, title, and what a click does. */
   const BUTTONS = [
     ["enlarge",  "Full size (f)",      (box) => box.toggleFullSize()],
-    ["up",       "Slide up (↑)",       (box) => box.slide(0, 1)],
+    ["up",       "Slide up (\u2191)",       (box) => box.slide(0, 1)],
     ["zoomIn",   "Zoom in (+)",        (box) => box.zoom(ZOOM_STEP)],
-    ["left",     "Slide left (←)",     (box) => box.slide(1, 0)],
+    ["left",     "Slide left (\u2190)",     (box) => box.slide(1, 0)],
     ["restore",  "Restore (0)",        (box) => box.restore()],
-    ["right",    "Slide right (→)",    (box) => box.slide(-1, 0)],
+    ["right",    "Slide right (\u2192)",    (box) => box.slide(-1, 0)],
     ["overview", "Overview (o)",       (box) => box.toggleOverview()],
-    ["down",     "Slide down (↓)",     (box) => box.slide(0, -1)],
+    ["down",     "Slide down (\u2193)",     (box) => box.slide(0, -1)],
     ["zoomOut",  "Zoom out (-)",       (box) => box.zoom(1 / ZOOM_STEP)]
   ];
 

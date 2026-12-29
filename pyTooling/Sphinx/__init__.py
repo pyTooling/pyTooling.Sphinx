@@ -149,7 +149,8 @@ from sphinx.roles            import XRefRole
 from sphinx.util.logging     import getLogger
 from sphinx.util.nodes       import make_refnode
 
-from pyTooling.Common        import StringEnum, getFullyQualifiedName, getTypeName, readResourceFile
+from pyTooling.Common        import StringEnum, getFullyQualifiedName, getResourceFile, getTypeName, \
+                                    readResourceFile
 from pyTooling.Decorators    import export, readonly
 from pyTooling.Documentation import DocumentationError
 
@@ -587,7 +588,7 @@ def installStaticFiles(sphinx: Sphinx) -> None:
 		(ZOOM_BOX_SCRIPT, sphinx.add_js_file)
 	):
 		stem, _, suffix = resource.rpartition(".")
-		content = readResourceFile(SphinxResources, resource)
+		content = getResourceFile(SphinxResources, resource).read_text(encoding="utf-8")
 		digest = md5(content.encode("utf-8")).hexdigest()  # nosec B324 - a cache-busting name, not a signature
 		staticFile = staticDirectory / f"{stem}.{digest}.{suffix}"
 		addFile(staticFile.name)

@@ -32,11 +32,13 @@
 Unit tests for :mod:`pyTooling.Sphinx.ZoomBox`: the option converters, and the ``pytooling:zoom-box`` directive in built
 pages.
 """
+from pathlib                   import Path
 from unittest.mock             import MagicMock
 
+from pyTooling.Common          import getResourceFile
 from pyTooling.Testing         import Testcase, testsuite, testcase
 
-from pyTooling.Sphinx          import setup
+from pyTooling.Sphinx          import Resources, SCRIPT, STYLESHEET, ZOOM_BOX_SCRIPT, setup
 from pyTooling.Sphinx.Node     import ZoomContainer
 from pyTooling.Sphinx.ZoomBox  import Movement, ZoomBox, cssLength
 
@@ -137,6 +139,25 @@ class Rendering(Project):
 		self.assertRegex(html, r'<script src="_static/ZoomBox\.[0-9a-f]{32}\.js')
 		self.assertEqual(1, len(list((self._path / "build" / "html" / "_static").glob("ZoomBox.*.js"))))
 		self.assertEqual(1, len(list((self._path / "build" / "html" / "_static").glob("pyTooling.*.js"))))
+
+	@testcase("Resource files")
+	def ResourceFiles(self) -> None:
+		"""
+		The scripts and the stylesheet name their license, and are read and written as UTF-8 on every platform.
+
+		Builds an empty project and compares the files in the build with the resources.
+		"""
+		self._build("Index\n#####\n")
+
+		static = self._path / "build" / "html" / "_static"
+		for resource in (STYLESHEET, SCRIPT, ZOOM_BOX_SCRIPT):
+			with self.subTest(resource=resource):
+				content = getResourceFile(Resources, resource).read_text(encoding="utf-8")
+				name =    Path(resource)
+				file =    next(static.glob(f"{name.stem}.*{name.suffix}"))
+
+				self.assertIn("SPDX-License-Identifier: Apache-2.0", content)
+				self.assertEqual(content, file.read_text(encoding="utf-8"))
 
 	@testcase("Diagram")
 	def Diagram(self) -> None:
