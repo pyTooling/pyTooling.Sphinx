@@ -1,0 +1,169 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____        _     _                                                    #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___| _ __ | |__ (_)_ __ __  __                                        #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` | \___ \| '_ \| '_ \| | '_ \\ \/ /                                        #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| |_ ___) | |_) | | | | | | | |>  <                                         #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____/| .__/|_| |_|_|_| |_/_/\_\                                        #
+# |_|    |___/                          |___/        |_|                                                               #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+A Sphinx directive putting any content into a box, which a reader zooms and moves: a drawing, a graph, an image or a
+table, which is larger than the page.
+
+.. code-block:: ReST
+
+   .. pytooling:zoom-box::
+      :caption: The schema of a report file.
+      :height:  400px
+
+      .. image:: Schema.svg
+
+In HTML, the script :file:`ZoomBox.js` of :mod:`pyTooling.Sphinx.Resources` gives the box its buttons: full size, zoom,
+slide in four directions, an overview of the whole content, and restore. Every other output format - and HTML without
+JavaScript - writes the content as without the box.
+
+.. seealso::
+
+   :ref:`DIR/ZoomBox`
+      |rarr| The directive's options, with rendered examples.
+   :class:`~pyTooling.Sphinx.Node.ZoomContainer`
+      |rarr| The node holding the content.
+"""
+from re                      import compile as re_compile
+from typing                  import Any, ClassVar, Optional as Nullable, Pattern
+
+from docutils                import nodes
+from docutils.parsers.rst    import directives
+from sphinx.ext.graphviz     import figure_wrapper
+
+from pyTooling.Common        import StringEnum
+from pyTooling.Decorators    import export
+
+from pyTooling.Sphinx        import BaseDirective, strip
+from pyTooling.Sphinx.Node   import ZoomContainer
+
+
+@export
+class Movement(StringEnum):
+	"""
+	How far the content of a zoom box is moved, as the directive's option ``:movement:`` states it.
+	"""
+
+	Auto =    "auto"     #: ``limited``, if the content has a table, else ``free``.
+	Free =    "free"     #: Beyond the content's edges, for a diagram. The box shows the whole content at first.
+	Limited = "limited"  #: Up to the content's edges, for a table. The box shows the top left corner at first, unscaled.
+
+	DEFAULT = Auto       #: An option without a value decides by the content.
+
+
+_CSS_LENGTH: Pattern[str] = re_compile(r"(?P<number>\d+(?:\.\d+)?)\s*(?P<unit>px|pt|mm|cm|in|em|rem|vh|vw)?")
+"""A length in CSS: a positive number and its unit."""
+
+
+@export
+def cssLength(option: str) -> str:
+	"""
+	Option converter reading a length for the stylesheet. A number without a unit is in pixels.
+
+	:param option:      The option's value as it was written; ``None`` if the option has no value.
+	:returns:           The length with its unit.
+	:raises ValueError: If the option has no value.
+	:raises ValueError: If the value isn't a length in ``px``, ``pt``, ``mm``, ``cm``, ``in``, ``em``, ``rem``, ``vh`` or
+	                    ``vw``.
+	:raises ValueError: If the length is zero.
+	"""
+	if option is None:
+		raise ValueError("Value is missing")
+	elif (match := _CSS_LENGTH.fullmatch(option.strip())) is None:
+		raise ValueError(f"'{option}' isn't a length, like '480px' or '50vh'")
+	elif float(match["number"]) == 0:
+		raise ValueError("Length is zero")
+
+	return f"{match['number']}{match['unit'] or 'px'}"
+
+
+@export
+class ZoomBox(BaseDirective):
+	"""
+	The ``pytooling:zoom-box`` directive: a box, whose content a reader zooms and moves.
+
+	``:movement:`` says how far the content is moved, ``:height:`` sets the box' height and ``:width:`` the width the
+	content is laid out in, ``:hide-overview:`` hides the overview at first, ``:caption:`` writes a caption below the box,
+	and ``:name:`` makes the box - or its figure - a target.
+	"""
+
+	directiveName: str = "pytooling:zoom-box"  #: Name the directive is invoked by.
+
+	has_content =               True   #: A boolean; ``True`` if content is allowed.
+	required_arguments =        0      #: Number of required directive arguments.
+	optional_arguments =        0      #: Number of optional arguments after the required ones.
+	final_argument_whitespace = False  #: A boolean; ``True`` if the last argument may contain spaces.
+	# docutils declares 'option_spec' on 'Directive' and 'BaseDirective' assigns it, so mypy calls every
+	# spelling of this override a conflict with one of them
+	#: Mapping of option names to validator functions.
+	option_spec: ClassVar[dict[str, Any]] = {  # type: ignore[misc]
+		"caption":       strip,
+		"name":          strip,
+		"movement":      Movement.Parse,
+		"height":        cssLength,
+		"width":         cssLength,
+		"hide-overview": directives.flag,
+	}
+
+	def run(self) -> list[nodes.Node]:
+		"""
+		Parse the content and put it into a node of its own.
+
+		:returns:               The box, wrapped in a figure when a caption was given.
+		:raises DirectiveError: If the directive has no content.
+		:raises DirectiveError: If a caption was given for a table: LaTeX can't write a table in a figure.
+		"""
+		self.assert_has_content()
+
+		content =  self.parse_content_to_nodes()
+		hasTable = any(True for node in content for _ in node.findall(nodes.table))
+		movement = self.options.get("movement", Movement.Auto)
+		if movement is Movement.Auto:
+			movement = Movement.Limited if hasTable else Movement.Free
+
+		container = ZoomContainer(
+			"", *content,
+			movement=movement.value,
+			height=self.options.get("height", None),
+			width=self.options.get("width", None),
+			overview="hide-overview" not in self.options
+		)
+		self.set_source_info(container)
+
+		caption: Nullable[str] = self.options.get("caption", None)
+		if caption is None:
+			self.add_name(container)
+			return [container]
+		elif hasTable:
+			raise self.error(f"{self.directiveName}: A box with a table has no caption. Use the title of the table.")
+
+		figure = figure_wrapper(self, container, caption)
+		self.add_name(figure)
+		return [figure]

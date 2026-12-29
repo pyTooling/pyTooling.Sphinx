@@ -1,0 +1,231 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____        _     _                                                    #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___| _ __ | |__ (_)_ __ __  __                                        #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` | \___ \| '_ \| '_ \| | '_ \\ \/ /                                        #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| |_ ___) | |_) | | | | | | | |>  <                                         #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____/| .__/|_| |_|_|_| |_/_/\_\                                        #
+# |_|    |___/                          |___/        |_|                                                               #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Unit tests for :mod:`pyTooling.Sphinx.ZoomBox`: the option converters, and the ``pytooling:zoom-box`` directive in built
+pages.
+"""
+from unittest.mock             import MagicMock
+
+from pyTooling.Testing         import Testcase, testsuite, testcase
+
+from pyTooling.Sphinx          import setup
+from pyTooling.Sphinx.Node     import ZoomContainer
+from pyTooling.Sphinx.ZoomBox  import Movement, ZoomBox, cssLength
+
+from tests.unit.Extension      import Project
+
+
+if __name__ == "__main__":  # pragma: no cover
+	print("ERROR: you called a testcase declaration file as an executable module.")
+	print("Use: 'python -m unittest <testcase module>'")
+	exit(1)
+
+
+TABLE = "= =\nA B\n= =\n1 2\n= ="
+"""A table with a header row and one row."""
+
+
+@testsuite("Zoom box options")
+class Options(Testcase):
+	"""The option converters."""
+
+	@testcase("Movement")
+	def Movement_Parse(self) -> None:
+		"""An option without a value decides by the content; an unknown value is rejected."""
+		self.assertIs(Movement.Auto, Movement.Parse(None))
+		self.assertIs(Movement.Free, Movement.Parse("free"))
+		self.assertIs(Movement.Limited, Movement.Parse("limited"))
+
+		with self.assertRaises(ValueError):
+			Movement.Parse("unlimited")
+
+	@testcase("Length")
+	def Length(self) -> None:
+		"""A length has a unit of CSS; a number is in pixels."""
+		self.assertEqual("480px", cssLength("480px"))
+		self.assertEqual("480px", cssLength("480"))
+		self.assertEqual("12.5em", cssLength(" 12.5 em "))
+		self.assertEqual("50vh", cssLength("50vh"))
+
+	@testcase("Wrong length")
+	def Length_Wrong(self) -> None:
+		"""A missing value, a word, a negative or unknown length, zero, and more than a length are rejected."""
+		for option, message in (
+			(None,           "Value is missing"),
+			("high",         "'high' isn't a length, like '480px' or '50vh'"),
+			("-5px",         "'-5px' isn't a length, like '480px' or '50vh'"),
+			("50%",          "'50%' isn't a length, like '480px' or '50vh'"),
+			("5px; top: 0",  "'5px; top: 0' isn't a length, like '480px' or '50vh'"),
+			("0px",          "Length is zero")
+		):
+			with self.subTest(option=option):
+				with self.assertRaises(ValueError) as context:
+					cssLength(option)
+
+				self.assertEqual(message, str(context.exception))
+
+
+@testsuite("Zoom box in a document")
+class Rendering(Project):
+	"""What the 'pytooling:zoom-box' directive puts into a built page."""
+
+	@staticmethod
+	def _document(content: str, options: str = "") -> str:
+		"""
+		Return a document with a 'pytooling:zoom-box' directive in its line 4.
+
+		:param content: The directive's content.
+		:param options: Optional, the option lines, each ending in a line break.
+		:returns:       The document.
+		"""
+		lines = "".join(f"   {line}\n" for line in content.splitlines())
+		return f"Index\n#####\n\n.. pytooling:zoom-box::\n{options}\n{lines}"
+
+	def _page(self) -> str:
+		"""
+		Read the built page.
+
+		:returns: The page's HTML.
+		"""
+		return (self._path / "build" / "html" / "index.html").read_text(encoding="utf-8")
+
+	@testcase("Registration")
+	def Registration(self) -> None:
+		"""The extension registers the directive in domain 'pytooling', and the node."""
+		app = MagicMock()
+		setup(app)
+
+		app.add_directive_to_domain.assert_any_call("pytooling", "zoom-box", ZoomBox)
+		self.assertIn(ZoomContainer, [call.args[0] for call in app.add_node.call_args_list])
+
+	@testcase("Script")
+	def Script(self) -> None:
+		"""A page links both scripts, which are in the build once, also after a second build."""
+		for _ in range(2):
+			self._build("Index\n#####\n")
+
+		html = self._page()
+		self.assertRegex(html, r'<script src="_static/pyTooling\.[0-9a-f]{32}\.js')
+		self.assertRegex(html, r'<script src="_static/ZoomBox\.[0-9a-f]{32}\.js')
+		self.assertEqual(1, len(list((self._path / "build" / "html" / "_static").glob("ZoomBox.*.js"))))
+		self.assertEqual(1, len(list((self._path / "build" / "html" / "_static").glob("pyTooling.*.js"))))
+
+	@testcase("Diagram")
+	def Diagram(self) -> None:
+		"""A content without a table moves freely, and is in the box' view."""
+		self._build(self._document("A paragraph."))
+
+		self.assertEqual("", self._warnings.getvalue())
+		self.assertIn(
+			'<div class="pytooling-zoom" data-movement="free">\n'
+			'<div class="pytooling-zoom-view">\n'
+			'<div class="pytooling-zoom-content">\n'
+			'<p>A paragraph.</p>\n'
+			'</div>\n</div>\n</div>\n',
+			self._page()
+		)
+
+	@testcase("Table")
+	def Table(self) -> None:
+		"""A table's movement is limited to its edges, also if the table is nested in another element."""
+		for content in (TABLE, ".. container:: wide\n\n" + "\n".join(f"   {line}" for line in TABLE.splitlines())):
+			with self.subTest(content=content):
+				self._build(self._document(content))
+
+				self.assertEqual("", self._warnings.getvalue())
+				self.assertIn('<div class="pytooling-zoom" data-movement="limited">', self._page())
+
+	@testcase("Movement option")
+	def Movement_Option(self) -> None:
+		"""Option ':movement:' overrides the decision by the content."""
+		self._build(self._document(TABLE, "   :movement: free\n"))
+		self.assertIn('data-movement="free"', self._page())
+
+		self._build(self._document("A paragraph.", "   :movement: limited\n"))
+		self.assertIn('data-movement="limited"', self._page())
+
+	@testcase("Size and overview")
+	def Size(self) -> None:
+		"""The height and the width are custom properties of the box, and the overview is marked as hidden."""
+		self._build(self._document("A paragraph.", "   :height: 300\n   :width: 60em\n   :hide-overview:\n"))
+
+		self.assertEqual("", self._warnings.getvalue())
+		html = self._page()
+		self.assertIn('data-overview="hidden"', html)
+		self.assertIn('style="--pyTooling-zoom-height: 300px; --pyTooling-zoom-width: 60em"', html)
+
+	@testcase("Name and caption")
+	def Caption(self) -> None:
+		"""A caption makes the box a figure, which is the target then; else the box is the target."""
+		self._build(self._document("A paragraph.", "   :name: box\n"))
+		self.assertRegex(self._page(), r'<div class="pytooling-zoom"[^>]* id="box"')
+
+		self._build(self._document("A paragraph.", "   :name: box\n   :caption: A caption.\n") + "\nSee :ref:`box`.\n")
+		self.assertEqual("", self._warnings.getvalue())
+		html = self._page()
+		self.assertRegex(html, r'<figure class="[^"]*" id="box">')
+		self.assertIn('<a class="reference internal" href="#box"><span class="std std-ref">A caption.</span></a>', html)
+
+	@testcase("Caption of a table")
+	def Caption_Table(self) -> None:
+		"""A caption is rejected, if the box has a table."""
+		self._build(self._document(TABLE, "   :caption: A caption.\n"))
+
+		self.assertIn(
+			"index.rst:4: ERROR: pytooling:zoom-box: A box with a table has no caption. Use the title of the table.",
+			self._warnings.getvalue()
+		)
+
+	@testcase("No content")
+	def NoContent(self) -> None:
+		"""A directive without content is an error."""
+		self._build("Index\n#####\n\n.. pytooling:zoom-box::\n")
+
+		self.assertIn(
+			'Content block expected for the "pytooling:zoom-box" directive; none found.',
+			self._warnings.getvalue()
+		)
+
+	@testcase("Other formats")
+	def OtherFormats(self) -> None:
+		"""LaTeX and text write the content only."""
+		self._build(self._document(TABLE), builder="latex")
+		self.assertEqual("", self._warnings.getvalue())
+		latex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+		self.assertIn("\\begin{tabulary}", latex)
+		self.assertNotIn("zoom", latex)
+
+		self._build(self._document("A paragraph."), builder="text")
+		self.assertEqual("", self._warnings.getvalue())
+		self.assertEqual(
+			"Index\n*****\n\nA paragraph.\n",
+			(self._path / "build" / "text" / "index.txt").read_text(encoding="utf-8")
+		)

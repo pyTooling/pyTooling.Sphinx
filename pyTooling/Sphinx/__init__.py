@@ -92,10 +92,12 @@ document of every project. This extension declares them once:
     and its coverage levels; a package declared with ``pages`` gets a page per package and module
     (:class:`~pyTooling.Sphinx.DocCoverage.DocCoverageReportPages`), which the role ``:doccov:`` refers to.
 
-* the domain ``pytooling`` - drawings made with pyTooling's data models:
+* the domain ``pytooling`` - drawings made with pyTooling's data models, and other large content:
 
   * :rst:dir:`pytooling:canvas` - a drawing built with :mod:`pyTooling.Cartesian2D` by the Python code in its content;
-    HTML gets an SVG image, LaTeX a PDF document, which needs the extra ``canvas`` (matplotlib).
+    HTML gets an SVG image, LaTeX a PDF document, which needs the extra ``canvas`` (matplotlib);
+  * :rst:dir:`pytooling:zoom-box` - a box around any content, e.g. a drawing or a table, which a reader of the HTML
+    page zooms and moves.
 
 * the **nodes** the directives emit, listed in :data:`NODES` with their visitors per output format.
 
@@ -163,7 +165,7 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateTaskListCheckbox as translateTaskListCheckboxAsHTML, \
                                     translateFoldedDependencies, translateFoldedSummary, translateLicenseFinding, \
                                     translateOverrideJustification, \
-                                    translateCanvasDrawing as translateCanvasDrawingAsHTML
+                                    translateCanvasDrawing as translateCanvasDrawingAsHTML, translateZoomContainer
 from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLaTeX, \
                                     translateCoverageListing as translateCoverageListingAsLaTeX, \
                                     translateDocCoverageListing as translateDocCoverageListingAsLaTeX, \
@@ -175,11 +177,11 @@ from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, Tre
                                     CopyButton, CoverageListing, DocCoverageListing, TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
                                     FoldedDependencies, FoldedSummary, LicenseFinding, OverrideJustification, \
-                                    CanvasDrawing
+                                    CanvasDrawing, ZoomContainer
 
 
 __all__ = [
-	"STYLESHEET", "SCRIPT", "LATEX_PACKAGE", "SUBSTITUTIONS", "NODES", "LINE_ANCHOR", "REPORT_ROLES"
+	"STYLESHEET", "SCRIPT", "ZOOM_BOX_SCRIPT", "LATEX_PACKAGE", "SUBSTITUTIONS", "NODES", "LINE_ANCHOR", "REPORT_ROLES"
 ]
 
 STYLESHEET = "pyTooling.css"
@@ -189,6 +191,12 @@ SCRIPT = "pyTooling.js"
 """
 Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it gives the copy buttons of the ``unicode-table``
 directive their function.
+"""
+
+ZOOM_BOX_SCRIPT = "ZoomBox.js"
+"""
+Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it zooms and moves the content of the
+:rst:dir:`pytooling:zoom-box` directive.
 """
 
 LATEX_PACKAGE = "pyTooling.Sphinx"
@@ -245,6 +253,7 @@ NODES: tuple[RegisteredNode, ...] = (
 	{"name": "OverrideJustification", "node": OverrideJustification, "html": translateOverrideJustification},
 	{"name": "CanvasDrawing",         "node": CanvasDrawing,         "html": translateCanvasDrawingAsHTML,
 	 "latex": translateCanvasDrawingAsLaTeX},
+	{"name": "ZoomContainer",         "node": ZoomContainer,         "html": translateZoomContainer},
 )
 """
 The nodes the extension registers, each with its visitors per output format.
@@ -560,7 +569,7 @@ class BaseDirective(ObjectDescription[str]):
 @export
 def installStaticFiles(sphinx: Sphinx) -> None:
 	"""
-	Call-back for Sphinx' ``builder-inited`` event, writing the stylesheet and the script into the build and linking
+	Call-back for Sphinx' ``builder-inited`` event, writing the stylesheet and the scripts into the build and linking
 	them.
 
 	A file is named by the hash of its content, so a browser re-reads it when it changes and re-uses it when it doesn't.
@@ -572,7 +581,11 @@ def installStaticFiles(sphinx: Sphinx) -> None:
 	staticDirectory.mkdir(exist_ok=True)
 	sphinx.config.html_static_path.append(str(staticDirectory))
 
-	for resource, addFile in ((STYLESHEET, sphinx.add_css_file), (SCRIPT, sphinx.add_js_file)):
+	for resource, addFile in (
+		(STYLESHEET,      sphinx.add_css_file),
+		(SCRIPT,          sphinx.add_js_file),
+		(ZOOM_BOX_SCRIPT, sphinx.add_js_file)
+	):
 		stem, _, suffix = resource.rpartition(".")
 		content = readResourceFile(SphinxResources, resource)
 		digest = md5(content.encode("utf-8")).hexdigest()  # nosec B324 - a cache-busting name, not a signature
@@ -979,9 +992,10 @@ class ReportDomain(Domain):
 @export
 class PyToolingDomain(Domain):
 	"""
-	The Sphinx domain ``pytooling``, holding the directives drawing with pyTooling's data models.
+	The Sphinx domain ``pytooling``, holding the directives for drawings and other large content.
 
-	Its directive :rst:dir:`pytooling:canvas` (:class:`~pyTooling.Sphinx.Canvas.Canvas`) is registered by :func:`setup`.
+	Its directives :rst:dir:`pytooling:canvas` (:class:`~pyTooling.Sphinx.Canvas.Canvas`) and
+	:rst:dir:`pytooling:zoom-box` (:class:`~pyTooling.Sphinx.ZoomBox.ZoomBox`) are registered by :func:`setup`.
 	The domain keeps no data: it has no objects to refer to.
 	"""
 
@@ -1083,6 +1097,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	from pyTooling.Sphinx.UnittestPages     import UnittestReportPages
 	from pyTooling.Sphinx.Workaround        import FixLatexTableWidths
 	from pyTooling.Sphinx.XMLSchemaGraph    import XMLSchemaGraph
+	from pyTooling.Sphinx.ZoomBox           import ZoomBox
 
 	for roleName in STYLE_ROLES:
 		sphinx.add_role(roleName, styleRole)
@@ -1126,6 +1141,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 
 	sphinx.add_domain(PyToolingDomain)
 	sphinx.add_directive_to_domain(PyToolingDomain.name, "canvas", Canvas)
+	sphinx.add_directive_to_domain(PyToolingDomain.name, "zoom-box", ZoomBox)
 
 	for registeredNode in NODES:
 		if "latex" in registeredNode:

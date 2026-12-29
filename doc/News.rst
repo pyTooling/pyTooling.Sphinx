@@ -24,6 +24,10 @@ Version 1.x (2026)
      other extensions: ``PictureFormat`` for ``:format:``, and ``LegendPosition`` for ``:legend:`` with the four
      corners as new positions.
 
+   * Directive :ref:`pytooling:zoom-box <DIR/ZoomBox>` puts any content into a box, which a reader of the HTML page
+     zooms and moves, e.g. a large drawing or table: with buttons, mouse, keyboard or touch screen, in full size, and
+     with an overview.
+
    .. rubric:: Changes
 
    * pyTooling 10.10 is required.
