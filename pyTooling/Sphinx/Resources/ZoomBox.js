@@ -65,7 +65,11 @@
     restore:  "M5 5v5h5M5.5 10a7.5 7.5 0 1 1-1 4",
     overview: "M4 5h16v14H4zM12 12h8v7h-8z",
     columns:  "M3 5v14M21 5v14M6 12h12M9 9l-3 3 3 3M15 9l3 3-3 3",
-    rows:     "M5 3h14M5 21h14M12 6v12M9 9l3-3 3 3M9 15l3 3 3-3"
+    rows:     "M5 3h14M5 21h14M12 6v12M9 9l3-3 3 3M9 15l3 3 3-3",
+    header:   "M4 4h16v16H4zM4 6.5h16M4 9h16",
+    footer:   "M4 4h16v16H4zM4 15h16M4 17.5h16",
+    first:    "M4 4h16v16H4zM6.5 4v16M9 4v16",
+    last:     "M4 4h16v16H4zM15 4v16M17.5 4v16"
   };
 
   /* The buttons, row by row: name of the icon, title, and what a click does. */
@@ -74,7 +78,7 @@
     ["up",       "Slide up (\u2191)",       (box) => box.slide(0, 1)],
     ["zoomIn",   "Zoom in (+)",        (box) => box.zoom(ZOOM_STEP)],
     ["left",     "Slide left (\u2190)",     (box) => box.slide(1, 0)],
-    ["restore",  "Restore (0)",        (box) => box.restore()],
+    ["restore",  "Restore (0)",        (box) => box.reset()],
     ["right",    "Slide right (\u2192)",    (box) => box.slide(-1, 0)],
     ["overview", "Overview (o)",       (box) => box.toggleOverview()],
     ["down",     "Slide down (\u2193)",     (box) => box.slide(0, -1)],
@@ -87,16 +91,25 @@
     ["rows",    "Fit all rows (r)",    (box) => box.fit("rows")]
   ];
 
+  /* The buttons switching the sticky parts of a table, by the part's name. Only the parts a table has get a button. */
+  const STICKY_BUTTONS = [
+    ["header", "Sticky header rows",   (box) => box.toggleSticky("header")],
+    ["footer", "Sticky last rows",     (box) => box.toggleSticky("footer")],
+    ["first",  "Sticky left columns",  (box) => box.toggleSticky("first")],
+    ["last",   "Sticky right columns", (box) => box.toggleSticky("last")]
+  ];
+
   /* The buttons of a limited content in one row: above the view, as they would always cover the same part of it. */
   const ROW = [
-    "restore", "zoomOut", "zoomIn", "columns", "rows", "left", "right", "up", "down", "overview", "enlarge"
+    "restore", "zoomOut", "zoomIn", "columns", "rows", "header", "footer", "first", "last", "left", "right", "up",
+    "down", "overview", "enlarge"
   ];
 
   /* The keys, while the view has the focus. */
   const KEYS = {
     "f":          (box) => box.toggleFullSize(),
     "o":          (box) => box.toggleOverview(),
-    "0":          (box) => box.restore(),
+    "0":          (box) => box.reset(),
     "+":          (box) => box.zoom(ZOOM_STEP),
     "-":          (box) => box.zoom(1 / ZOOM_STEP),
     "ArrowUp":    (box) => box.slide(0, 1),
@@ -126,44 +139,87 @@
       + `stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name]}"/></svg>`;
   }
 
-  /* The sticky parts of a table: the header rows, unless the table has the class 'no-sticky-header', the last rows with
-     the class 'sticky-footer', and the first columns with the class 'sticky-columns'. A number behind the class, like
-     'sticky-footer-2', is the number of rows or columns. They stay at the view's edges, while the table is moved. */
+  /* The sticky parts of a table, which stay at the view's edges, while the table is moved:
+
+     header - the header rows, unless the table has the class 'no-sticky-header',
+     footer - the last rows with the class 'sticky-footer',
+     first  - the columns at the left with the class 'sticky-columns',
+     last   - the columns at the right with the class 'sticky-right-columns'.
+
+     A number behind the class, like 'sticky-footer-2', is the number of rows or columns. The reader switches each part
+     off and on again. */
   class StickyParts {
     constructor(table, content) {
       const rows =        table.tBodies.length > 0 ? [...table.tBodies[table.tBodies.length - 1].rows] : [];
       const footerCount = this.countOf(table, "sticky-footer");
+      const cells =       this.cellsOf(table);
+      const columnCount = Math.max(0, ...cells.map(({end}) => end));
+      const firstEnd =    this.countOf(table, "sticky-columns");
+      const lastStart =   Math.max(columnCount - this.countOf(table, "sticky-right-columns"), firstEnd);
 
-      this.table =   table;
-      this.content = content;
-      this.header =  table.classList.contains("no-sticky-header") ? null : table.tHead;
-      this.footer =  footerCount > 0 && footerCount < rows.length ? rows.slice(-footerCount) : [];
-      this.columns = this.cellsOf(table, this.countOf(table, "sticky-columns"));
+      this.elements = {
+        header: table.tHead === null ? [] : [table.tHead],
+        footer: footerCount > 0 && footerCount < rows.length ? rows.slice(-footerCount) : [],
+        first:  cells.filter(({end}) => end <= firstEnd).map(({cell}) => cell),
+        last:   cells.filter(({start}) => start >= lastStart).map(({cell}) => cell)
+      };
+      this.isSticky =        {};  /* The state of each part, by its name. */
+      this.hasStickyHeader = !table.classList.contains("no-sticky-header");
 
-      this.header?.classList.add("pytooling-zoom-sticky");
-      this.footer[0]?.classList.add("pytooling-zoom-sticky-footer");
       /* An upper row lies above the lower ones, as one of its cells can span them. */
-      for (const [index, row] of this.footer.entries()) {
-        row.classList.add("pytooling-zoom-sticky");
-        row.style.zIndex = 1 + this.footer.length - index;
-      }
-      for (const cell of this.columns) {
-        cell.classList.add("pytooling-zoom-sticky-cell");
+      for (const [index, row] of this.elements.footer.entries()) {
+        row.style.zIndex = 1 + this.elements.footer.length - index;
       }
 
       /* Position of the table in the content, and the sizes, all at scale 1. */
       const contentRectangle = content.getBoundingClientRect();
       const tableRectangle =   table.getBoundingClientRect();
-      this.left =         tableRectangle.left - contentRectangle.left;
-      this.top =          tableRectangle.top - contentRectangle.top;
-      this.width =        table.offsetWidth;
-      this.height =       table.offsetHeight;
-      this.headerHeight = this.header?.offsetHeight ?? 0;
-      this.footerHeight = this.footer.reduce((sum, row) => sum + row.offsetHeight, 0);
-      const rightEdges =  this.columns.map((cell) => cell.getBoundingClientRect().right - tableRectangle.left);
-      this.columnsWidth = Math.max(0, ...rightEdges);
-      for (const [index, cell] of this.columns.entries()) {
-        cell.classList.toggle("pytooling-zoom-sticky-edge", rightEdges[index] > this.columnsWidth - 1);
+      const rightEdges =       this.elements.first.map((cell) => cell.getBoundingClientRect().right);
+      const leftEdges =        this.elements.last.map((cell) => cell.getBoundingClientRect().left);
+      const firstEdge =        Math.max(tableRectangle.left, ...rightEdges);
+      const lastEdge =         Math.min(tableRectangle.right, ...leftEdges);
+      this.left =   tableRectangle.left - contentRectangle.left;
+      this.top =    tableRectangle.top - contentRectangle.top;
+      this.width =  table.offsetWidth;
+      this.height = table.offsetHeight;
+      this.sizes =  {
+        header: table.tHead?.offsetHeight ?? 0,
+        footer: this.elements.footer.reduce((sum, row) => sum + row.offsetHeight, 0),
+        first:  firstEdge - tableRectangle.left,
+        last:   tableRectangle.right - lastEdge
+      };
+
+      /* The cells beside the moving part of the table. */
+      for (const [index, cell] of this.elements.first.entries()) {
+        cell.classList.toggle("pytooling-zoom-sticky-first", rightEdges[index] > firstEdge - 1);
+      }
+      for (const [index, cell] of this.elements.last.entries()) {
+        cell.classList.toggle("pytooling-zoom-sticky-last", leftEdges[index] < lastEdge + 1);
+      }
+    }
+
+    /* A part exists, if the table has a header, or if the writer marked the rows or columns. */
+    has(name) {
+      return this.elements[name].length > 0;
+    }
+
+    /* The state set by the writer. */
+    reset() {
+      for (const name of Object.keys(this.elements)) {
+        this.set(name, name !== "header" || this.hasStickyHeader);
+      }
+    }
+
+    set(name, isSticky) {
+      const isRow =     name === "header" || name === "footer";
+      const className = isRow ? "pytooling-zoom-sticky" : "pytooling-zoom-sticky-cell";
+
+      this.isSticky[name] = isSticky && this.has(name);
+      for (const element of this.elements[name]) {
+        element.classList.toggle(className, this.isSticky[name]);
+      }
+      if (name === "footer") {
+        this.elements.footer[0]?.classList.toggle("pytooling-zoom-sticky-footer", this.isSticky.footer);
       }
     }
 
@@ -179,9 +235,9 @@
       return 0;
     }
 
-    /* The cells in the first columns of all rows. A cell can span columns, and rows, in which the following cells are
-       further to the right. A cell reaching beyond the first columns isn't sticky. */
-    cellsOf(table, count) {
+    /* The cells of all rows, each with its first column and the column behind its last one. A cell can span columns,
+       and rows, in which the following cells are further to the right. */
+    cellsOf(table) {
       const cells = [];
       for (const section of [table.tHead, ...table.tBodies, table.tFoot]) {
         const spans = [];  /* Number of further rows, in which a cell above covers the column. */
@@ -196,10 +252,8 @@
               spans[column + i] = cell.rowSpan - 1;
             }
 
+            cells.push({cell, start: column, end: column + cell.colSpan});
             column += cell.colSpan;
-            if (column <= count) {
-              cells.push(cell);
-            }
           }
 
           for (; column < spans.length; column++) {
@@ -211,28 +265,29 @@
       return cells;
     }
 
-    /* Move the parts to the edges of the view, whose size and position are given in the content's coordinates. */
-    show(left, top, width, height) {
-      const fitsRows =    this.headerHeight + this.footerHeight <= height * STICKY_PART;
-      const fitsColumns = this.columnsWidth <= width * STICKY_PART;
-      const lastY =       this.height - this.headerHeight - this.footerHeight;
-      const y =           fitsRows ? limit(top - this.top, 0, lastY) : 0;
-      const x =           fitsColumns ? limit(left - this.left, 0, this.width - this.columnsWidth) : 0;
-      const footerY =     fitsRows ? limit(top + height - this.top - this.height, -lastY, 0) : 0;
-
-      this.move(this.header, 0, y);
-      for (const row of this.footer) {
-        this.move(row, 0, footerY);
-      }
-      for (const cell of this.columns) {
-        this.move(cell, x, 0);
-      }
+    /* Size of a part, which is switched on. */
+    sizeOf(name) {
+      return this.isSticky[name] ? this.sizes[name] : 0;
     }
 
-    move(element, x, y) {
-      if (element !== null) {
-        element.style.transform = x === 0 && y === 0 ? "" : `translate(${x}px, ${y}px)`;
-        element.classList.toggle("is-moved", x !== 0 || y !== 0);
+    /* Move the parts to the edges of the view, whose size and position are given in the content's coordinates. */
+    show(left, top, width, height) {
+      const stickyHeight = this.sizeOf("header") + this.sizeOf("footer");
+      const stickyWidth =  this.sizeOf("first") + this.sizeOf("last");
+      const restHeight =   stickyHeight <= height * STICKY_PART ? this.height - stickyHeight : 0;
+      const restWidth =    stickyWidth <= width * STICKY_PART ? this.width - stickyWidth : 0;
+
+      this.move("header", 0, limit(top - this.top, 0, restHeight));
+      this.move("footer", 0, limit(top + height - this.top - this.height, -restHeight, 0));
+      this.move("first", limit(left - this.left, 0, restWidth), 0);
+      this.move("last", limit(left + width - this.left - this.width, -restWidth, 0), 0);
+    }
+
+    move(name, x, y) {
+      const isMoved = this.isSticky[name] && (x !== 0 || y !== 0);
+      for (const element of this.elements[name]) {
+        element.style.transform = isMoved ? `translate(${x}px, ${y}px)` : "";
+        element.classList.toggle("is-moved", isMoved);
       }
     }
   }
@@ -274,17 +329,18 @@
         this.element.style.setProperty("--pyTooling-zoom-height", `${height}px`);
       }
 
+      this.tables = [...this.content.querySelectorAll("table")].map((table) => new StickyParts(table, this.content));
       this.addButtons();
       this.addOverview();
       this.addListeners();
-      this.tables = [...this.content.querySelectorAll("table")].map((table) => new StickyParts(table, this.content));
       this.viewWidth =  this.view.clientWidth;
       this.viewHeight = this.view.clientHeight;
-      this.restore();
+      this.reset();
     }
 
     addButtons() {
-      const buttons = this.isLimited ? [...BUTTONS, ...FIT_BUTTONS] : [...BUTTONS];
+      const sticky =  STICKY_BUTTONS.filter(([name]) => this.tables.some((table) => table.has(name)));
+      const buttons = this.isLimited ? [...BUTTONS, ...FIT_BUTTONS, ...sticky] : [...BUTTONS];
       this.bar =      createElement("div", "pytooling-zoom-buttons", this.element);
       if (this.isLimited) {
         buttons.sort(([first], [second]) => ROW.indexOf(first) - ROW.indexOf(second));
@@ -527,15 +583,25 @@
       return Math.min(largest, this.viewWidth / this.width, this.viewHeight / this.height);
     }
 
+    /* The state at the start, also of the sticky parts and the overview. */
+    reset() {
+      this.overviewX =     0;
+      this.overviewY =     0;
+      this.overviewState = this.element.dataset.overview === "hidden" ? false : null;
+      for (const table of this.tables) {
+        table.reset();
+      }
+
+      this.restore();
+    }
+
+    /* The scale and the position at the start. */
     restore() {
       this.scale = this.isLimited ? 1 : this.wholeScale();
       this.x =     this.isLimited ? 0 : (this.viewWidth - this.width * this.scale) / 2;
       this.y =     this.isLimited ? 0 : (this.viewHeight - this.height * this.scale) / 2;
-      this.isUntouched =   true;
-      this.fitted =        null;
-      this.overviewX =     0;
-      this.overviewY =     0;
-      this.overviewState = this.element.dataset.overview === "hidden" ? false : null;
+      this.isUntouched = true;
+      this.fitted =      null;
       this.show();
     }
 
@@ -587,6 +653,19 @@
 
     toggleOverview() {
       this.overviewState = !this.isOverviewShown();
+      this.show();
+    }
+
+    isStickyShown(name) {
+      return this.tables.some((table) => table.isSticky[name]);
+    }
+
+    toggleSticky(name) {
+      const isSticky = !this.isStickyShown(name);
+      for (const table of this.tables) {
+        table.set(name, isSticky);
+      }
+
       this.show();
     }
 
@@ -675,6 +754,10 @@
         table.show(
           -this.x / this.scale, -this.y / this.scale, this.viewWidth / this.scale, this.viewHeight / this.scale
         );
+      }
+
+      for (const [name] of STICKY_BUTTONS) {
+        this.buttons[name]?.setAttribute("aria-pressed", this.isStickyShown(name));
       }
 
       const isShown = this.isOverviewShown();

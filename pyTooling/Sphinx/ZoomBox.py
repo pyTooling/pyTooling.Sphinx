@@ -126,9 +126,9 @@ class ZoomBox(BaseDirective):
 	content is laid out in, ``:hide-overview:`` hides the overview at first, ``:caption:`` writes a caption below the box,
 	and ``:name:`` makes the box - or its figure - a target.
 
-	``:sticky-footer:`` and ``:sticky-columns:`` keep the last rows and the first columns of a table in view,
-	``:no-sticky-header:`` lets its header rows move. They are written as CSS classes of the table, unless the table has
-	such a class itself.
+	``:sticky-footer:``, ``:sticky-columns:`` and ``:sticky-right-columns:`` keep the last rows, the columns at the left
+	and the columns at the right of a table in view, ``:no-sticky-header:`` lets its header rows move. They are written as
+	CSS classes of the table, unless the table has such a class itself.
 	"""
 
 	directiveName: str = "pytooling:zoom-box"  #: Name the directive is invoked by.
@@ -141,15 +141,16 @@ class ZoomBox(BaseDirective):
 	# spelling of this override a conflict with one of them
 	#: Mapping of option names to validator functions.
 	option_spec: ClassVar[dict[str, Any]] = {  # type: ignore[misc]
-		"caption":          strip,
-		"name":             strip,
-		"movement":         Movement.Parse,
-		"height":           cssLength,
-		"width":            cssLength,
-		"hide-overview":    directives.flag,
-		"no-sticky-header": directives.flag,
-		"sticky-footer":    stickyCount,
-		"sticky-columns":   stickyCount,
+		"caption":              strip,
+		"name":                 strip,
+		"movement":             Movement.Parse,
+		"height":               cssLength,
+		"width":                cssLength,
+		"hide-overview":        directives.flag,
+		"no-sticky-header":     directives.flag,
+		"sticky-footer":        stickyCount,
+		"sticky-columns":       stickyCount,
+		"sticky-right-columns": stickyCount,
 	}
 
 	def run(self) -> list[nodes.Node]:
@@ -199,9 +200,10 @@ class ZoomBox(BaseDirective):
 		:param tables: The tables in the box.
 		"""
 		for option, name in (
-			("no-sticky-header", "sticky-header"),
-			("sticky-footer",    "sticky-footer"),
-			("sticky-columns",   "sticky-columns")
+			("no-sticky-header",     "sticky-header"),
+			("sticky-footer",        "sticky-footer"),
+			("sticky-columns",       "sticky-columns"),
+			("sticky-right-columns", "sticky-right-columns")
 		):
 			if option not in self.options:
 				continue

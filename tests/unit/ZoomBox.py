@@ -201,11 +201,12 @@ class Rendering(Project):
 	@testcase("Sticky rows and columns")
 	def Sticky(self) -> None:
 		"""The options become CSS classes of each table in the box, unless the table has such a class itself."""
-		options = "   :sticky-footer: 2\n   :sticky-columns:\n   :no-sticky-header:\n"
+		options = "   :sticky-footer: 2\n   :sticky-columns:\n   :sticky-right-columns: 3\n   :no-sticky-header:\n"
 		for cssClass, expected in (
-			("wide",            ("wide", "no-sticky-header", "sticky-footer-2", "sticky-columns-1")),
-			("sticky-footer",   ("sticky-footer", "no-sticky-header", "sticky-columns-1")),
-			("sticky-header",   ("sticky-header", "sticky-footer-2", "sticky-columns-1"))
+			("wide",           ("wide", "no-sticky-header", "sticky-footer-2", "sticky-columns-1", "sticky-right-columns-3")),
+			("sticky-footer",  ("sticky-footer", "no-sticky-header", "sticky-columns-1", "sticky-right-columns-3")),
+			("sticky-header",  ("sticky-header", "sticky-footer-2", "sticky-columns-1", "sticky-right-columns-3")),
+			("sticky-columns", ("sticky-columns", "no-sticky-header", "sticky-footer-2", "sticky-right-columns-3"))
 		):
 			with self.subTest(cssClass=cssClass):
 				self._build(self._document(f".. csv-table::\n   :class: {cssClass}\n\n   a, b\n   c, d\n", options))

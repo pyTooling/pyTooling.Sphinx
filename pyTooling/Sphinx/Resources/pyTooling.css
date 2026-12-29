@@ -1445,6 +1445,7 @@ div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons {
   position: static;
   order: -1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   padding: 3px;
@@ -1458,8 +1459,7 @@ div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons > div.p
   background: none;
 }
 
-/* The sticky rows and columns of a table lie above the other cells, so they need a background. The borders of a table
-   belong to the table, not to its cells, so a moved part draws its own. */
+/* The sticky rows and columns of a table lie above the other cells, so they need a background. */
 .pytooling-zoom-content .pytooling-zoom-sticky,
 .pytooling-zoom-content .pytooling-zoom-sticky-cell {
   position: relative;
@@ -1476,23 +1476,37 @@ div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons > div.p
 .pytooling-zoom-content thead.pytooling-zoom-sticky.is-moved {
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
 }
-.pytooling-zoom-content tr.pytooling-zoom-sticky.is-moved {
-  /* Covers a gap of a pixel at the view's edge. */
-  box-shadow: 0 2px 0 var(--pyTooling-zoom-sticky-background);
-}
 .pytooling-zoom-content tr.pytooling-zoom-sticky-footer.is-moved {
-  box-shadow: 0 2px 0 var(--pyTooling-zoom-sticky-background), 0 -2px 4px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.25);
 }
-/* Covers the gap between two moved cells. A shadow has no effect on a cell, if the table's borders are collapsed. */
+
+/* The collapsed borders of a table belong to the table: a cell's background ends at them, and a cell has no shadow. So
+   a moved cell covers them, else the cells behind it shine through. */
+.pytooling-zoom-content thead.pytooling-zoom-sticky.is-moved > tr > *,
+.pytooling-zoom-content tr.pytooling-zoom-sticky.is-moved > * {
+  position: relative;
+  isolation: isolate;
+}
+.pytooling-zoom-content thead.pytooling-zoom-sticky.is-moved > tr > *::before,
+.pytooling-zoom-content tr.pytooling-zoom-sticky.is-moved > *::before,
 .pytooling-zoom-content .pytooling-zoom-sticky-cell.is-moved::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 0 -1px;
+  inset: -1px 0;
   background-color: var(--pyTooling-zoom-sticky-background);
 }
-.pytooling-zoom-content .pytooling-zoom-sticky-edge.is-moved::before {
+.pytooling-zoom-content .pytooling-zoom-sticky-cell.is-moved::before {
+  inset: 0 -1px;
+}
+.pytooling-zoom-content .pytooling-zoom-sticky.is-moved .pytooling-zoom-sticky-cell.is-moved::before {
+  inset: -1px;
+}
+.pytooling-zoom-content .pytooling-zoom-sticky-first.is-moved::before {
   border-right: 1px solid #b5bac5;
+}
+.pytooling-zoom-content .pytooling-zoom-sticky-last.is-moved::before {
+  border-left: 1px solid #b5bac5;
 }
 
 div.pytooling-zoom-overview {

@@ -83,6 +83,10 @@ Zooming and Moving
      - arrows between two lines
      -
      - :kbd:`c`, :kbd:`r`
+   * - Switch :ref:`sticky rows and columns <DIR/ZoomBox/Sticky>` of a table off and on
+     - table with a marked edge
+     -
+     -
    * - Restore the start
      - round arrow
      -
@@ -137,7 +141,7 @@ sticky, either by options of the box, or by CSS classes of the table:
 
 .. list-table::
    :header-rows: 1
-   :widths: 25 25 50
+   :widths: 30 30 40
 
    * - Option of the box
      - Class of the table
@@ -151,6 +155,9 @@ sticky, either by options of the box, or by CSS classes of the table:
    * - ``:sticky-columns:``, ``:sticky-columns: 2``
      - ``sticky-columns``, ``sticky-columns-2``
      - The first column, or the first two columns from the left, stay at the left edge.
+   * - ``:sticky-right-columns:``, ``:sticky-right-columns: 2``
+     - ``sticky-right-columns``, ``sticky-right-columns-2``
+     - The last column, or the last two columns, stay at the right edge, e.g. a total of each row.
 
 .. code-block:: ReST
 
@@ -166,10 +173,14 @@ sticky, either by options of the box, or by CSS classes of the table:
 An option applies to each table in the box. A class of a table has priority, so two tables in one box can differ. If the
 box has option ``:no-sticky-header:``, class ``sticky-header`` keeps the header of one table in view.
 
+A reader switches each sticky part of a table off and on again by its button, which is highlighted, while the part is
+sticky. There's a button only for the parts, which the table has. Restoring the start restores these states, too.
+
 ReStructuredText can give a class to a table, but not to one of its rows, so the rows are counted. A cell, which spans
 into the next column behind the sticky ones, moves with the table.
 
-If the sticky rows would cover more than half of the box, they move with the table; the same goes for the columns.
+If the sticky rows would cover more than half of the box, they move with the table; the same goes for the columns. Then,
+a reader can switch off one of the two sides.
 
 
 .. _DIR/ZoomBox/Output:
@@ -236,3 +247,7 @@ Options
    .. rst:directive:option:: sticky-columns: <number>
 
       The number of first columns of a table staying at the left edge. Without a value: ``1``.
+
+   .. rst:directive:option:: sticky-right-columns: <number>
+
+      The number of last columns of a table staying at the right edge. Without a value: ``1``.

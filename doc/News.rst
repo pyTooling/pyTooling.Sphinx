@@ -31,7 +31,8 @@ Version 1.x (2026)
 
    * Directive :ref:`pytooling:zoom-box <DIR/ZoomBox>` puts any content into a box, which a reader of the HTML page
      zooms and moves, e.g. a large drawing or table: with buttons, mouse, keyboard or touch screen, in full size, and
-     with an overview. The header rows of a table are sticky; its last rows and first columns can be sticky.
+     with an overview. The header rows of a table are sticky; its last rows, and columns at the left and
+     the right can be sticky. A reader switches them off and on.
 
    .. rubric:: Changes
 
