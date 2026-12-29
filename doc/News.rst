@@ -10,6 +10,13 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.5.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.5.0>`
+
+   .. rubric:: New Features
+
+   * Module :mod:`pyTooling.Sphinx.SchemaModel` holds the types of a schema, independent of the schema language:
+     attributes, elements, sequences, choices, enumerations, restrictions and base types.
+
 .. topic:: :gh:`v1.4.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.4.0>`
 
    .. rubric:: New Features
