@@ -512,6 +512,7 @@ class SchemaDiagram(SchemaGraph):
 			self.options.get("format", DrawingFormat.DEFAULT),
 			self.options.get("alt", f"Diagram of {schemaFile.name}"),
 			location=self.get_location(),
+			cacheDirectory=Path(self.env.doctreedir),
 			text="\n".join(lines)
 		)
 
