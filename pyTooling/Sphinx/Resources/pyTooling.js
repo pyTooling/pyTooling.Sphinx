@@ -1,3 +1,6 @@
+/* Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany
+   SPDX-License-Identifier: Apache-2.0 */
+
 /* Script of pyTooling.Sphinx: the copy buttons of the 'unicode-table' directive.
 
    A copy button is a '<button class="pytooling-copy">', whose attribute 'data-copy' holds the text it copies. A click

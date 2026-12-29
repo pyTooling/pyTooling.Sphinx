@@ -134,6 +134,8 @@ Roles and Directives
 :ref:`pytooling:canvas <DIR/Canvas>`
   |rarr| A drawing built by Python code with pyTooling's 2D drawing model: an SVG image in HTML, a PDF document in
   LaTeX (extra ``canvas``).
+:ref:`pytooling:zoom-box <DIR/ZoomBox>`
+  |rarr| A box around any content, e.g. a large drawing or table, which a reader of the HTML page zooms and moves.
 
 .. rubric:: Links
 
@@ -222,6 +224,7 @@ License
    Directives/UnicodeTable
    Directives/Abbreviations
    Directives/Canvas
+   Directives/ZoomBox
 
 .. toctree::
    :caption: Reports

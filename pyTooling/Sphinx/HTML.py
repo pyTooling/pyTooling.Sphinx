@@ -44,7 +44,8 @@ from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescr
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
                                   TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, \
-                                  OverrideJustification, OverrideNote, CanvasDrawing, visitFunc, departFunc
+                                  OverrideJustification, OverrideNote, CanvasDrawing, ZoomContainer, visitFunc, \
+                                  departFunc
 
 
 __all__ = [
@@ -52,7 +53,7 @@ __all__ = [
 	"translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation", "translateCoverageListing",
 	"translateDocCoverageListing", "translateCopyButton", "translateEmoji", "translateTaskListCheckbox",
 	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateLicenseFinding",
-	"translateOverrideJustification", "translateCanvasDrawing", "COPY_ICONS"
+	"translateOverrideJustification", "translateCanvasDrawing", "translateZoomContainer", "COPY_ICONS"
 ]
 
 _SVG = (
@@ -844,3 +845,39 @@ def depart_CanvasDrawing(translator: HTML5Translator, node: CanvasDrawing) -> No
 
 translateCanvasDrawing: tuple[visitFunc, departFunc] = (visit_CanvasDrawing, depart_CanvasDrawing)
 """Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.CanvasDrawing` in HTML."""
+
+
+@export
+def visit_ZoomContainer(translator: HTML5Translator, node: ZoomContainer) -> None:
+	"""
+	Open a zoom box in HTML: the box, its view and the content, each a ``<div>``. The script :file:`ZoomBox.js` adds the
+	buttons and the overview.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The content of the box.
+	"""
+	attributes = {"data-movement": node["movement"]}
+	if not node["overview"]:
+		attributes["data-overview"] = "hidden"
+
+	style = "; ".join(f"--pyTooling-zoom-{name}: {node[name]}" for name in ("height", "width") if node[name] is not None)
+	if style != "":
+		attributes["style"] = style
+
+	translator.body.append(translator.starttag(node, "div", CLASS="pytooling-zoom", **attributes))
+	translator.body.append('<div class="pytooling-zoom-view">\n<div class="pytooling-zoom-content">\n')
+
+
+@export
+def depart_ZoomContainer(translator: HTML5Translator, node: ZoomContainer) -> None:
+	"""
+	Close a zoom box in HTML.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The content of the box.
+	"""
+	translator.body.append("</div>\n</div>\n</div>\n")
+
+
+translateZoomContainer: tuple[visitFunc, departFunc] = (visit_ZoomContainer, depart_ZoomContainer)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.ZoomContainer` in HTML."""

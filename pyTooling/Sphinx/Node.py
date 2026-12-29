@@ -319,3 +319,15 @@ class CanvasDrawing(nodes.General, nodes.Element):
 	``filePath`` the code and the path of the file of ``:file:`` (``None`` without it), ``margin`` the space around the
 	drawing, and ``alt`` the alternative text.
 	"""
+
+
+@export
+class ZoomContainer(nodes.container):
+	"""
+	The content of a ``pytooling:zoom-box`` directive (:class:`~pyTooling.Sphinx.ZoomBox.ZoomBox`), which a reader of the
+	HTML page zooms and moves. Every other format writes the content only.
+
+	Attribute ``movement`` says how far the content is moved: ``free`` or ``limited``. ``height`` is the box' height and
+	``width`` the width the content is laid out in, both as a length in CSS, or ``None``. ``overview`` states whether the
+	overview may be shown at first.
+	"""

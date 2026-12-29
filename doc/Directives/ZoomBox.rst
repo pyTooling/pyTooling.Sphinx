@@ -1,0 +1,177 @@
+.. _DIR/ZoomBox:
+
+pytooling:zoom-box
+##################
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      The ``pytooling:zoom-box`` directive of domain ``pytooling`` puts any content into a box, which a reader of the
+      HTML page zooms and moves: a drawing, a graph, an image or a table, which is larger than the page.
+
+      The box has buttons for full size, zoom, sliding in four directions, an overview of the whole content, and for
+      restoring the start. The mouse, the keyboard and a touch screen do the same.
+
+      The **options** add a caption and a target, set the box' height and the width of its content, and say how far the
+      content is moved.
+
+   .. grid-item::
+      :columns: 6
+
+      .. code-block:: ReST
+
+         .. pytooling:zoom-box::
+            :caption: Three circles.
+            :height:  260px
+
+            .. pytooling:canvas::
+
+               for index in range(3):
+                 Circle(
+                   Point2D(index * 150, index * 60), 120,
+                   stroke=Stroke(1, CurrentColor()),
+                   parent=canvas
+                 )
+
+This is how the example renders:
+
+.. pytooling:zoom-box::
+   :caption: Three circles.
+   :height:  260px
+
+   .. pytooling:canvas::
+
+      for index in range(3):
+        Circle(
+          Point2D(index * 150, index * 60), 120,
+          stroke=Stroke(1, CurrentColor()),
+          parent=canvas
+        )
+
+
+.. _DIR/ZoomBox/Usage:
+
+Zooming and Moving
+******************
+
+.. list-table::
+   :header-rows: 1
+
+   * - Action
+     - Button
+     - Mouse and touch screen
+     - Key
+   * - Move
+     - arrows
+     - Drag the content; with two fingers on a touch screen.
+     - arrows
+   * - Zoom
+     - ``+``, ``-``
+     - :kbd:`Ctrl` and the wheel, a double click (with :kbd:`Shift`: smaller), or two fingers.
+     - :kbd:`+`, :kbd:`-`
+   * - Full size
+     - corners of a square
+     - The wheel zooms without :kbd:`Ctrl`, and one finger moves the content.
+     - :kbd:`f`, back: :kbd:`Esc`
+   * - Overview
+     - small in a large rectangle
+     - Click or drag in the overview to show that part. Drag its top left corner to resize it.
+     - :kbd:`o`
+   * - Restore the start
+     - round arrow
+     -
+     - :kbd:`0`
+
+* The keys work, while the box has the focus: after a click into it, or by :kbd:`Tab`.
+* On a page, the wheel and a single finger scroll the page, also above a box.
+* The overview is shown, while a part of the content is outside of the box, until the reader hides it. Its button is
+  highlighted, while the overview is shown.
+* :kbd:`Shift` and dragging selects text.
+* Links in the content work.
+
+
+.. _DIR/ZoomBox/Movement:
+
+Diagrams and Tables
+*******************
+
+Option :rst:dir:`pytooling:zoom-box:movement` says how far the content is moved:
+
+``free``
+  |rarr| for a diagram: it can be moved partly out of the box. The box shows the whole diagram at first.
+``limited``
+  |rarr| for a table: its edges stay at the box' edges, so the box never shows an empty area, unless the table is
+  smaller than the box. The box shows the table's top left corner in its original size at first. The buttons are above
+  the table, so they don't cover its cells.
+``auto``
+  |rarr| ``limited``, if the content has a table, else ``free``. This is the default.
+
+.. pytooling:zoom-box::
+   :height: 200px
+
+   .. csv-table::
+      :header: "n", "n²", "n³", "n⁴", "n⁵", "n⁶", "n⁷", "n⁸", "n⁹", "n¹⁰", "n¹¹", "n¹²"
+
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096
+      3, 9, 27, 81, 243, 729, 2187, 6561, 19683, 59049, 177147, 531441
+      4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216
+      5, 25, 125, 625, 3125, 15625, 78125, 390625, 1953125, 9765625, 48828125, 244140625
+      6, 36, 216, 1296, 7776, 46656, 279936, 1679616, 10077696, 60466176, 362797056, 2176782336
+      7, 49, 343, 2401, 16807, 117649, 823543, 5764801, 40353607, 282475249, 1977326743, 13841287201
+
+
+.. _DIR/ZoomBox/Output:
+
+Output
+******
+
+HTML
+  |rarr| a ``<div>`` element with class ``pytooling-zoom``. The script :file:`ZoomBox.js` adds the buttons and the
+  overview; without JavaScript, the box is a scrollable area. Printed, the content has the page's width.
+other formats
+  |rarr| the content, as without the box. A caption makes it a figure.
+
+The colors, the border and the buttons' size are CSS custom properties, whose names start with ``--pyTooling-zoom-``.
+
+An SVG image of :mod:`sphinx.ext.graphviz` is a document of its own in the page: it's zoomed and moved, too, but its
+links don't work in a box.
+
+
+.. _DIR/ZoomBox/Options:
+
+Options
+*******
+
+.. rst:directive:: .. pytooling:zoom-box::
+
+   Puts the content into a box, which a reader zooms and moves.
+
+   .. rst:directive:option:: caption: <text>
+
+      A caption below the box, which becomes a figure. A box with a table has no caption, as LaTeX can't write a table
+      in a figure: use the title of the table.
+
+   .. rst:directive:option:: name: <label>
+
+      A target, which ``:ref:`` refers to: the figure, if a caption is given, else the box.
+
+   .. rst:directive:option:: movement: auto | free | limited
+
+      How far the content is moved (:ref:`DIR/ZoomBox/Movement`). Default: ``auto``.
+
+   .. rst:directive:option:: height: <length>
+
+      The height of the box, e.g. ``400px`` or ``50vh``; a number without a unit is in pixels. Default: as high as the
+      content, but from 200 to 480 pixels.
+
+   .. rst:directive:option:: width: <length>
+
+      The width the content is laid out in, e.g. for a table with long texts. Default: as wide as the content needs
+      without breaking a line.
+
+   .. rst:directive:option:: hide-overview
+
+      Hides the overview, until the reader shows it.
