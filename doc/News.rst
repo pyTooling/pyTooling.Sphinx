@@ -10,15 +10,14 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
-.. topic:: :gh:`v1.4.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.4.0>`
+.. topic:: :gh:`v1.4.0 - 29.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.4.0>`
 
    .. rubric:: New Features
 
    * Option ``:file:`` of :ref:`pytooling:canvas <DIR/Canvas>` names a Python file, whose code runs before the
-     content, e.g. an example module shown beside its drawing. The drawing's image is named by a hash of the file's code
-     too, and the document depends on the file: an incremental build draws a changed file's drawing again. A mistake in
-     the file's code is reported at the file's line (:ref:`Code from a File <DIR/Canvas/File>`). ``:show-code:`` shows
-     the file's code, too.
+     content, e.g. an example module shown beside its drawing. The document depends on the file: an incremental build
+     draws a changed file's drawing again. A mistake in the file's code is reported at the file's line
+     (:ref:`Code from a File <DIR/Canvas/File>`). ``:show-code:`` shows the file's code, too.
 
    * Option ``:format:`` of :ref:`pytooling:canvas <DIR/Canvas>` draws a PNG image. LaTeX puts a wide drawing on a
      landscape page; options ``:landscape:`` and ``:no-landscape:`` decide it.
