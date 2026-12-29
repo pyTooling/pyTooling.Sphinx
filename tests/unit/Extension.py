@@ -34,7 +34,7 @@ Unit tests for the Sphinx extension :mod:`pyTooling.Sphinx`, each built in a sma
 from io                            import StringIO
 from os                            import sep
 from pathlib                       import Path
-from re                            import search
+from re                            import findall, search
 from tempfile                      import TemporaryDirectory
 from textwrap                      import dedent
 from typing                        import Any, Optional as Nullable
@@ -423,6 +423,53 @@ class Rendering(Project):
 		self._build("Index\n#####\n")
 
 		self.assertFalse((self._path / "build" / "html" / f"{LATEX_PACKAGE}.sty").exists())
+
+
+@testsuite("Read the Docs style")
+class ReadTheDocsStyle(Project):
+	"""The stylesheet with the common look, which a configuration value switches on."""
+
+	def _Stylesheets(self) -> list[str]:
+		"""
+		Return the names of the stylesheets a page links.
+
+		:returns: The names without directory, hash and checksum, in the order of the page.
+		"""
+		links = findall(r'<link rel="stylesheet"[^>]* href="[^"]*/([^"/]+?)(?:\?[^"]*)?"', self._html("index"))
+		return [f"{name.split('.')[0]}.css" for name in links]
+
+	@testcase("Off by default")
+	def Default(self) -> None:
+		"""
+		Without the configuration value, the stylesheet is neither installed nor linked.
+
+		Builds a page and checks the linked stylesheets.
+		"""
+		self._build("Index\n#####\n")
+
+		self.assertEqual([], self._warningLines())
+		self.assertIn("pyTooling.css", self._Stylesheets())
+		self.assertNotIn("ReadTheDocs.css", self._Stylesheets())
+		self.assertEqual([], list((self._path / "build" / "html" / "_static").glob("ReadTheDocs.*.css")))
+
+	@testcase("Switched on")
+	def SwitchedOn(self) -> None:
+		"""
+		The stylesheet is linked behind the theme's one, and before the project's own, whose rules have priority.
+
+		Builds a page with the theme 'sphinx_rtd_theme' and a stylesheet of the project.
+		"""
+		(self._path / "src" / "_static").mkdir()
+		(self._path / "src" / "_static" / "override.css").write_text(":root {}\n", encoding="utf-8")
+		self._build(
+			"Index\n#####\n", html_theme="sphinx_rtd_theme", html_static_path=["_static"], html_css_files=["override.css"],
+			pyTooling_ReadTheDocsStyle=True
+		)
+
+		self.assertEqual([], self._warningLines())
+		order = [name for name in self._Stylesheets() if name in ("theme.css", "ReadTheDocs.css", "override.css")]
+		self.assertEqual(["theme.css", "ReadTheDocs.css", "override.css"], order)
+		self.assertEqual(1, len(list((self._path / "build" / "html" / "_static").glob("ReadTheDocs.*.css"))))
 
 
 @testsuite("LaTeX defaults")

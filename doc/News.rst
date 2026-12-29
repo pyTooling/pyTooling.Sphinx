@@ -47,6 +47,10 @@ Version 1.x (2026)
    * :class:`~pyTooling.Sphinx.SchemaGraph.SchemaDiagram` is the base-class of a directive drawing another schema
      language: it reads a schema into the model of :mod:`pyTooling.Sphinx.SchemaModel`.
 
+   * Configuration value ``pyTooling_ReadTheDocsStyle`` gives a documentation with the theme ``sphinx_rtd_theme`` the
+     common look of pyTooling's documentations (:ref:`STYLE/ReadTheDocs`). A project doesn't need a copy of the
+     stylesheet anymore.
+
    .. rubric:: Changes
 
    * pyTooling 10.11 is required.

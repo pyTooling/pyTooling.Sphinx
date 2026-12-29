@@ -143,6 +143,11 @@ Roles and Directives
   |rarr| In HTML, an icon behind each external link, chosen by its target: e.g. GitHub's mark, Python's logo, an
   envelope for an e-mail address.
 
+.. rubric:: Style
+
+:ref:`Read the Docs style <STYLE/ReadTheDocs>`
+  |rarr| The common look of pyTooling's documentations for the theme ``sphinx_rtd_theme``.
+
 
 .. _CONSUMERS:
 
@@ -235,10 +240,11 @@ License
    Directives/DocCoverage
 
 .. toctree::
-   :caption: Links
+   :caption: Links and Style
    :hidden:
 
    Links/External
+   Style/ReadTheDocs
 
 .. raw:: latex
 

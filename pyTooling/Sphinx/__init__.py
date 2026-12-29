@@ -183,11 +183,21 @@ from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, Tre
 
 
 __all__ = [
-	"STYLESHEET", "SCRIPT", "ZOOM_BOX_SCRIPT", "LATEX_PACKAGE", "SUBSTITUTIONS", "NODES", "LINE_ANCHOR", "REPORT_ROLES"
+	"STYLESHEET", "READ_THE_DOCS_STYLESHEET", "READ_THE_DOCS_CONFIG", "SCRIPT", "ZOOM_BOX_SCRIPT", "LATEX_PACKAGE",
+	"SUBSTITUTIONS", "NODES", "LINE_ANCHOR", "REPORT_ROLES"
 ]
 
 STYLESHEET = "pyTooling.css"
 """Name of the stylesheet, in :mod:`pyTooling.Sphinx.Resources`."""
+
+READ_THE_DOCS_STYLESHEET = "ReadTheDocs.css"
+"""
+Name of the stylesheet, in :mod:`pyTooling.Sphinx.Resources`: it has the common look of documentations using the Read
+the Docs theme.
+"""
+
+READ_THE_DOCS_CONFIG = "pyTooling_ReadTheDocsStyle"
+"""Name of the configuration value, which adds :data:`READ_THE_DOCS_STYLESHEET` to each page."""
 
 SCRIPT = "pyTooling.js"
 """
@@ -571,7 +581,7 @@ class BaseDirective(ObjectDescription[str]):
 @export
 def installStaticFiles(sphinx: Sphinx) -> None:
 	"""
-	Call-back for Sphinx' ``builder-inited`` event, writing the stylesheet and the scripts into the build and linking
+	Call-back for Sphinx' ``builder-inited`` event, writing the stylesheets and the scripts into the build and linking
 	them.
 
 	A file is named by the hash of its content, so a browser re-reads it when it changes and re-uses it when it doesn't.
@@ -583,11 +593,15 @@ def installStaticFiles(sphinx: Sphinx) -> None:
 	staticDirectory.mkdir(exist_ok=True)
 	sphinx.config.html_static_path.append(str(staticDirectory))
 
-	for resource, addFile in (
+	resources = [
 		(STYLESHEET,      sphinx.add_css_file),
 		(SCRIPT,          sphinx.add_js_file),
 		(ZOOM_BOX_SCRIPT, sphinx.add_js_file)
-	):
+	]
+	if getattr(sphinx.config, READ_THE_DOCS_CONFIG):
+		resources.append((READ_THE_DOCS_STYLESHEET, sphinx.add_css_file))
+
+	for resource, addFile in resources:
 		stem, _, suffix = resource.rpartition(".")
 		content = getResourceFile(SphinxResources, resource).read_text(encoding="utf-8")
 		digest = md5(content.encode("utf-8")).hexdigest()  # nosec B324 - a cache-busting name, not a signature
@@ -1194,6 +1208,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.add_config_value(f"{ABBREVIATION_PREFIX}_{configName}", default, rebuild, types)
 
 	sphinx.add_config_value(PROJECT_ROOT_CONFIG, None, "env", (str, Path))
+	sphinx.add_config_value(READ_THE_DOCS_CONFIG, False, "html", (bool, ))
 
 	sphinx.connect("config-inited", extendProlog)
 	sphinx.connect("config-inited", setLaTeXDefaults)
