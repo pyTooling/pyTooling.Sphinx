@@ -32,9 +32,9 @@
 Drawings of directives, also of other extensions: the transforms of a finished drawing, and the options these
 directives share.
 
-Every directive reads option ``:format:`` as :class:`DrawingFormat`, and option ``:legend:`` as :class:`LegendPosition`,
-so the options have the same values everywhere. A directive, whose legend can't be in a corner, reads the position by
-:func:`legendAboveOrBelow`.
+Every directive reads option ``:format:`` as :class:`DrawingFormat`, option ``:direction:`` as
+:class:`DiagramDirection`, and option ``:legend:`` as :class:`LegendPosition`, so the options have the same values
+everywhere. A directive, whose legend can't be in a corner, reads the position by :func:`legendAboveOrBelow`.
 
 A directive drawing with :mod:`pyTooling.Cartesian2D` - e.g. a graph laid out by :mod:`pyTooling.Graph.Layout` -
 returns a :class:`~pyTooling.Sphinx.Node.Drawing` created from its canvas. Its extension loads the extension
@@ -67,7 +67,7 @@ from __future__                        import annotations
 from hashlib                           import sha1
 from pathlib                           import Path
 from posixpath                         import join as joinPosixPath
-from typing                            import Any, Optional as Nullable
+from typing                            import TYPE_CHECKING, Any, Optional as Nullable
 
 from docutils                          import nodes
 from sphinx.builders                   import Builder
@@ -77,6 +77,9 @@ from sphinx.util.logging               import getLogger
 from pyTooling.Common                  import StringEnum
 from pyTooling.Decorators              import export
 from pyTooling.Sphinx.Node             import Drawing, Landscape
+
+if TYPE_CHECKING:
+	from pyTooling.Graph.Layout          import LayoutDirection
 
 
 __all__ = ["LINE_WIDTH", "MINIMUM_SCALE"]
@@ -104,6 +107,33 @@ class DrawingFormat(StringEnum):
 	SVG =    "svg"     #: SVG, for every builder.
 
 	DEFAULT = Auto     #: An option without a value picks the format per builder.
+
+
+@export
+class DiagramDirection(StringEnum):
+	"""
+	The direction, in which the edges of a diagram point, as a directive's option ``:direction:`` states it.
+
+	A directive, whose diagram has another direction by default, handles a missing option itself.
+	"""
+
+	TopToBottom = "top-to-bottom"  #: Edges point downwards.
+	BottomToTop = "bottom-to-top"  #: Edges point upwards.
+	LeftToRight = "left-to-right"  #: Edges point to the right.
+	RightToLeft = "right-to-left"  #: Edges point to the left.
+
+	DEFAULT =     TopToBottom      #: An option without a value draws the diagram downwards, which fits a page.
+
+	def ToLayoutDirection(self) -> LayoutDirection:
+		"""
+		Return the direction for a graph layout of pyTooling.
+
+		:returns: The layout direction of the same name.
+		"""
+		# imported here, as this module is imported by projects without a graph, too
+		from pyTooling.Graph.Layout import LayoutDirection
+
+		return LayoutDirection[self.name]
 
 
 @export

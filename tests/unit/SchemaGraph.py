@@ -35,8 +35,7 @@ Unit tests for the language-neutral half of the schema graphs: the graph of a sc
 from textwrap                       import dedent
 
 from pyTooling.Sphinx.SchemaDrawing import SimpleTypes
-from pyTooling.Sphinx.SchemaGraph   import DotGraph, SchemaDirection, SchemaDiagram, createSchemaGraph, \
-                                           parseTypeNames, selectTypes
+from pyTooling.Sphinx.SchemaGraph   import DotGraph, SchemaDiagram, createSchemaGraph, parseTypeNames, selectTypes
 from pyTooling.Sphinx.SchemaModel   import DerivationKind, MemberKind, Schema, SchemaMember, SchemaType, TypeKind
 from pyTooling.Testing              import Testcase, testsuite, testcase
 
@@ -274,9 +273,9 @@ class SchemaGraphs(Testcase):
 	@testcase("Base-class")
 	def BaseClass(self) -> None:
 		"""
-		A directive has to override the reading of its schema, and draws downwards by default.
+		A directive has to override the reading of its schema.
 
-		Calls the base-class' method, and parses an empty direction.
+		Calls the base-class' method and checks the exception.
 		"""
 		class Diagram(SchemaDiagram):
 			"""A directive not reading its schema."""
@@ -287,4 +286,3 @@ class SchemaGraphs(Testcase):
 			Diagram._ReadSchema(None)
 
 		self.assertEqual("diagram: '_ReadSchema' is not implemented.", str(context.exception))
-		self.assertIs(SchemaDirection.TopToBottom, SchemaDirection.Parse(None))

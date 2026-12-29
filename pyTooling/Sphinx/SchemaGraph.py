@@ -61,14 +61,14 @@ from docutils.parsers.rst           import directives
 from sphinx.ext.graphviz            import figure_wrapper, graphviz
 from sphinx.util.logging            import getLogger
 
-from pyTooling.Common               import StringEnum, getFullyQualifiedName, getResourceFile, getTypeName
+from pyTooling.Common               import getFullyQualifiedName, getResourceFile, getTypeName
 from pyTooling.Decorators           import export
 from pyTooling.Exceptions           import ToolingException
 from pyTooling.Graph                import Graph as DirectedGraph, Vertex
 from pyTooling.Graph.GraphViz       import AttributeValue, Graph, Node, RecordField, RecordLabel
-from pyTooling.Graph.Layout         import LayoutDirection, collectNeighbourhood
+from pyTooling.Graph.Layout         import collectNeighbourhood
 from pyTooling.Sphinx               import BaseDirective, SphinxExtensionError, strip
-from pyTooling.Sphinx.Drawing       import DrawingFormat
+from pyTooling.Sphinx.Drawing       import DiagramDirection, DrawingFormat
 from pyTooling.Sphinx.Node          import Drawing
 from pyTooling.Sphinx.SchemaDrawing import SchemaBox, SchemaGraphBuilder, SchemaRow, SimpleTypes
 from pyTooling.Sphinx.SchemaModel   import Schema
@@ -258,16 +258,6 @@ class SchemaGraph(BaseDirective):
 
 
 @export
-class SchemaDirection(StringEnum):
-	"""The direction, in which the edges of a schema's graph point, as option ``:direction:`` states it."""
-
-	TopToBottom = "top-to-bottom"  #: A referred type is below the types using it.
-	LeftToRight = "left-to-right"  #: A referred type is right of the types using it.
-
-	DEFAULT = TopToBottom          #: Without a value, the graph is drawn downwards.
-
-
-@export
 def parseTypeNames(option: Nullable[str]) -> list[str]:
 	"""
 	Option converter reading names of types, separated by commas or white space.
@@ -435,8 +425,9 @@ class SchemaDiagram(SchemaGraph):
 
 	``:start:`` names the types drawn with the types they refer to, and ``:depth:`` limits how far references are
 	followed. ``:exclude:`` leaves types out, ``:simple-types:`` states which simple types have a box, and
-	``:documentation:`` writes a type's documentation into its box. ``:direction:`` is the direction of the edges,
-	``:format:`` the drawing's :class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, and ``:alt:`` its alternative text.
+	``:documentation:`` writes a type's documentation into its box. ``:direction:`` is the
+	:class:`~pyTooling.Sphinx.Drawing.DiagramDirection` of the edges, ``:format:`` the drawing's
+	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, and ``:alt:`` its alternative text.
 	"""
 
 	# docutils declares 'option_spec' on 'Directive' and 'BaseDirective' assigns it, so mypy calls every
@@ -450,7 +441,7 @@ class SchemaDiagram(SchemaGraph):
 		"exclude":       parseTypeNames,
 		"simple-types":  SimpleTypes.Parse,
 		"documentation": directives.flag,
-		"direction":     SchemaDirection.Parse,
+		"direction":     DiagramDirection.Parse,
 		"format":        DrawingFormat.Parse,
 	}
 
@@ -484,10 +475,8 @@ class SchemaDiagram(SchemaGraph):
 			ex.add_note("Option ':simple-types:' or ':exclude:' leaves out each of them.")
 			raise ex
 
-		isDownwards = self.options.get("direction", SchemaDirection.DEFAULT) is SchemaDirection.TopToBottom
-		builder =     SchemaGraphBuilder(LayoutDirection.TopToBottom if isDownwards else LayoutDirection.LeftToRight)
-
-		lines = []
+		builder = SchemaGraphBuilder(self.options.get("direction", DiagramDirection.DEFAULT).ToLayoutDirection())
+		lines =   []
 
 		def addRows(rows: Iterable[SchemaRow], depth: int) -> None:
 			"""

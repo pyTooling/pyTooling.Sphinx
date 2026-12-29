@@ -41,9 +41,10 @@ from unittest.mock                 import patch
 from pyTooling.Cartesian2D         import Point2D
 from pyTooling.Cartesian2D.Drawing import LineSegment2D
 from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
+from pyTooling.Graph.Layout        import LayoutDirection
 from pyTooling.Testing             import Testcase, testsuite, testcase
 
-from pyTooling.Sphinx.Drawing      import DrawingFormat, LegendPosition, legendAboveOrBelow
+from pyTooling.Sphinx.Drawing      import DiagramDirection, DrawingFormat, LegendPosition, legendAboveOrBelow
 from pyTooling.Sphinx.Node         import Drawing
 from pyTooling.Sphinx.Shields      import ShieldFormat
 from pyTooling.Sphinx.Tree         import LegendPosition as TreeLegendPosition
@@ -88,6 +89,42 @@ class Format(Testcase):
 		"""
 		self.assertIs(DrawingFormat, ShieldFormat)
 		self.assertIs(LegendPosition, TreeLegendPosition)
+
+
+@testsuite("Diagram direction")
+class Direction(Testcase):
+	"""Option ':direction:' of the directives with a diagram."""
+
+	@testcase("Values")
+	def Values(self) -> None:
+		"""
+		The option names the direction of the edges; without a value, they point downwards.
+
+		Parses each value and no value, and checks the members and the layout directions.
+		"""
+		for value, member, layoutDirection in (
+			("top-to-bottom", DiagramDirection.TopToBottom, LayoutDirection.TopToBottom),
+			("bottom-to-top", DiagramDirection.BottomToTop, LayoutDirection.BottomToTop),
+			("left-to-right", DiagramDirection.LeftToRight, LayoutDirection.LeftToRight),
+			("right-to-left", DiagramDirection.RightToLeft, LayoutDirection.RightToLeft),
+			(None,            DiagramDirection.TopToBottom, LayoutDirection.TopToBottom)
+		):
+			with self.subTest(value=value):
+				direction = DiagramDirection.Parse(value)
+
+				self.assertIs(member, direction)
+				self.assertIs(layoutDirection, direction.ToLayoutDirection())
+
+	@testcase("All directions")
+	def AllDirections(self) -> None:
+		"""
+		Each layout direction of pyTooling has a value.
+
+		Compares the names of both enumerations.
+		"""
+		self.assertListEqual(
+			[direction.name for direction in LayoutDirection], [direction.name for direction in DiagramDirection]
+		)
 
 
 @testsuite("Legend position")

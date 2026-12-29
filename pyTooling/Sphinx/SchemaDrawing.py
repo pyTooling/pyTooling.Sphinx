@@ -52,7 +52,7 @@ from typing                                     import ClassVar, Hashable, Itera
                                                        Union
 
 from pyTooling.Cartesian2D                      import ArcCorner, Offset2D, Point2D
-from pyTooling.Cartesian2D.Components.Structure import Compartment, Row, RowSide, StructureBox, TextCell
+from pyTooling.Cartesian2D.Components.Structure import Compartment, Row, StructureBox, TextCell
 from pyTooling.Cartesian2D.Components.Style     import StructureStyle, TextStyle
 from pyTooling.Cartesian2D.Drawing              import ArrowMarker, Circle, CurrentColor, Fill, Font, FontStyle, \
                                                        Marker, Path, Polyline, RGBAColor, Stroke, TextAlignment
@@ -144,7 +144,7 @@ class SchemaRow(Row):
 				None if typeName == "" else TextCell(typeName, self._MUTED if schemaType is None else None),
 				None if occurrence == "" else TextCell(occurrence, muted, alignment=TextAlignment.Right)
 			),
-			rowID=rowID, rows=rows, portSides=RowSide.Right, isSection=isSection
+			rowID=rowID, rows=rows, isSection=isSection
 		)
 
 		self._name =       name
@@ -488,15 +488,22 @@ class SchemaGraphBuilder(CanvasBuilder):
 	_LOOP_MARKER:   ClassVar[Marker] = ArrowMarker(4, 4)                       #: Arrowhead of a row's loop.
 	_DOT_SIZE:      ClassVar[float] = 2                                        #: Radius of a row's dot.
 	_LOOP_SIZE:     ClassVar[float] = 2.8                                      #: Radius of a row's loop.
+	_TYPE_SIDES:    ClassVar[dict[LayoutDirection, PortSide]] = {
+		LayoutDirection.TopToBottom: PortSide.North,
+		LayoutDirection.BottomToTop: PortSide.South,
+		LayoutDirection.LeftToRight: PortSide.West,
+		LayoutDirection.RightToLeft: PortSide.East
+	}  #: Side of a box, on which an edge to its type ends, by the direction of the edges.
 
 	_direction: LayoutDirection  #: Direction the edges point in.
+	_rowSide:   PortSide         #: Side of a box, on which an edge starts at a row.
+	_typeSide:  PortSide         #: Side of a box, on which an edge to its type ends.
 
 	def __init__(self, direction: LayoutDirection = LayoutDirection.TopToBottom) -> None:
 		"""
 		Initializes a builder for a direction.
 
-		:param direction:   Optional, direction the edges point in: downwards or to the right. Default:
-		                    ``LayoutDirection.TopToBottom``.
+		:param direction:   Optional, direction the edges point in. Default: ``LayoutDirection.TopToBottom``.
 		:raises ValueError: If parameter 'direction' is None.
 		:raises TypeError:  If parameter 'direction' is not of type :class:`~pyTooling.Graph.Layout.LayoutDirection`.
 		"""
@@ -517,6 +524,8 @@ class SchemaGraphBuilder(CanvasBuilder):
 			raise ex
 
 		self._direction = direction
+		self._rowSide =   PortSide.West if direction is LayoutDirection.RightToLeft else PortSide.East
+		self._typeSide =  self._TYPE_SIDES[direction]
 
 	def Draw(self, graph: Graph, vertices: Nullable[Sequence[Vertex]] = None) -> Canvas2D[float]:
 		"""
@@ -557,7 +566,7 @@ class SchemaGraphBuilder(CanvasBuilder):
 
 	def _RequestPort(self, vertex: Vertex, edge: Edge) -> Port:
 		"""
-		Return the port of an edge's end: on the right side at its row, or at the header of the type it refers to.
+		Return the port of an edge's end: at its row, or at the header of the type it refers to.
 
 		:param vertex: The vertex.
 		:param edge:   The edge.
@@ -565,11 +574,11 @@ class SchemaGraphBuilder(CanvasBuilder):
 		"""
 		box: SchemaBox = vertex.Value
 		if vertex is edge.Source:
-			return Port(PortSide.East, offset=box.RowPosition(edge.Value))
+			return Port(self._rowSide, offset=box.RowPosition(edge.Value))
 		elif self._direction.IsHorizontal:
-			return Port(PortSide.West, offset=box.RowPosition(None))
+			return Port(self._typeSide, offset=box.RowPosition(None))
 
-		return Port(PortSide.North)
+		return Port(self._typeSide)
 
 	def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
 		"""
@@ -607,7 +616,7 @@ class SchemaGraphBuilder(CanvasBuilder):
 		group = box.Draw(offset)
 		drawn = {edge.Value for edge in vertex.IterateOutboundEdges() if layout.ContainsVertex(edge.Destination)}
 		for row in box.References:
-			position = Point2D(box.Size.Width, box.RowPosition(row.ID))
+			position = Point2D(0 if self._rowSide is PortSide.West else box.Size.Width, box.RowPosition(row.ID))
 			if row.Type is box.Type:
 				group.AddChild(self._DrawLoop(position))
 			else:
@@ -621,14 +630,16 @@ class SchemaGraphBuilder(CanvasBuilder):
 		"""
 		Draw the loop of a row referring to the box' own type.
 
-		:param position: Position of the row's center on the box' right side.
+		:param position: Position of the row's center on the side of the box, where its edges start.
 		:returns:        The loop with its arrowhead.
 		"""
-		size =  self._LOOP_SIZE
-		left =  position.X
-		right = left + 3 * size
-		upper = position.Y - size
-		lower = position.Y + size
-		loop =  Polyline((Point2D(left, upper), Point2D(right, upper), Point2D(right, lower), Point2D(left, lower)))
+		size =    self._LOOP_SIZE
+		border =  position.X
+		outside = border + (-3 if self._rowSide is PortSide.West else 3) * size
+		upper =   position.Y - size
+		lower =   position.Y + size
+		loop =    Polyline(
+			(Point2D(border, upper), Point2D(outside, upper), Point2D(outside, lower), Point2D(border, lower))
+		)
 
 		return Path(loop.CutAllCorners(ArcCorner(size)).Segments, stroke=self._edgeStroke, endMarker=self._LOOP_MARKER)

@@ -24,8 +24,8 @@ Version 1.x (2026)
      landscape page; options ``:landscape:`` and ``:no-landscape:`` decide it.
 
    * Module :mod:`pyTooling.Sphinx.Drawing` holds the options shared by the directives with a drawing, also of
-     other extensions: ``DrawingFormat`` for ``:format:``, and ``LegendPosition`` for ``:legend:`` with the four
-     corners as new positions.
+     other extensions: ``DrawingFormat`` for ``:format:``, ``DiagramDirection`` for ``:direction:``, and
+     ``LegendPosition`` for ``:legend:`` with the four corners as new positions.
    * New node :class:`~pyTooling.Sphinx.Node.Drawing` for a finished drawing of :mod:`pyTooling.Cartesian2D`, e.g. a
      laid out graph, which a directive of another extension returns: inline SVG or PNG in HTML, TikZ or PNG in LaTeX -
      a wide drawing on a landscape page -, and a text in other formats. The other extension loads

@@ -294,9 +294,9 @@ class Drawings(Testcase):
 		"""
 		Every name, type and occurrence is written, but an alternative of a choice isn't required.
 
-		Draws the schema in both directions and checks the texts of the abstract type 'tree'.
+		Draws the schema in each direction and checks the texts of the abstract type 'tree'.
 		"""
-		for direction in (LayoutDirection.TopToBottom, LayoutDirection.LeftToRight):
+		for direction in LayoutDirection:
 			with self.subTest(direction=direction):
 				canvas = SchemaGraphBuilder(direction).Draw(createSchemaGraph(self._Schema()))
 				texts =  [element.Content for element in self._Iterate(canvas) if isinstance(element, Text)]
@@ -332,6 +332,48 @@ class Drawings(Testcase):
 					dots, [shape.Fill is not None for shape in elements if isinstance(shape, Circle) and shape.Stroke is not None]
 				)
 				self.assertEqual(1, len(loops))
+
+	@testcase("Sides of a box")
+	def Sides(self) -> None:
+		"""
+		An edge starts at a member's row, and its arrowhead ends at the side of the type facing the member's box.
+
+		Draws an edge from 'a' to 'b' in each direction, and compares its ends, the row's dot and the loop with the boxes.
+		"""
+		schema = Schema()
+		typeA =  SchemaType("a", "a", TypeKind.Object, parent=schema)
+		typeB =  SchemaType("b", "b", TypeKind.Object, parent=schema)
+		SchemaMember(MemberKind.Element, "Other", "b", typeB, parent=typeA)
+		SchemaMember(MemberKind.Element, "Self", "a", typeA, parent=typeA)
+		graph = createSchemaGraph(schema)
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction):
+				canvas =    SchemaGraphBuilder(direction).Draw(graph)
+				outlines =  {child.Value.ID: child.BoundingBox for child in canvas.Children if type(child) is CorneredPolygon}
+				edge =      next(child for child in canvas.Children if isinstance(child.Value, Edge))
+				boxes =     {child.Value.Name: child for child in canvas.Children if isinstance(child.Value, SchemaBox)}
+				box =       boxes["a"]
+				dot =       next(shape for shape in box.Children if isinstance(shape, Circle))
+				loop =      next(shape for shape in box.Children if isinstance(shape, Path))
+				start =     edge.Children[0].Segments[0].Start
+				arrowhead = edge.Children[1].BoundingBox
+				if direction is LayoutDirection.RightToLeft:
+					self.assertAlmostEqual(outlines["a"].MinX, start.X)
+					self.assertEqual(0, dot.Center.X)
+					self.assertLess(loop.BoundingBox.MinX, 0)
+				else:
+					self.assertAlmostEqual(outlines["a"].MaxX, start.X)
+					self.assertEqual(box.Value.Size.Width, dot.Center.X)
+					self.assertGreater(loop.BoundingBox.MaxX, box.Value.Size.Width)
+
+				if direction is LayoutDirection.TopToBottom:
+					self.assertAlmostEqual(outlines["b"].MinY, arrowhead.MaxY, delta=2)
+				elif direction is LayoutDirection.BottomToTop:
+					self.assertAlmostEqual(outlines["b"].MaxY, arrowhead.MinY, delta=2)
+				elif direction is LayoutDirection.LeftToRight:
+					self.assertAlmostEqual(outlines["b"].MinX, arrowhead.MaxX, delta=2)
+				else:
+					self.assertAlmostEqual(outlines["b"].MaxX, arrowhead.MinX, delta=2)
 
 	@testcase("Arrowhead of a base type")
 	def BaseType(self) -> None:
@@ -372,7 +414,7 @@ class Drawings(Testcase):
 		"""
 		No line of an edge closing a cycle crosses the box it points to.
 
-		Draws types 'a' -> 'b' -> 'c', where 'c' and 'd' refer to 'b', in both directions, and compares the points of every
+		Draws types 'a' -> 'b' -> 'c', where 'c' and 'd' refer to 'b', in each direction, and compares the points of every
 		line with the interior of every box.
 		"""
 		schema = Schema()
@@ -381,7 +423,7 @@ class Drawings(Testcase):
 			SchemaMember(MemberKind.Element, "member", destination, types[destination], parent=types[source])
 
 		graph = createSchemaGraph(schema)
-		for direction in (LayoutDirection.TopToBottom, LayoutDirection.LeftToRight):
+		for direction in LayoutDirection:
 			with self.subTest(direction=direction):
 				canvas = SchemaGraphBuilder(direction).Draw(graph)
 				boxes =  [child.BoundingBox for child in canvas.Children if type(child) is CorneredPolygon]

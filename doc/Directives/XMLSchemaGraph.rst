@@ -159,9 +159,10 @@ Directive Reference
 
       Writes the documentation of a type below its name, in up to 150 characters.
 
-   .. rst:directive:option:: direction: top-to-bottom | left-to-right
+   .. rst:directive:option:: direction: top-to-bottom | bottom-to-top | left-to-right | right-to-left
 
-      The direction of the edges. Default: ``top-to-bottom``, which fits the width of a page.
+      The direction of the edges, see :class:`~pyTooling.Sphinx.Drawing.DiagramDirection`. Default: ``top-to-bottom``,
+      which fits the width of a page.
 
    .. rst:directive:option:: format: auto | vector | raster | svg | png
 
