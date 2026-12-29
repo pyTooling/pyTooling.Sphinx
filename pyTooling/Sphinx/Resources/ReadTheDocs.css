@@ -68,6 +68,20 @@ section > p,
 	margin-bottom: 16px;
 }
 
+/* Lists of fields, e.g. the parameters of a function: a small gap between the fields, and none below a nested list or
+   code. */
+dl.field-list > dd > p:last-of-type {
+	margin-bottom: 6px;
+}
+
+dl.field-list > dd > dl.field-list.simple {
+	margin-bottom: 0px;
+}
+
+dl.field-list > dd > div:has(div.highlight) {
+	margin-bottom: 0px;
+}
+
 /* Navigation */
 .wy-menu-vertical header,
 .wy-menu-vertical p.caption {
