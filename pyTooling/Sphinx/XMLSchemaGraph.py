@@ -118,7 +118,7 @@ class XMLSchemaReader(metaclass=ExtendedType, slots=True):
 		try:
 			from xmlschema import XMLSchema
 		except ImportError as ex:  # pragma: no cover
-			raise MissingDependencyError(dependency="xmlschema") from ex
+			raise MissingDependencyError(dependency="xmlschema", package="pyTooling.Sphinx") from ex
 
 		self._schemaFile =    schemaFile
 		self._xmlSchema =     XMLSchema(str(schemaFile))
