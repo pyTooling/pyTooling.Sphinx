@@ -43,7 +43,7 @@ The extension is enabled in :file:`conf.py`:
    ]
 
 It links its stylesheet into every HTML page, appends its substitutions to ``rst_prolog``, and sets up
-:mod:`sphinx.ext.graphviz` for the schema graphs.
+:mod:`sphinx.ext.graphviz` for schema graphs written in the DOT language.
 
 Appended to ``rst_prolog``, after the project's own prolog:
 
@@ -100,7 +100,7 @@ Roles and Directives
 :ref:`jsonschema-graph <DIR/JSONSchemaGraph>`
   |rarr| Planned: a JSON schema as a Graphviz graph.
 :ref:`xmlschema-graph <DIR/XMLSchemaGraph>`
-  |rarr| An XML schema as a Graphviz graph, drawn from the schema file.
+  |rarr| The types of an XML schema as boxes listing their attributes and elements, connected by edges.
 :ref:`shields <DIR/Shields>`
   |rarr| A project's badges from shields.io, in rows.
 :ref:`tree <DIR/Tree>`

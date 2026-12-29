@@ -34,7 +34,7 @@ extensions = [
 ```
 
 It links its stylesheet into every HTML page, appends its substitutions to `rst_prolog`, and sets up
-`sphinx.ext.graphviz` for the schema graphs.
+`sphinx.ext.graphviz` for schema graphs written in the DOT language.
 
 The domain `report` - unit test, code coverage and documentation coverage reports as tables - reads the reports with
 [pyEDAA.Reports](https://GitHub.com/edaa-org/pyEDAA.Reports), an optional dependency. A project using a report installs
@@ -60,7 +60,7 @@ pip install pyTooling.Sphinx[reports]
 * [dependency-table][Directives/DependencyTable] - A project's dependencies with versions and licenses, from its
   requirements files and the package index.
 * [jsonschema-graph][Directives/JSONSchemaGraph] - Planned: a JSON schema as a Graphviz graph.
-* [xmlschema-graph][Directives/XMLSchemaGraph] - An XML schema as a Graphviz graph, drawn from the schema file.
+* [xmlschema-graph][Directives/XMLSchemaGraph] - The types of an XML schema as boxes, connected by edges.
 * [shields][Directives/Shields] - A project's badges from shields.io, in rows.
 * [tree][Directives/Tree] - A hierarchy, written as an indented list, drawn as a tree with foldable nodes.
 * [class-tree][Directives/ClassTree] - A part of a class hierarchy - the path to a class and the classes derived from

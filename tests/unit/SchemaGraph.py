@@ -29,19 +29,15 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for the schema graphs: :class:`~pyTooling.Sphinx.SchemaGraph.DotGraph` and the ``xmlschema-graph``
-directive's rendering in :class:`~pyTooling.Sphinx.XMLSchemaGraph.XMLSchemaGraph`.
+Unit tests for the language-neutral half of the schema graphs: the graph of a schema's boxes, and the former
+:class:`~pyTooling.Sphinx.SchemaGraph.DotGraph`.
 """
-from pathlib                         import Path
-from tempfile                        import TemporaryDirectory
-from textwrap                        import dedent
-from typing                          import Optional as Nullable
+from textwrap                       import dedent
 
-from pyTooling                       import Resources
-from pyTooling.Common                import getResourceFile
-from pyTooling.Sphinx.SchemaGraph    import DotGraph
-from pyTooling.Sphinx.XMLSchemaGraph import XMLSchemaGraph
-from pyTooling.Testing               import Testcase, testsuite, testcase
+from pyTooling.Sphinx.SchemaDrawing import SimpleTypes
+from pyTooling.Sphinx.SchemaGraph   import DotGraph, SchemaDiagram, createSchemaGraph, parseTypeNames, selectTypes
+from pyTooling.Sphinx.SchemaModel   import DerivationKind, MemberKind, Schema, SchemaMember, SchemaType, TypeKind
+from pyTooling.Testing              import Testcase, testsuite, testcase
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -144,242 +140,149 @@ class Graphs(Testcase):
 		self.assertIn('  "xsd:anyType";\n', str(graph))
 
 
-@testsuite("Shipped XML schema")
-class XMLSchemaGraphs(Testcase):
-	"""The XML schema pyTooling ships, drawn as the 'xmlschema-graph' directive draws it."""
+@testsuite("Graph of a schema")
+class SchemaGraphs(Testcase):
+	"""The graph, whose vertices are the boxes of a schema's types."""
 
-	_dot: str  #: The rendered schema, shared by the testcases.
-
-	@classmethod
-	def setUpClass(cls) -> None:
-		"""Render the schema once for all testcases of this class."""
-		cls._dot = XMLSchemaGraph._RenderGraph(getResourceFile(Resources, "TestReport-v0.1.xsd"))
-
-	@testcase("Complex types as records")
-	def ComplexType(self) -> None:
+	def _Schema(self) -> Schema:
 		"""
-		Every complex type of the schema is a record.
+		Create a schema: element 'Root' of type 'root', which refers to itself, to 'leaf' and to enumeration 'color'.
 
-		Checks the rendered test-report schema has a record titled 'testreport', 'testsuite' and 'testcase'.
+		:returns: The schema.
 		"""
-		for typeIdentifier in ("testreport", "testsuite", "testcase"):
-			with self.subTest(typeIdentifier=typeIdentifier):
-				self.assertIn(f'"{typeIdentifier}" [label="{{«{typeIdentifier}»|', self._dot)
+		schema =  Schema()
+		element = SchemaType("<Root>", "Root", TypeKind.Element, parent=schema)
+		root =    SchemaType("root", "root", TypeKind.ComplexType, parent=schema)
+		color =   SchemaType("color", "color", TypeKind.Enumeration, parent=schema)
+		leaf =    SchemaType("leaf", "leaf", TypeKind.ComplexType, parent=schema)
+		leaf.DeriveFrom(DerivationKind.Extension, "root", root)
+		SchemaMember(MemberKind.Unnamed, "", "root", root, None, None, parent=element)
+		SchemaMember(MemberKind.Attribute, "color", "color", color, parent=root)
+		SchemaMember(MemberKind.Element, "Root", "root", root, 0, None, parent=root)
+		SchemaMember(MemberKind.Element, "Leaf", "leaf", leaf, 0, None, parent=root)
 
-	@testcase("Attribute with its type")
-	def Attribute(self) -> None:
+		return schema
+
+	@testcase("Vertices and edges")
+	def Graph(self) -> None:
 		"""
-		An attribute is written with its type, a builtin type with the 'xsd:' prefix.
+		A type is a vertex, and a row referring to another type is an edge.
 
-		Checks the rendered schema contains the row 'duration : xsd:float'.
+		Creates the graph and checks the vertices, and per edge its source, its row's ID and its destination.
 		"""
-		self.assertIn("duration : xsd:float", self._dot)
+		graph = createSchemaGraph(self._Schema())
 
-	@testcase("Containment as an edge")
-	def Containment(self) -> None:
+		self.assertListEqual(["<Root>", "root", "color", "leaf"], [vertex.ID for vertex in graph.IterateVertices()])
+		self.assertListEqual(
+			[("<Root>", 0, "root"), ("root", 0, "color"), ("root", 2, "leaf"), ("leaf", 0, "root")],
+			[(edge.Source.ID, edge.Value, edge.Destination.ID) for edge in graph.IterateEdges()]
+		)
+
+	@testcase("Types without box")
+	def SimpleTypes(self) -> None:
 		"""
-		A complex-typed child element is an edge carrying the element's name and cardinality.
+		A simple type drawn inline has no vertex.
 
-		Checks the rendered schema has the edge from 'testreport' to 'testsuite' labelled 'Testsuite [0..*]'.
+		Creates the graph with ``SimpleTypes.Inline`` and checks the vertices.
 		"""
-		self.assertIn('"testreport" -> "testsuite" [label="Testsuite [0..*]"];', self._dot)
+		graph = createSchemaGraph(self._Schema(), simpleTypes=SimpleTypes.Inline)
 
-	@testcase("Recursive containment")
-	def Containment_Recursive(self) -> None:
+		self.assertListEqual(["<Root>", "root", "leaf"], [vertex.ID for vertex in graph.IterateVertices()])
+
+	@testcase("Excluded types")
+	def Exclude(self) -> None:
 		"""
-		A type containing itself is an edge to itself.
+		An excluded type has no vertex, but the row referring to it is kept.
 
-		Checks the rendered schema has the edge from 'testsuite' to 'testsuite'.
+		Creates the graph without 'leaf' and checks the vertices and the rows of 'root'.
 		"""
-		self.assertIn('"testsuite" -> "testsuite" [label="Testsuite [0..*]"];', self._dot)
+		graph = createSchemaGraph(self._Schema(), exclude=["leaf"])
 
-	@testcase("Root element")
-	def RootElement(self) -> None:
+		self.assertListEqual(["<Root>", "root", "color"], [vertex.ID for vertex in graph.IterateVertices()])
+		self.assertListEqual(
+			["@color", "Root", "Leaf"], [row.Name for row in graph.GetVertexByID("root").Value.IterateRows()]
+		)
+
+	@testcase("Selected types")
+	def Select(self) -> None:
 		"""
-		A root element is a double circle pointing to its type.
+		The types reached from start types are selected, up to a depth.
 
-		Checks the rendered schema has the node '<TestReport>' with its attributes and an edge labelled 'root' to
-		'testreport'.
+		Selects from 'leaf' without a depth, with depth 0 and 1, and from element '<Root>' with depth 1.
 		"""
-		root = '"<TestReport>" [shape="doublecircle", style="filled", fillcolor="#e8e8ff", label="TestReport"];'
-		self.assertIn(root, self._dot)
-		self.assertIn('"<TestReport>" -> "testreport" [label="root"];', self._dot)
+		graph = createSchemaGraph(self._Schema())
+		for start, depth, selected in (
+			(["leaf"],          None, ["root", "color", "leaf"]),
+			(["leaf"],          0,    ["leaf"]),
+			(["leaf"],          1,    ["root", "leaf"]),
+			(["<Root>"],        1,    ["<Root>", "root"]),
+			(["Root"],          0,    ["<Root>"]),
+			(["color", "leaf"], 0,    ["color", "leaf"])
+		):
+			with self.subTest(start=start, depth=depth):
+				self.assertListEqual(selected, [vertex.ID for vertex in selectTypes(graph, start, depth)])
 
-	@testcase("Enumeration node")
-	def Enumeration(self) -> None:
+	@testcase("Parameter checks")
+	def Parameters(self) -> None:
 		"""
-		An enumeration is a filled record of its values, used by a dashed edge.
+		A missing or wrong parameter is rejected.
 
-		Checks the rendered schema has the record 'status' with its values, and the dashed, non-constraining edge from
-		'testcase' to it.
+		Calls 'createSchemaGraph' and 'selectTypes' with wrong parameters, and checks the exceptions and messages.
 		"""
-		self.assertIn('"status" [style="filled", fillcolor="#f0f0f0", label="{«status»|passed\\lfailed\\l', self._dot)
-		self.assertIn('"testcase" -> "status" [style="dashed", arrowhead="open", constraint=false];', self._dot)
+		schema = self._Schema()
+		graph =  createSchemaGraph(schema)
+		boxes =  SimpleTypes.Boxes
+		for function, arguments, exceptionType, message in (
+			(createSchemaGraph, (None, ), ValueError, "Parameter 'schema' is None."),
+			(createSchemaGraph, ("a", ), TypeError, "Parameter 'schema' is not of type 'Schema'."),
+			(createSchemaGraph, (schema, 1), TypeError, "Parameter 'exclude' is not iterable."),
+			(createSchemaGraph, (schema, "ab"), TypeError, "Parameter 'exclude' is a string, not an iterable of names."),
+			(createSchemaGraph, (schema, ["a"]), ValueError, "Parameter 'exclude' names a type, which isn't in the schema."),
+			(createSchemaGraph, (schema, None, None), ValueError, "Parameter 'simpleTypes' is None."),
+			(createSchemaGraph, (schema, None, "boxes"), TypeError, "Parameter 'simpleTypes' is not of type 'SimpleTypes'."),
+			(createSchemaGraph, (schema, None, boxes, None), ValueError, "Parameter 'documentation' is None."),
+			(createSchemaGraph, (schema, None, boxes, 1), TypeError, "Parameter 'documentation' is not of type 'bool'."),
+			(selectTypes, (None, ["a"]), ValueError, "Parameter 'graph' is None."),
+			(selectTypes, (schema, ["a"]), TypeError, "Parameter 'graph' is not of type 'Graph'."),
+			(selectTypes, (graph, None), ValueError, "Parameter 'start' is None."),
+			(selectTypes, (graph, 1), TypeError, "Parameter 'start' is not iterable."),
+			(selectTypes, (graph, "root"), TypeError, "Parameter 'start' is a string, not an iterable of names."),
+			(selectTypes, (graph, ["a"]), ValueError, "Parameter 'start' names a type, which isn't in the graph."),
+			(selectTypes, (graph, [], "1"), TypeError, "Parameter 'depth' is not of type 'int'."),
+			(selectTypes, (graph, [], -1), ValueError, "Parameter 'depth' is negative.")
+		):
+			with self.subTest(function=function.__name__, message=message):
+				with self.assertRaises(exceptionType) as context:
+					function(*arguments)
+				self.assertEqual(message, str(context.exception))
 
-	@testcase("Simple type without node")
-	def SimpleType(self) -> None:
+	@testcase("Names in an option")
+	def ParseTypeNames(self) -> None:
 		"""
-		A simple type that is no enumeration is only named, not drawn.
+		Names of types are separated by commas or white space.
 
-		Checks 'preservingstring' appears in a compartment row and nowhere as a node.
+		Parses such options, and checks an option without a name is rejected.
 		"""
-		self.assertIn("Description : preservingstring", self._dot)
-		self.assertNotIn('"preservingstring"', self._dot)
+		self.assertListEqual(["a", "b", "c"], parseTypeNames("a, b c"))
+		for option in (None, "", " , "):
+			with self.subTest(option=option):
+				with self.assertRaises(ValueError) as context:
+					parseTypeNames(option)
+				self.assertEqual("No name given.", str(context.exception))
 
-	@testcase("Stable output")
-	def Stable(self) -> None:
+	@testcase("Base-class")
+	def BaseClass(self) -> None:
 		"""
-		The same schema is always rendered to the same text.
+		A directive has to override the reading of its schema.
 
-		Renders the schema a second time and compares it with the first rendering.
+		Calls the base-class' method and checks the exception.
 		"""
-		self.assertEqual(self._dot, XMLSchemaGraph._RenderGraph(getResourceFile(Resources, "TestReport-v0.1.xsd")))
+		class Diagram(SchemaDiagram):
+			"""A directive not reading its schema."""
 
+			directiveName = "diagram"
 
-@testsuite("XML schema details")
-class XMLSchemaGraphDetails(Testcase):
-	"""The parts of an XML schema graph that the shipped schema doesn't exercise."""
+		with self.assertRaises(NotImplementedError) as context:
+			Diagram._ReadSchema(None)
 
-	_SCHEMA = dedent("""\
-		<?xml version="1.0" encoding="UTF-8"?>
-		<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
-			<xs:simpleType name="charlie">
-				<xs:restriction base="xs:string"><xs:enumeration value="c"/></xs:restriction>
-			</xs:simpleType>
-			<xs:simpleType name="alpha">
-				<xs:restriction base="xs:string"><xs:enumeration value="a"/></xs:restriction>
-			</xs:simpleType>
-			<xs:simpleType name="bravo">
-				<xs:restriction base="xs:string"><xs:enumeration value="b"/></xs:restriction>
-			</xs:simpleType>
-			<xs:complexType name="root">
-				<xs:sequence>
-					<xs:element name="One" type="alpha"/>
-					<xs:element name="Two" type="bravo" maxOccurs="unbounded"/>
-					<xs:element name="Three" type="charlie"/>
-					<xs:element name="Any"/>
-					<xs:element name="Inline">
-						<xs:complexType><xs:attribute name="x" type="xs:string"/></xs:complexType>
-					</xs:element>
-				</xs:sequence>
-			</xs:complexType>
-			<xs:element name="Root" type="root"/>
-		</xs:schema>
-		""")
-
-	def _Render(self) -> str:
-		"""
-		Write the schema above into a temporary directory and render it.
-
-		:returns: The graph in the DOT language.
-		"""
-		with TemporaryDirectory() as directory:
-			schema = Path(directory) / "Details.xsd"
-			schema.write_text(self._SCHEMA, encoding="utf-8")
-
-			return XMLSchemaGraph._RenderGraph(schema)
-
-	@testcase("Enumeration order")
-	def Enumeration_Order(self) -> None:
-		"""
-		Enumerations are written in the order of their names.
-
-		Renders a schema declaring 'charlie', 'alpha' and 'bravo', and checks their records appear alphabetically.
-		"""
-		dot = self._Render()
-		positions = [dot.index(f'"{name}" [style="filled"') for name in ("alpha", "bravo", "charlie")]
-
-		self.assertListEqual(sorted(positions), positions)
-
-	@testcase("Unbounded occurrence")
-	def Unbounded(self) -> None:
-		"""
-		An element with 'maxOccurs="unbounded"' has a '*' as upper limit.
-
-		Renders a schema with such an element and checks its row ends with '[1..*]'.
-		"""
-		self.assertIn("Two : bravo [1..*]", self._Render())
-
-	@testcase("Types without a record")
-	def TypeWithoutRecord(self) -> None:
-		"""
-		A complex type without a record - a builtin or an anonymous one - is a plain node.
-
-		Renders a schema with an untyped element and an inline complex type, and checks the plain nodes 'xsd:anyType' and
-		'(anonymous)' and the edges to them.
-		"""
-		dot = self._Render()
-
-		self.assertIn('  "xsd:anyType";\n', dot)
-		self.assertIn('  "(anonymous)";\n', dot)
-		self.assertIn('"root" -> "xsd:anyType" [label="Any [1..1]"];', dot)
-		self.assertIn('"root" -> "(anonymous)" [label="Inline [1..1]"];', dot)
-
-
-@testsuite("Type names")
-class TypeNames(Testcase):
-	"""What a type is called in a record, which is not always what it is called in the schema."""
-
-	class _Type:
-		"""A stand-in for an 'xmlschema' type, which only has to answer for its name."""
-
-		def __init__(self, name: Nullable[str]) -> None:
-			self.name = name
-
-	@testcase("Builtin type")
-	def Builtin(self) -> None:
-		"""
-		A builtin type is named with the 'xsd:' prefix instead of its namespace.
-
-		Names a stand-in type in the XML Schema namespace and checks it becomes 'xsd:string'.
-		"""
-		builtin = self._Type("{http://www.w3.org/2001/XMLSchema}string")
-
-		self.assertEqual("xsd:string", XMLSchemaGraph._TypeName(builtin))
-
-	@testcase("Named type")
-	def Named(self) -> None:
-		"""
-		A type declared by the schema keeps its name.
-
-		Names a stand-in type 'status' and checks the name is unchanged.
-		"""
-		self.assertEqual("status", XMLSchemaGraph._TypeName(self._Type("status")))
-
-	@testcase("Anonymous type")
-	def Anonymous(self) -> None:
-		"""
-		A type without a name is named '(anonymous)'.
-
-		Names a stand-in type whose name is None.
-		"""
-		self.assertEqual("(anonymous)", XMLSchemaGraph._TypeName(self._Type(None)))
-
-
-@testsuite("Cardinalities")
-class Cardinalities(Testcase):
-	"""How often an element may occur, as a record row states it."""
-
-	class _Element:
-		"""A stand-in for an 'xmlschema' element, which only has to answer for its occurrence."""
-
-		def __init__(self, lower: int, upper: Nullable[int]) -> None:
-			self.occurs = (lower, upper)
-
-	@testcase("Bounded occurrence")
-	def Bounded(self) -> None:
-		"""
-		A bounded occurrence is written as its two numbers.
-
-		Formats a stand-in element occurring 0 to 1 times and checks '0..1'.
-		"""
-		self.assertEqual("0..1", XMLSchemaGraph._Cardinality(self._Element(0, 1)))
-
-	@testcase("Unbounded occurrence")
-	def Unbounded(self) -> None:
-		"""
-		An unbounded occurrence has a '*' as upper limit.
-
-		Formats a stand-in element whose upper limit is None and checks '1..*'.
-		"""
-		self.assertEqual("1..*", XMLSchemaGraph._Cardinality(self._Element(1, None)))
+		self.assertEqual("diagram: '_ReadSchema' is not implemented.", str(context.exception))

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+	<xsd:simpleType name="Color">
+		<xsd:annotation><xsd:documentation>A color in hexadecimal notation.</xsd:documentation></xsd:annotation>
+		<xsd:restriction base="xsd:string"><xsd:pattern value="#[0-9A-Fa-f]{6}" /></xsd:restriction>
+	</xsd:simpleType>
+
+	<xsd:simpleType name="LineStyle">
+		<xsd:annotation><xsd:documentation>How a line is drawn.</xsd:documentation></xsd:annotation>
+		<xsd:restriction base="xsd:string">
+			<xsd:enumeration value="solid" />
+			<xsd:enumeration value="dashed" />
+			<xsd:enumeration value="dotted" />
+		</xsd:restriction>
+	</xsd:simpleType>
+
+	<xsd:complexType name="Point">
+		<xsd:attribute name="x" type="xsd:float" use="required" />
+		<xsd:attribute name="y" type="xsd:float" use="required" />
+	</xsd:complexType>
+
+	<xsd:complexType name="Shape" abstract="true">
+		<xsd:annotation><xsd:documentation>What every shape has in common.</xsd:documentation></xsd:annotation>
+		<xsd:attribute name="stroke" type="Color" default="#000000" />
+		<xsd:attribute name="line" type="LineStyle" default="solid" />
+	</xsd:complexType>
+
+	<xsd:complexType name="Circle">
+		<xsd:annotation><xsd:documentation>A circle around a point.</xsd:documentation></xsd:annotation>
+		<xsd:complexContent>
+			<xsd:extension base="Shape">
+				<xsd:sequence>
+					<xsd:element name="Center" type="Point" />
+				</xsd:sequence>
+				<xsd:attribute name="radius" type="xsd:float" use="required" />
+			</xsd:extension>
+		</xsd:complexContent>
+	</xsd:complexType>
+
+	<xsd:complexType name="Polygon">
+		<xsd:annotation><xsd:documentation>A closed shape of three or more corners.</xsd:documentation></xsd:annotation>
+		<xsd:complexContent>
+			<xsd:extension base="Shape">
+				<xsd:sequence>
+					<xsd:element name="Corner" type="Point" minOccurs="3" maxOccurs="unbounded" />
+				</xsd:sequence>
+			</xsd:extension>
+		</xsd:complexContent>
+	</xsd:complexType>
+
+	<xsd:element name="Drawing">
+		<xsd:annotation><xsd:documentation>Shapes, and further drawings as groups.</xsd:documentation></xsd:annotation>
+		<xsd:complexType>
+			<xsd:choice minOccurs="0" maxOccurs="unbounded">
+				<xsd:element name="Circle" type="Circle" />
+				<xsd:element name="Polygon" type="Polygon" />
+				<xsd:element ref="Drawing" />
+			</xsd:choice>
+		</xsd:complexType>
+	</xsd:element>
+</xsd:schema>
