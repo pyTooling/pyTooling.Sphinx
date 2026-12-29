@@ -30,6 +30,10 @@
   const MINIMUM_HEIGHT = 200;
   const MAXIMUM_HEIGHT = 480;
 
+  /* The pixels of a line and of a page, if a wheel counts lines or pages. */
+  const WHEEL_LINE = 20;
+  const WHEEL_PAGE = 400;
+
   /* The part of the view a slide button moves the content by. */
   const SLIDE_PART = 0.25;
 
@@ -45,6 +49,9 @@
   const OVERVIEW_MINIMUM_WIDTH = 80;
   const OVERVIEW_PART =          0.6;
 
+  /* Distance of the overview from the view's edges in pixels, as in the stylesheet. */
+  const OVERVIEW_MARGIN = 8;
+
   /* The paths of the buttons' icons, in a box of 24 by 24. */
   const ICONS = {
     enlarge:  "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
@@ -56,7 +63,9 @@
     zoomIn:   "M12 5v14M5 12h14",
     zoomOut:  "M5 12h14",
     restore:  "M5 5v5h5M5.5 10a7.5 7.5 0 1 1-1 4",
-    overview: "M4 5h16v14H4zM12 12h8v7h-8z"
+    overview: "M4 5h16v14H4zM12 12h8v7h-8z",
+    columns:  "M3 5v14M21 5v14M6 12h12M9 9l-3 3 3 3M15 9l3 3-3 3",
+    rows:     "M5 3h14M5 21h14M12 6v12M9 9l3-3 3 3M9 15l3 3 3-3"
   };
 
   /* The buttons, row by row: name of the icon, title, and what a click does. */
@@ -72,8 +81,16 @@
     ["zoomOut",  "Zoom out (-)",       (box) => box.zoom(1 / ZOOM_STEP)]
   ];
 
+  /* More buttons of a limited content. */
+  const FIT_BUTTONS = [
+    ["columns", "Fit all columns (c)", (box) => box.fit("columns")],
+    ["rows",    "Fit all rows (r)",    (box) => box.fit("rows")]
+  ];
+
   /* The buttons of a limited content in one row: above the view, as they would always cover the same part of it. */
-  const ROW = ["restore", "zoomOut", "zoomIn", "left", "right", "up", "down", "overview", "enlarge"];
+  const ROW = [
+    "restore", "zoomOut", "zoomIn", "columns", "rows", "left", "right", "up", "down", "overview", "enlarge"
+  ];
 
   /* The keys, while the view has the focus. */
   const KEYS = {
@@ -85,7 +102,9 @@
     "ArrowUp":    (box) => box.slide(0, 1),
     "ArrowDown":  (box) => box.slide(0, -1),
     "ArrowLeft":  (box) => box.slide(1, 0),
-    "ArrowRight": (box) => box.slide(-1, 0)
+    "ArrowRight": (box) => box.slide(-1, 0),
+    "c":          (box) => box.fit("columns"),
+    "r":          (box) => box.fit("rows")
   };
 
   /* The largest part of the view covered by the sticky rows, and by the sticky columns: more, and they move along. */
@@ -107,8 +126,9 @@
       + `stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name]}"/></svg>`;
   }
 
-  /* The sticky parts of a table, marked by the classes 'sticky-header', 'sticky-footer' and 'sticky-columns': the
-     header rows, the last row, and the stub columns. They stay at the view's edges, while the table is moved.
+  /* The sticky parts of a table: the header rows, unless the table has the class 'no-sticky-header', the last row with
+     the class 'sticky-footer', and the stub columns with the class 'sticky-columns'. They stay at the view's edges,
+     while the table is moved.
 
      The table is moved by a transformation, which 'position: sticky' doesn't follow. So the parts are moved back. */
   class StickyParts {
@@ -118,7 +138,7 @@
 
       this.table =   table;
       this.content = content;
-      this.header =  stickyClass("sticky-header") ? table.tHead : null;
+      this.header =  stickyClass("no-sticky-header") ? null : table.tHead;
       this.footer =  stickyClass("sticky-footer") && rows.length > 1 ? rows[rows.length - 1] : null;
       this.columns = stickyClass("sticky-columns") ? [...table.querySelectorAll("th.stub")] : [];
       this.stubs =   this.columns.filter((cell) => cell.parentElement === this.columns[0].parentElement);
@@ -180,6 +200,9 @@
       this.isUntouched =   true;   /* The reader didn't zoom or move since the start or a restore. */
       this.overviewState = null;   /* The reader's choice, or null: shown, if a part of the content is hidden. */
       this.overviewWidth = null;   /* Width of the overview set by the reader. */
+      this.overviewX =     0;      /* Offset of the overview from the bottom right corner, set by the reader. */
+      this.overviewY =     0;
+      this.fitted =        null;   /* 'columns' or 'rows', while the content is fitted to the view. */
       this.pointers =      new Map();
       this.dragged =       0;
       this.anchor =        null;   /* Start of a text selected together with Shift. */
@@ -209,7 +232,7 @@
     }
 
     addButtons() {
-      const buttons = [...BUTTONS];
+      const buttons = this.isLimited ? [...BUTTONS, ...FIT_BUTTONS] : [...BUTTONS];
       this.bar =      createElement("div", "pytooling-zoom-buttons", this.element);
       if (this.isLimited) {
         buttons.sort(([first], [second]) => ROW.indexOf(first) - ROW.indexOf(second));
@@ -257,11 +280,22 @@
       view.setAttribute("role", "region");
       view.setAttribute("aria-label", "Zoomable content");
 
-      /* On a page, the wheel scrolls the page; it zooms together with Ctrl, and always in full size. */
+      /* The wheel scrolls the page, or in full size the content: sideways together with Shift. With Ctrl, it zooms. */
       view.addEventListener("wheel", (event) => {
-        if (event.ctrlKey || this.isFullSize()) {
-          event.preventDefault();
-          this.zoom(Math.exp(-event.deltaY * ZOOM_WHEEL), this.positionOf(event));
+        if (!event.ctrlKey && !this.isFullSize()) {
+          return;
+        }
+
+        event.preventDefault();
+        const unit =   [1, WHEEL_LINE, WHEEL_PAGE][event.deltaMode];
+        const deltaX = event.deltaX * unit;
+        const deltaY = event.deltaY * unit;
+        if (event.ctrlKey) {
+          this.zoom(Math.exp(-deltaY * ZOOM_WHEEL), this.positionOf(event));
+        } else if (event.shiftKey && deltaX === 0) {
+          this.move(-deltaY, 0);
+        } else {
+          this.move(-deltaX, -deltaY);
         }
       }, {passive: false});
 
@@ -332,6 +366,20 @@
       this.map.addEventListener("pointermove", (event) => {
         if (event.buttons !== 0) {
           this.jump(event);
+        }
+      });
+
+      /* The title moves the overview, e.g. away from a detail below it. */
+      let grip = [0, 0];
+      this.title.addEventListener("pointerdown", (event) => {
+        this.title.setPointerCapture(event.pointerId);
+        grip = [event.clientX - this.overviewX, event.clientY - this.overviewY];
+      });
+      this.title.addEventListener("pointermove", (event) => {
+        if (event.buttons !== 0) {
+          this.overviewX = event.clientX - grip[0];
+          this.overviewY = event.clientY - grip[1];
+          this.showOverview();
         }
       });
 
@@ -432,6 +480,9 @@
       this.x =     this.isLimited ? 0 : (this.viewWidth - this.width * this.scale) / 2;
       this.y =     this.isLimited ? 0 : (this.viewHeight - this.height * this.scale) / 2;
       this.isUntouched =   true;
+      this.fitted =        null;
+      this.overviewX =     0;
+      this.overviewY =     0;
       this.overviewState = this.element.dataset.overview === "hidden" ? false : null;
       this.show();
     }
@@ -445,7 +496,20 @@
       this.x =        position[0] - (position[0] - this.x) * ratio;
       this.y =        position[1] - (position[1] - this.y) * ratio;
       this.isUntouched = false;
+      this.fitted =      null;
       this.show();
+    }
+
+    /* Show all columns or all rows of a limited content, at most in the original size, and keep the shown rows or
+       columns. */
+    fit(what) {
+      if (!this.isLimited) {
+        return;
+      }
+
+      const scale = what === "columns" ? this.viewWidth / this.width : this.viewHeight / this.height;
+      this.zoom(Math.min(1, scale) / this.scale, [0, 0]);
+      this.fitted = what;
     }
 
     move(x, y) {
@@ -528,6 +592,8 @@
       this.viewHeight = height;
       if (this.isUntouched) {
         this.restore();
+      } else if (this.fitted !== null) {
+        this.fit(this.fitted);
       } else {
         this.show();
       }
@@ -580,6 +646,13 @@
       this.map.style.width =      `${width}px`;
       this.map.style.height =     `${width * ratio}px`;
       this.copy.style.transform = `scale(${this.mapScale})`;
+
+      /* The overview stays in the view. */
+      const highestX = this.viewWidth - this.overview.offsetWidth - 2 * OVERVIEW_MARGIN;
+      const highestY = this.viewHeight - this.overview.offsetHeight - 2 * OVERVIEW_MARGIN;
+      this.overviewX = limit(this.overviewX, -Math.max(highestX, 0), 0);
+      this.overviewY = limit(this.overviewY, -Math.max(highestY, 0), 0);
+      this.overview.style.transform = `translate(${this.overviewX}px, ${this.overviewY}px)`;
 
       const frameScale = this.mapScale / this.scale;
       this.frame.style.left =   `${-this.x * frameScale}px`;

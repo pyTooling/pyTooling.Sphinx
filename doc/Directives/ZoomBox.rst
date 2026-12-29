@@ -73,12 +73,16 @@ Zooming and Moving
      - :kbd:`+`, :kbd:`-`
    * - Full size
      - corners of a square
-     - The wheel zooms without :kbd:`Ctrl`, and one finger moves the content.
+     - The wheel moves the content up and down, with :kbd:`Shift` sideways, and one finger moves it.
      - :kbd:`f`, back: :kbd:`Esc`
    * - Overview
      - small in a large rectangle
-     - Click or drag in the overview to show that part. Drag its top left corner to resize it.
+     - Click or drag in the overview to show that part. Drag its title to move it, and its top left corner to resize it.
      - :kbd:`o`
+   * - Fit all columns, or all rows, of a table
+     - arrows between two lines
+     -
+     - :kbd:`c`, :kbd:`r`
    * - Restore the start
      - round arrow
      -
@@ -128,21 +132,23 @@ Option :rst:dir:`pytooling:zoom-box:movement` says how far the content is moved:
 Sticky Rows and Columns
 ***********************
 
-Parts of a table stay at the edges of the box, while the table is moved. CSS classes of the table mark them:
+The header rows of a table stay at the upper edge of the box, while the table is moved. CSS classes of the table change
+that, and mark more parts:
 
-``sticky-header``
-  |rarr| the header rows.
+``no-sticky-header``
+  |rarr| the header rows move with the table.
 ``sticky-footer``
-  |rarr| the last row, e.g. a sum.
+  |rarr| the last row, e.g. a sum, stays at the lower edge.
 ``sticky-columns``
-  |rarr| the stub columns, e.g. one by option ``:stub-columns: 1`` of a ``csv-table`` or ``list-table``.
+  |rarr| the stub columns stay at the left edge, e.g. one by option ``:stub-columns: 1`` of a ``csv-table`` or
+  ``list-table``.
 
 .. code-block:: ReST
 
    .. pytooling:zoom-box::
 
       .. csv-table::
-         :class:        sticky-header sticky-footer sticky-columns
+         :class:        sticky-footer sticky-columns
          :header:       Name, Count, ...
          :stub-columns: 1
 

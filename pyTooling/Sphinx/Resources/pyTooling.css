@@ -1388,9 +1388,10 @@ div.pytooling-zoom[style*="--pyTooling-zoom-width"] .pytooling-zoom-copy td {
   pointer-events: none;
 }
 
+/* Above the overview, which the reader can move to the buttons. */
 div.pytooling-zoom-buttons {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   top: 8px;
   right: 8px;
   display: grid;
@@ -1505,6 +1506,9 @@ div.pytooling-zoom-overview-title {
   font-weight: bold;
   line-height: 1.5;
   white-space: nowrap;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
 }
 div.pytooling-zoom-overview-handle {
   position: absolute;
