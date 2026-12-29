@@ -33,6 +33,7 @@ Unit tests for :mod:`pyTooling.Sphinx.ZoomBox`: the option converters, and the `
 pages.
 """
 from pathlib                   import Path
+from re                        import search
 from unittest.mock             import MagicMock
 
 from pyTooling.Common          import getResourceFile
@@ -40,7 +41,7 @@ from pyTooling.Testing         import Testcase, testsuite, testcase
 
 from pyTooling.Sphinx          import Resources, SCRIPT, STYLESHEET, ZOOM_BOX_SCRIPT, setup
 from pyTooling.Sphinx.Node     import ZoomContainer
-from pyTooling.Sphinx.ZoomBox  import Movement, ZoomBox, cssLength
+from pyTooling.Sphinx.ZoomBox  import Movement, ZoomBox, cssLength, stickyCount
 
 from tests.unit.Extension      import Project
 
@@ -93,6 +94,19 @@ class Options(Testcase):
 					cssLength(option)
 
 				self.assertEqual(message, str(context.exception))
+
+
+	@testcase("Number of sticky rows")
+	def StickyCount(self) -> None:
+		"""An option without a value is one row or column; zero, a negative number and a word are rejected."""
+		self.assertEqual(1, stickyCount(None))
+		self.assertEqual(1, stickyCount(" "))
+		self.assertEqual(3, stickyCount("3"))
+
+		for option in ("0", "-1", "two"):
+			with self.subTest(option=option):
+				with self.assertRaises(ValueError):
+					stickyCount(option)
 
 
 @testsuite("Zoom box in a document")
@@ -183,6 +197,33 @@ class Rendering(Project):
 
 				self.assertEqual("", self._warnings.getvalue())
 				self.assertIn('<div class="pytooling-zoom" data-movement="limited">', self._page())
+
+	@testcase("Sticky rows and columns")
+	def Sticky(self) -> None:
+		"""The options become CSS classes of each table in the box, unless the table has such a class itself."""
+		options = "   :sticky-footer: 2\n   :sticky-columns:\n   :no-sticky-header:\n"
+		for cssClass, expected in (
+			("wide",            ("wide", "no-sticky-header", "sticky-footer-2", "sticky-columns-1")),
+			("sticky-footer",   ("sticky-footer", "no-sticky-header", "sticky-columns-1")),
+			("sticky-header",   ("sticky-header", "sticky-footer-2", "sticky-columns-1"))
+		):
+			with self.subTest(cssClass=cssClass):
+				self._build(self._document(f".. csv-table::\n   :class: {cssClass}\n\n   a, b\n   c, d\n", options))
+
+				self.assertEqual("", self._warnings.getvalue())
+				classes = search(r'<table class="([^"]*)"', self._page())[1].split()
+				self.assertListEqual(list(expected), [name for name in classes if name == "wide" or "sticky" in name])
+
+	@testcase("Sticky rows without a table")
+	def Sticky_NoTable(self) -> None:
+		"""An option for a table is warned about, if the box has none."""
+		self._build(self._document("A paragraph.", "   :sticky-footer: 2\n"))
+
+		self.assertIn(
+			"index.rst:4: WARNING: pytooling:zoom-box: Option ':sticky-footer:' is ignored: the box has no table.",
+			self._warnings.getvalue()
+		)
+		self.assertNotIn("sticky", self._page().split("<body")[1])
 
 	@testcase("Movement option")
 	def Movement_Option(self) -> None:

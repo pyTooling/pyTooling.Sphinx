@@ -132,27 +132,42 @@ Option :rst:dir:`pytooling:zoom-box:movement` says how far the content is moved:
 Sticky Rows and Columns
 ***********************
 
-The header rows of a table stay at the upper edge of the box, while the table is moved. CSS classes of the table change
-that, and mark more parts:
+The header rows of a table stay at the upper edge of the box, while the table is moved. More rows and columns can be
+sticky, either by options of the box, or by CSS classes of the table:
 
-``no-sticky-header``
-  |rarr| the header rows move with the table.
-``sticky-footer``
-  |rarr| the last row, e.g. a sum, stays at the lower edge.
-``sticky-columns``
-  |rarr| the stub columns stay at the left edge, e.g. one by option ``:stub-columns: 1`` of a ``csv-table`` or
-  ``list-table``.
+.. list-table::
+   :header-rows: 1
+   :widths: 25 25 50
+
+   * - Option of the box
+     - Class of the table
+     - Meaning
+   * - ``:no-sticky-header:``
+     - ``no-sticky-header``
+     - The header rows move with the table.
+   * - ``:sticky-footer:``, ``:sticky-footer: 2``
+     - ``sticky-footer``, ``sticky-footer-2``
+     - The last row, or the last two rows, stay at the lower edge, e.g. a sum.
+   * - ``:sticky-columns:``, ``:sticky-columns: 2``
+     - ``sticky-columns``, ``sticky-columns-2``
+     - The first column, or the first two columns from the left, stay at the left edge.
 
 .. code-block:: ReST
 
    .. pytooling:zoom-box::
+      :sticky-footer:
+      :sticky-columns: 2
 
       .. csv-table::
-         :class:        sticky-footer sticky-columns
-         :header:       Name, Count, ...
-         :stub-columns: 1
+         :header: Name, Unit, Count, ...
 
          ...
+
+An option applies to each table in the box. A class of a table has priority, so two tables in one box can differ. If the
+box has option ``:no-sticky-header:``, class ``sticky-header`` keeps the header of one table in view.
+
+ReStructuredText can give a class to a table, but not to one of its rows, so the rows are counted. A cell, which spans
+into the next column behind the sticky ones, moves with the table.
 
 If the sticky rows would cover more than half of the box, they move with the table; the same goes for the columns.
 
@@ -209,3 +224,15 @@ Options
    .. rst:directive:option:: hide-overview
 
       Hides the overview, until the reader shows it.
+
+   .. rst:directive:option:: no-sticky-header
+
+      Lets the header rows of a table move with the table (:ref:`DIR/ZoomBox/Sticky`).
+
+   .. rst:directive:option:: sticky-footer: <number>
+
+      The number of last rows of a table staying at the lower edge. Without a value: ``1``.
+
+   .. rst:directive:option:: sticky-columns: <number>
+
+      The number of first columns of a table staying at the left edge. Without a value: ``1``.

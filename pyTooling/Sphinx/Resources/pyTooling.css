@@ -1477,11 +1477,22 @@ div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons > div.p
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
 }
 .pytooling-zoom-content tr.pytooling-zoom-sticky.is-moved {
-  /* The first shadow covers a gap of a pixel at the view's edge. */
+  /* Covers a gap of a pixel at the view's edge. */
+  box-shadow: 0 2px 0 var(--pyTooling-zoom-sticky-background);
+}
+.pytooling-zoom-content tr.pytooling-zoom-sticky-footer.is-moved {
   box-shadow: 0 2px 0 var(--pyTooling-zoom-sticky-background), 0 -2px 4px rgba(0, 0, 0, 0.25);
 }
-.pytooling-zoom-content .pytooling-zoom-sticky-cell.is-moved {
-  box-shadow: 1px 0 0 #b5bac5;
+/* Covers the gap between two moved cells. A shadow has no effect on a cell, if the table's borders are collapsed. */
+.pytooling-zoom-content .pytooling-zoom-sticky-cell.is-moved::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -1px;
+  background-color: var(--pyTooling-zoom-sticky-background);
+}
+.pytooling-zoom-content .pytooling-zoom-sticky-edge.is-moved::before {
+  border-right: 1px solid #b5bac5;
 }
 
 div.pytooling-zoom-overview {

@@ -126,25 +126,27 @@
       + `stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name]}"/></svg>`;
   }
 
-  /* The sticky parts of a table: the header rows, unless the table has the class 'no-sticky-header', the last row with
-     the class 'sticky-footer', and the stub columns with the class 'sticky-columns'. They stay at the view's edges,
-     while the table is moved.
-
-     The table is moved by a transformation, which 'position: sticky' doesn't follow. So the parts are moved back. */
+  /* The sticky parts of a table: the header rows, unless the table has the class 'no-sticky-header', the last rows with
+     the class 'sticky-footer', and the first columns with the class 'sticky-columns'. A number behind the class, like
+     'sticky-footer-2', is the number of rows or columns. They stay at the view's edges, while the table is moved. */
   class StickyParts {
     constructor(table, content) {
-      const stickyClass = (name) => table.classList.contains(name);
-      const rows =        table.tBodies.length > 0 ? table.tBodies[table.tBodies.length - 1].rows : [];
+      const rows =        table.tBodies.length > 0 ? [...table.tBodies[table.tBodies.length - 1].rows] : [];
+      const footerCount = this.countOf(table, "sticky-footer");
 
       this.table =   table;
       this.content = content;
-      this.header =  stickyClass("no-sticky-header") ? null : table.tHead;
-      this.footer =  stickyClass("sticky-footer") && rows.length > 1 ? rows[rows.length - 1] : null;
-      this.columns = stickyClass("sticky-columns") ? [...table.querySelectorAll("th.stub")] : [];
-      this.stubs =   this.columns.filter((cell) => cell.parentElement === this.columns[0].parentElement);
+      this.header =  table.classList.contains("no-sticky-header") ? null : table.tHead;
+      this.footer =  footerCount > 0 && footerCount < rows.length ? rows.slice(-footerCount) : [];
+      this.columns = this.cellsOf(table, this.countOf(table, "sticky-columns"));
 
       this.header?.classList.add("pytooling-zoom-sticky");
-      this.footer?.classList.add("pytooling-zoom-sticky", "pytooling-zoom-sticky-footer");
+      this.footer[0]?.classList.add("pytooling-zoom-sticky-footer");
+      /* An upper row lies above the lower ones, as one of its cells can span them. */
+      for (const [index, row] of this.footer.entries()) {
+        row.classList.add("pytooling-zoom-sticky");
+        row.style.zIndex = 1 + this.footer.length - index;
+      }
       for (const cell of this.columns) {
         cell.classList.add("pytooling-zoom-sticky-cell");
       }
@@ -157,21 +159,71 @@
       this.width =        table.offsetWidth;
       this.height =       table.offsetHeight;
       this.headerHeight = this.header?.offsetHeight ?? 0;
-      this.footerHeight = this.footer?.offsetHeight ?? 0;
-      this.stubWidth =    this.stubs.reduce((sum, cell) => sum + cell.offsetWidth, 0);
+      this.footerHeight = this.footer.reduce((sum, row) => sum + row.offsetHeight, 0);
+      const rightEdges =  this.columns.map((cell) => cell.getBoundingClientRect().right - tableRectangle.left);
+      this.columnsWidth = Math.max(0, ...rightEdges);
+      for (const [index, cell] of this.columns.entries()) {
+        cell.classList.toggle("pytooling-zoom-sticky-edge", rightEdges[index] > this.columnsWidth - 1);
+      }
+    }
+
+    /* The number behind a class of the table; 1 for the class without a number, and 0 without the class. */
+    countOf(table, name) {
+      for (const tableClass of table.classList) {
+        const match = tableClass.match(/^(.+?)(?:-(\d+))?$/);
+        if (match[1] === name) {
+          return Number(match[2] ?? 1);
+        }
+      }
+
+      return 0;
+    }
+
+    /* The cells in the first columns of all rows. A cell can span columns, and rows, in which the following cells are
+       further to the right. A cell reaching beyond the first columns isn't sticky. */
+    cellsOf(table, count) {
+      const cells = [];
+      for (const section of [table.tHead, ...table.tBodies, table.tFoot]) {
+        const spans = [];  /* Number of further rows, in which a cell above covers the column. */
+        for (const row of section?.rows ?? []) {
+          let column = 0;
+          for (const cell of row.cells) {
+            while ((spans[column] ?? 0) > 0) {
+              spans[column++]--;
+            }
+
+            for (let i = 0; i < cell.colSpan; i++) {
+              spans[column + i] = cell.rowSpan - 1;
+            }
+
+            column += cell.colSpan;
+            if (column <= count) {
+              cells.push(cell);
+            }
+          }
+
+          for (; column < spans.length; column++) {
+            spans[column] = Math.max((spans[column] ?? 0) - 1, 0);
+          }
+        }
+      }
+
+      return cells;
     }
 
     /* Move the parts to the edges of the view, whose size and position are given in the content's coordinates. */
     show(left, top, width, height) {
       const fitsRows =    this.headerHeight + this.footerHeight <= height * STICKY_PART;
-      const fitsColumns = this.stubWidth <= width * STICKY_PART;
+      const fitsColumns = this.columnsWidth <= width * STICKY_PART;
       const lastY =       this.height - this.headerHeight - this.footerHeight;
       const y =           fitsRows ? limit(top - this.top, 0, lastY) : 0;
-      const x =           fitsColumns ? limit(left - this.left, 0, this.width - this.stubWidth) : 0;
+      const x =           fitsColumns ? limit(left - this.left, 0, this.width - this.columnsWidth) : 0;
       const footerY =     fitsRows ? limit(top + height - this.top - this.height, -lastY, 0) : 0;
 
       this.move(this.header, 0, y);
-      this.move(this.footer, 0, footerY);
+      for (const row of this.footer) {
+        this.move(row, 0, footerY);
+      }
       for (const cell of this.columns) {
         this.move(cell, x, 0);
       }
