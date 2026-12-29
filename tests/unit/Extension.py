@@ -457,18 +457,18 @@ class ReadTheDocsStyle(Project):
 		"""
 		The stylesheet is linked behind the theme's one, and before the project's own, whose rules have priority.
 
-		Builds a page with the theme 'sphinx_rtd_theme' and a stylesheet of the project.
+		Builds a page with a stylesheet of the project, and with a theme, which comes with Sphinx.
 		"""
 		(self._path / "src" / "_static").mkdir()
 		(self._path / "src" / "_static" / "override.css").write_text(":root {}\n", encoding="utf-8")
 		self._build(
-			"Index\n#####\n", html_theme="sphinx_rtd_theme", html_static_path=["_static"], html_css_files=["override.css"],
+			"Index\n#####\n", html_theme="classic", html_static_path=["_static"], html_css_files=["override.css"],
 			pyTooling_ReadTheDocsStyle=True
 		)
 
 		self.assertEqual([], self._warningLines())
-		order = [name for name in self._Stylesheets() if name in ("theme.css", "ReadTheDocs.css", "override.css")]
-		self.assertEqual(["theme.css", "ReadTheDocs.css", "override.css"], order)
+		order = [name for name in self._Stylesheets() if name in ("classic.css", "ReadTheDocs.css", "override.css")]
+		self.assertEqual(["classic.css", "ReadTheDocs.css", "override.css"], order)
 		self.assertEqual(1, len(list((self._path / "build" / "html" / "_static").glob("ReadTheDocs.*.css"))))
 
 
