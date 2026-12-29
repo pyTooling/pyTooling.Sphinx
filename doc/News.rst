@@ -20,6 +20,9 @@ Version 1.x (2026)
      the file's code is reported at the file's line (:ref:`Code from a File <DIR/Canvas/File>`). ``:show-code:`` shows
      the file's code, too.
 
+   * Option ``:format:`` of :ref:`pytooling:canvas <DIR/Canvas>` draws a PNG image. LaTeX puts a wide drawing on a
+     landscape page; options ``:landscape:`` and ``:no-landscape:`` decide it.
+
    * Module :mod:`pyTooling.Sphinx.Drawing` holds the options shared by the directives with a drawing, also of
      other extensions: ``DrawingFormat`` for ``:format:``, and ``LegendPosition`` for ``:legend:`` with the four
      corners as new positions.

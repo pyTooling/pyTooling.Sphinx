@@ -322,17 +322,74 @@ class Rendering(Project):
 	@testcase("LaTeX")
 	def LaTeX(self) -> None:
 		"""
-		LaTeX gets a TikZ picture, never on a landscape page.
+		LaTeX gets a TikZ picture.
 
-		Builds a circle as wide as two pages with the LaTeX builder, and checks there are no warnings, the picture, and that
-		there is no landscape page.
+		Builds the circle with the LaTeX builder, and checks there are no warnings, and the picture.
 		"""
-		self._build(self._document(CIRCLE.replace("10", "500")), "latex")
+		self._build(self._document(), "latex")
 
 		self.assertEqual([], self._warningLines())
-		latex = self._latex()
-		self.assertIn("\\begin{tikzpicture}", latex)
-		self.assertNotIn("\\begin{landscape}", latex)
+		self.assertIn("\\begin{tikzpicture}", self._latex())
+
+	@testcase("Landscape page")
+	def Landscape(self) -> None:
+		"""
+		A drawing much wider than a page is on a landscape page, unless an option states something else.
+
+		Builds a circle, which is as high as wide, and a long line with the LaTeX builder, and looks for a landscape page.
+		"""
+		line = "LineSegment2D(Point2D(0, 0), Point2D(900, 50), stroke=Stroke(1, CurrentColor()), parent=canvas)"
+		for code, options, isLandscape in (
+			(CIRCLE, "",                                      False),
+			(CIRCLE, "   :landscape:\n",                      True),
+			(line,   "",                                      True),
+			(line,   "   :no-landscape:\n",                   False),
+			(line,   "   :landscape:\n   :no-landscape:\n", True)
+		):
+			with self.subTest(code=code, options=options):
+				self._build(self._document(code, options), "latex")
+
+				self.assertEqual([], self._warningLines())
+				self.assertEqual(isLandscape, "\\begin{landscape}" in self._latex())
+
+	@testcase("Format")
+	def Format(self) -> None:
+		"""
+		A raster format is a PNG image, in HTML and in LaTeX.
+
+		Builds the circle in each format, and counts the image files and the inline SVG images.
+		"""
+		for drawingFormat, images, drawings in (
+			("auto",   0, 1),
+			("vector", 0, 1),
+			("svg",    0, 1),
+			("raster", 1, 0),
+			("png",    1, 0)
+		):
+			with self.subTest(format=drawingFormat):
+				self._build(self._document(options=f"   :format: {drawingFormat}\n"))
+
+				self.assertEqual([], self._warningLines())
+				self.assertEqual(images, len(findall(r' src="_images/drawing-[0-9a-f]{40}\.png"', self._html("index"))))
+				self.assertEqual(drawings, len(self._drawings()))
+
+		self._build(self._document(options="   :format: png\n"), "latex")
+
+		self.assertEqual([], self._warningLines())
+		self.assertNotIn("tikzpicture", self._latex())
+		self.assertRegex(self._latex(), r"\\sphinxincludegraphics\{drawing-[0-9a-f]{40}\.png\}")
+
+	@testcase("Invalid format")
+	def Format_Invalid(self) -> None:
+		"""
+		An unknown format is an error of the directive.
+
+		Builds the circle with format 'jpg' and checks the error, and that nothing is drawn.
+		"""
+		self._build(self._document(options="   :format: jpg\n"))
+
+		self.assertEqual('src/index.rst:4: ERROR: Error in "pytooling:canvas" directive:', self._warningLines()[0])
+		self.assertEqual([], self._drawings())
 
 	@testcase("Text")
 	def Text(self) -> None:

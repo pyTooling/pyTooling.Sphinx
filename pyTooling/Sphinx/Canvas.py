@@ -52,7 +52,7 @@ building the model, which the content draws. The page is read again when the fil
 
 The code runs when the document is read, so a mistake in it is reported at the code's line in the document, or in the
 file. The canvas is rendered right after it, and becomes a :class:`~pyTooling.Sphinx.Node.Drawing`: an inline SVG image
-in HTML, and a TikZ picture in LaTeX.
+in HTML, and a TikZ picture in LaTeX, or a PNG image in both.
 
 .. seealso::
 
@@ -126,8 +126,12 @@ class Canvas(BaseDirective):
 	be read is an error at the directive. A canvas without elements is warned about and not drawn.
 
 	``:caption:`` wraps the drawing into a figure, ``:alt:`` sets the alternative text, ``:name:`` makes the drawing - or
-	its figure - a target, ``:margin:`` adds space around the drawing, and ``:show-code:`` shows the file's code and the
-	content's code below it.
+	its figure - a target, ``:margin:`` adds space around the drawing, ``:format:`` picks the image's format, and
+	``:show-code:`` shows the file's code and the content's code below it.
+
+	In LaTeX, a wide drawing is put on a landscape page, see
+	:class:`~pyTooling.Sphinx.Drawing.PutDrawingsOnLandscapePages`. ``:landscape:`` puts any drawing there, and
+	``:no-landscape:`` keeps it on the page.
 	"""
 
 	directiveName: str = "pytooling:canvas"  #: Name the directive is invoked by.
@@ -142,12 +146,15 @@ class Canvas(BaseDirective):
 	# spelling of this override a conflict with one of them
 	#: Mapping of option names to validator functions.
 	option_spec: dict[str, Any] = {  # type: ignore[misc]
-		"caption":   strip,
-		"alt":       strip,
-		"name":      strip,
-		"file":      directives.path,
-		"margin":    nonNegativeFloat,
-		"show-code": directives.flag,
+		"caption":      strip,
+		"alt":          strip,
+		"name":         strip,
+		"file":         directives.path,
+		"margin":       nonNegativeFloat,
+		"format":       DrawingFormat.Parse,
+		"landscape":    directives.flag,
+		"no-landscape": directives.flag,
+		"show-code":    directives.flag,
 	}
 
 	def run(self) -> list[nodes.Node]:
@@ -219,10 +226,11 @@ class Canvas(BaseDirective):
 			try:
 				drawing = DrawingNode.FromCanvas(
 					canvas,
-					DrawingFormat.Auto,
+					self.options.get("format", DrawingFormat.DEFAULT),
 					self.options.get("alt", "Drawing" if caption is None else caption),
 					margin=self.options.get("margin", self._DEFAULT_MARGIN),
-					landscape=False,
+					location=self.get_location(),
+					cacheDirectory=Path(self.env.doctreedir),
 					classes=["pytooling-canvas"]
 				)
 			except Exception as ex:
@@ -235,6 +243,10 @@ class Canvas(BaseDirective):
 				)
 
 			self.set_source_info(drawing)
+			if "landscape" in self.options:
+				drawing["landscape"] = True
+			elif "no-landscape" in self.options:
+				drawing["landscape"] = False
 
 			if caption is None:
 				self.add_name(drawing)
