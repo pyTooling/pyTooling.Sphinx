@@ -24,12 +24,12 @@ condensed-class
 
       .. code-block:: ReST
 
-         .. condensed-class:: pyTooling.GenericPath.URL.Host
+         .. condensed-class:: pyTooling.URI.Host
 
-This is how the example renders - a class derived from a mixin, with its initializer, two read-only properties, a
-method and ``__str__()``:
+This is how the example renders - a class derived from a mixin, with its initializer, read-only properties, a method and
+``__str__()``:
 
-.. condensed-class:: pyTooling.GenericPath.URL.Host
+.. condensed-class:: pyTooling.URI.Host
 
 .. rst:directive:: .. condensed-class:: <dotted name of a class>
 
