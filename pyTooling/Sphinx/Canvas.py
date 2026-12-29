@@ -441,5 +441,5 @@ class ReplaceCanvasDrawings(SphinxPostTransform):
 
 		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
 		"""
-		for drawing in list(self.document.findall(CanvasDrawing)):
+		for drawing in self.document.findall(CanvasDrawing):
 			drawing.replace_self(nodes.paragraph("", f"[image: {drawing['alt']}]"))

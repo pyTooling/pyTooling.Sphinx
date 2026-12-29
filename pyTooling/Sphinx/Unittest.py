@@ -81,7 +81,7 @@ from pyTooling.Sphinx                   import BaseDirective, ReportExtensionErr
                                                SphinxExtensionError, strip, stripAndNormalize
 from pyTooling.Sphinx.Node              import Landscape, ReportIndentation
 from pyTooling.Sphinx.Pages             import ReportPages
-from pyTooling.Sphinx.Picture           import LegendPosition, legendAboveOrBelow
+from pyTooling.Sphinx.Drawing           import LegendPosition, legendAboveOrBelow
 
 if TYPE_CHECKING:  # pragma: no cover
 	# pyEDAA.Reports is an optional dependency (extra 'reports'), imported where a report is read.

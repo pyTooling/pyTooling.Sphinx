@@ -166,19 +166,21 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateTaskListCheckbox as translateTaskListCheckboxAsHTML, \
                                     translateFoldedDependencies, translateFoldedSummary, translateLicenseFinding, \
                                     translateOverrideJustification, \
-                                    translateCanvasDrawing as translateCanvasDrawingAsHTML, translateZoomContainer
+                                    translateCanvasDrawing as translateCanvasDrawingAsHTML, \
+                                    translateDrawing as translateDrawingAsHTML, translateZoomContainer
 from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLaTeX, \
                                     translateCoverageListing as translateCoverageListingAsLaTeX, \
                                     translateDocCoverageListing as translateDocCoverageListingAsLaTeX, \
                                     translateLineBreak as translateLineBreakAsLaTeX, \
                                     translateReportIndentation as translateReportIndentationAsLaTeX, \
                                     translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX, \
-                                    translateCanvasDrawing as translateCanvasDrawingAsLaTeX
+                                    translateCanvasDrawing as translateCanvasDrawingAsLaTeX, \
+                                    translateDrawing as translateDrawingAsLaTeX
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
                                     CopyButton, CoverageListing, DocCoverageListing, TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
                                     FoldedDependencies, FoldedSummary, LicenseFinding, OverrideJustification, \
-                                    CanvasDrawing, ZoomContainer
+                                    CanvasDrawing, Drawing, ZoomContainer
 
 
 __all__ = [
@@ -254,6 +256,8 @@ NODES: tuple[RegisteredNode, ...] = (
 	{"name": "OverrideJustification", "node": OverrideJustification, "html": translateOverrideJustification},
 	{"name": "CanvasDrawing",         "node": CanvasDrawing,         "html": translateCanvasDrawingAsHTML,
 	 "latex": translateCanvasDrawingAsLaTeX},
+	{"name": "Drawing",               "node": Drawing,               "html": translateDrawingAsHTML,
+	 "latex": translateDrawingAsLaTeX},
 	{"name": "ZoomContainer",         "node": ZoomContainer,         "html": translateZoomContainer},
 )
 """
@@ -1085,6 +1089,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                               prepareEntrypoints, reportBuildTime
 	from pyTooling.Sphinx.DocCoverage       import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
 	                                               DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
+	from pyTooling.Sphinx.Drawing           import PutDrawingsOnLandscapePages, ReplaceDrawings
 	from pyTooling.Sphinx.ExternalLink      import CONFIG_PREFIX as EXTERNAL_LINK_PREFIX, BaseExternalLinkTransform, \
 	                                               MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
 	                                               AddDownloadSizes, checkExternalLinkConfiguration
@@ -1144,23 +1149,35 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_directive_to_domain(PyToolingDomain.name, "canvas", Canvas)
 	sphinx.add_directive_to_domain(PyToolingDomain.name, "zoom-box", ZoomBox)
 
-	for registeredNode in NODES:
-		if "latex" in registeredNode:
-			sphinx.add_node(registeredNode["node"], html=registeredNode["html"], latex=registeredNode["latex"])
+	for entry in NODES:
+		if "latex" in entry:
+			sphinx.add_node(entry["node"], html=entry["html"], latex=entry["latex"])
 		else:
-			sphinx.add_node(registeredNode["node"], html=registeredNode["html"])
+			sphinx.add_node(entry["node"], html=entry["html"])
+
+	# those of the same priority run in this order
+	for transformation in (
+		ReplaceDrawings,
+		PutDrawingsOnLandscapePages,
+		FixLatexTableWidths,
+		RemoveTreeLegends,
+		ReplaceFoldedDependencies,
+		ReplaceOverrideNotes,
+		RemoveUnicodeGlyphs,
+		RasterizeShieldsBadges,
+		ReplaceCanvasDrawings,
+		# HTML only: the first marks the links written with their URI, the second the links resolved in between
+		MarkExternalLinks,
+		MarkIntersphinxLinks,
+		MarkDownloadLinks,
+		AddDownloadSizes
+	):
+		sphinx.add_post_transform(transformation)
 
 	# the report tables are put into 'Landscape' nodes, whose LaTeX environment is package 'pdflscape''s
 	sphinx.add_latex_package("pdflscape")
 	# the extension's own package, which 'installLaTeXPackage' copies into the build
 	sphinx.add_latex_package(LATEX_PACKAGE)
-	sphinx.add_post_transform(FixLatexTableWidths)
-	sphinx.add_post_transform(RemoveTreeLegends)
-	sphinx.add_post_transform(ReplaceFoldedDependencies)
-	sphinx.add_post_transform(ReplaceOverrideNotes)
-	sphinx.add_post_transform(RemoveUnicodeGlyphs)
-	sphinx.add_post_transform(RasterizeShieldsBadges)
-	sphinx.add_post_transform(ReplaceCanvasDrawings)
 
 	sphinx.setup_extension("sphinx.ext.graphviz")
 	sphinx.setup_extension("sphinx.ext.imgconverter")
@@ -1179,12 +1196,6 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.add_config_value(f"{ABBREVIATION_PREFIX}_{configName}", default, rebuild, types)
 
 	sphinx.add_config_value(PROJECT_ROOT_CONFIG, None, "env", (str, Path))
-
-	# HTML only: the first marks the links written with their URI, the second the links resolved in between
-	sphinx.add_post_transform(MarkExternalLinks)
-	sphinx.add_post_transform(MarkIntersphinxLinks)
-	sphinx.add_post_transform(MarkDownloadLinks)
-	sphinx.add_post_transform(AddDownloadSizes)
 
 	sphinx.connect("config-inited", extendProlog)
 	sphinx.connect("config-inited", setLaTeXDefaults)

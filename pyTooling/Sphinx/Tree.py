@@ -120,7 +120,7 @@ from pyTooling.Tree                    import Node
 from pyTooling.Sphinx                  import BaseDirective, SphinxExtensionError, strip
 from pyTooling.Sphinx.Node             import TreeDescription, TreeItem, TreeLabel, TreeLegend, TreeLegendItem, \
                                               TreeSeparator
-from pyTooling.Sphinx.Picture          import LegendPosition, legendAboveOrBelow
+from pyTooling.Sphinx.Drawing          import LegendPosition, legendAboveOrBelow
 
 
 __all__ = [
@@ -581,5 +581,6 @@ class RemoveTreeLegends(SphinxPostTransform):
 
 		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
 		"""
+		# a list, as removing a legend makes the generator skip its next sibling
 		for legend in list(self.document.findall(TreeLegend)):
 			legend.parent.remove(legend)

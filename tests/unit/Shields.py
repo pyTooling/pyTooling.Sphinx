@@ -544,7 +544,7 @@ class ShieldFormats(Testcase):
 		with self.assertRaises(ValueError) as context:
 			ShieldFormat.Parse("gif")
 
-		self.assertEqual("'gif' is not a valid PictureFormat.", str(context.exception))
+		self.assertEqual("'gif' is not a valid DrawingFormat.", str(context.exception))
 		self.assertEqual(["Allowed values: auto, raster, vector, png, svg."], context.exception.__notes__)
 
 	@testcase("Option values name categories and file formats")
@@ -898,7 +898,7 @@ class ShieldDocument(Project):
 
 		warnings = "\n".join(self._warningLines())
 		self.assertIn("src/index.rst:4: ERROR: Error in \"shields\" directive:", warnings)
-		self.assertIn("'gif' is not a valid PictureFormat.", warnings)
+		self.assertIn("'gif' is not a valid DrawingFormat.", warnings)
 		self.assertNotIn("shields.io", self._html("index"))
 
 	@testcase("File format not served")
