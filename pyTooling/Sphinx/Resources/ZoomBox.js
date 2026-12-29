@@ -107,8 +107,8 @@
       + `stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name]}"/></svg>`;
   }
 
-  /* The sticky parts of a table, marked by the classes 'sticky-header', 'sticky-footer' and 'sticky-columns': the header
-     rows, the last row, and the stub columns. They stay at the view's edges, while the table is moved.
+  /* The sticky parts of a table, marked by the classes 'sticky-header', 'sticky-footer' and 'sticky-columns': the
+     header rows, the last row, and the stub columns. They stay at the view's edges, while the table is moved.
 
      The table is moved by a transformation, which 'position: sticky' doesn't follow. So the parts are moved back. */
   class StickyParts {
@@ -554,7 +554,9 @@
       this.content.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.scale})`;
       this.scaleLabel.textContent =  `${Math.round(this.scale * 100)} %`;
       for (const table of this.tables) {
-        table.show(-this.x / this.scale, -this.y / this.scale, this.viewWidth / this.scale, this.viewHeight / this.scale);
+        table.show(
+          -this.x / this.scale, -this.y / this.scale, this.viewWidth / this.scale, this.viewHeight / this.scale
+        );
       }
 
       const isShown = this.isOverviewShown();
