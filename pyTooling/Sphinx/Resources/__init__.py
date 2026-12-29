@@ -36,6 +36,8 @@ Resources shipped for :mod:`pyTooling.Sphinx`.
 * :file:`pyTooling.css` - the styles the roles in :mod:`~pyTooling.Sphinx.Roles`, the dependency tables, the
   trees, the Unicode tables, the zoom boxes, the report tables of domain ``report`` and the icons behind external links
   need.
+* :file:`ReadTheDocs.css` - the common look of documentations using the Read the Docs theme, which the configuration
+  value ``pyTooling_ReadTheDocsStyle`` switches on.
 
 .. rubric:: Scripts
 

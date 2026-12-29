@@ -91,9 +91,7 @@ html_theme_options = {
 	"vcs_pageview_mode": 'blob',
 	"navigation_depth": -1,
 }
-html_css_files = [
-	'css/override.css',
-]
+pyTooling_ReadTheDocsStyle = True
 
 # GoatCounter counts the page views of the published documentation, which is built on GitHub Actions.
 if environ.get("GITHUB_ACTIONS") == "true":
