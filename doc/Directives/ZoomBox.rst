@@ -123,6 +123,34 @@ Option :rst:dir:`pytooling:zoom-box:movement` says how far the content is moved:
       7, 49, 343, 2401, 16807, 117649, 823543, 5764801, 40353607, 282475249, 1977326743, 13841287201
 
 
+.. _DIR/ZoomBox/Sticky:
+
+Sticky Rows and Columns
+***********************
+
+Parts of a table stay at the edges of the box, while the table is moved. CSS classes of the table mark them:
+
+``sticky-header``
+  |rarr| the header rows.
+``sticky-footer``
+  |rarr| the last row, e.g. a sum.
+``sticky-columns``
+  |rarr| the stub columns, e.g. one by option ``:stub-columns: 1`` of a ``csv-table`` or ``list-table``.
+
+.. code-block:: ReST
+
+   .. pytooling:zoom-box::
+
+      .. csv-table::
+         :class:        sticky-header sticky-footer sticky-columns
+         :header:       Name, Count, ...
+         :stub-columns: 1
+
+         ...
+
+If the sticky rows would cover more than half of the box, they move with the table; the same goes for the columns.
+
+
 .. _DIR/ZoomBox/Output:
 
 Output

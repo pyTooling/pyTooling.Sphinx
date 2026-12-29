@@ -88,6 +88,9 @@
     "ArrowRight": (box) => box.slide(-1, 0)
   };
 
+  /* The largest part of the view covered by the sticky rows, and by the sticky columns: more, and they move along. */
+  const STICKY_PART = 0.5;
+
   function limit(value, minimum, maximum) {
     return Math.min(maximum, Math.max(minimum, value));
   }
@@ -102,6 +105,64 @@
   function icon(name) {
     return '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
       + `stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name]}"/></svg>`;
+  }
+
+  /* The sticky parts of a table, marked by the classes 'sticky-header', 'sticky-footer' and 'sticky-columns': the header
+     rows, the last row, and the stub columns. They stay at the view's edges, while the table is moved.
+
+     The table is moved by a transformation, which 'position: sticky' doesn't follow. So the parts are moved back. */
+  class StickyParts {
+    constructor(table, content) {
+      const stickyClass = (name) => table.classList.contains(name);
+      const rows =        table.tBodies.length > 0 ? table.tBodies[table.tBodies.length - 1].rows : [];
+
+      this.table =   table;
+      this.content = content;
+      this.header =  stickyClass("sticky-header") ? table.tHead : null;
+      this.footer =  stickyClass("sticky-footer") && rows.length > 1 ? rows[rows.length - 1] : null;
+      this.columns = stickyClass("sticky-columns") ? [...table.querySelectorAll("th.stub")] : [];
+      this.stubs =   this.columns.filter((cell) => cell.parentElement === this.columns[0].parentElement);
+
+      this.header?.classList.add("pytooling-zoom-sticky");
+      this.footer?.classList.add("pytooling-zoom-sticky", "pytooling-zoom-sticky-footer");
+      for (const cell of this.columns) {
+        cell.classList.add("pytooling-zoom-sticky-cell");
+      }
+
+      /* Position of the table in the content, and the sizes, all at scale 1. */
+      const contentRectangle = content.getBoundingClientRect();
+      const tableRectangle =   table.getBoundingClientRect();
+      this.left =         tableRectangle.left - contentRectangle.left;
+      this.top =          tableRectangle.top - contentRectangle.top;
+      this.width =        table.offsetWidth;
+      this.height =       table.offsetHeight;
+      this.headerHeight = this.header?.offsetHeight ?? 0;
+      this.footerHeight = this.footer?.offsetHeight ?? 0;
+      this.stubWidth =    this.stubs.reduce((sum, cell) => sum + cell.offsetWidth, 0);
+    }
+
+    /* Move the parts to the edges of the view, whose size and position are given in the content's coordinates. */
+    show(left, top, width, height) {
+      const fitsRows =    this.headerHeight + this.footerHeight <= height * STICKY_PART;
+      const fitsColumns = this.stubWidth <= width * STICKY_PART;
+      const lastY =       this.height - this.headerHeight - this.footerHeight;
+      const y =           fitsRows ? limit(top - this.top, 0, lastY) : 0;
+      const x =           fitsColumns ? limit(left - this.left, 0, this.width - this.stubWidth) : 0;
+      const footerY =     fitsRows ? limit(top + height - this.top - this.height, -lastY, 0) : 0;
+
+      this.move(this.header, 0, y);
+      this.move(this.footer, 0, footerY);
+      for (const cell of this.columns) {
+        this.move(cell, x, 0);
+      }
+    }
+
+    move(element, x, y) {
+      if (element !== null) {
+        element.style.transform = x === 0 && y === 0 ? "" : `translate(${x}px, ${y}px)`;
+        element.classList.toggle("is-moved", x !== 0 || y !== 0);
+      }
+    }
   }
 
   class ZoomBox {
@@ -141,6 +202,7 @@
       this.addButtons();
       this.addOverview();
       this.addListeners();
+      this.tables = [...this.content.querySelectorAll("table")].map((table) => new StickyParts(table, this.content));
       this.viewWidth =  this.view.clientWidth;
       this.viewHeight = this.view.clientHeight;
       this.restore();
@@ -491,6 +553,9 @@
       this.y = this.limitPosition(this.y, this.height * this.scale, this.viewHeight);
       this.content.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.scale})`;
       this.scaleLabel.textContent =  `${Math.round(this.scale * 100)} %`;
+      for (const table of this.tables) {
+        table.show(-this.x / this.scale, -this.y / this.scale, this.viewWidth / this.scale, this.viewHeight / this.scale);
+      }
 
       const isShown = this.isOverviewShown();
       this.overview.hidden = !isShown;

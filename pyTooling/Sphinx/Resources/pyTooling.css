@@ -90,6 +90,7 @@
   --pyTooling-zoom-border:              1px solid #c8ccd4;
   --pyTooling-zoom-background:          #fff;
   --pyTooling-zoom-bar-background:      #f0f2f6;
+  --pyTooling-zoom-sticky-background:   #e8edf7;
   --pyTooling-zoom-button-size:         28px;
   --pyTooling-zoom-button-color:        #404040;
   --pyTooling-zoom-button-border:       1px solid #b5bac5;
@@ -1454,6 +1455,32 @@ div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons > div.p
   order: -1;
   margin-right: auto;
   background: none;
+}
+
+/* The sticky rows and columns of a table lie above the other cells, so they need a background. The borders of a table
+   belong to the table, not to its cells, so a moved part draws its own. */
+.pytooling-zoom-content .pytooling-zoom-sticky,
+.pytooling-zoom-content .pytooling-zoom-sticky-cell {
+  position: relative;
+  z-index: 1;
+}
+.pytooling-zoom-content .pytooling-zoom-sticky {
+  z-index: 2;
+}
+.pytooling-zoom-content .pytooling-zoom-sticky > tr > *,
+.pytooling-zoom-content tr.pytooling-zoom-sticky > *,
+.pytooling-zoom-content .pytooling-zoom-sticky-cell {
+  background-color: var(--pyTooling-zoom-sticky-background) !important;
+}
+.pytooling-zoom-content thead.pytooling-zoom-sticky.is-moved {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+.pytooling-zoom-content tr.pytooling-zoom-sticky.is-moved {
+  /* The first shadow covers a gap of a pixel at the view's edge. */
+  box-shadow: 0 2px 0 var(--pyTooling-zoom-sticky-background), 0 -2px 4px rgba(0, 0, 0, 0.25);
+}
+.pytooling-zoom-content .pytooling-zoom-sticky-cell.is-moved {
+  box-shadow: 1px 0 0 #b5bac5;
 }
 
 div.pytooling-zoom-overview {
