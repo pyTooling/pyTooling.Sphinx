@@ -78,11 +78,11 @@ Schema Documentation
 ********************
 
 Source: :gh:`sphinx-jsonschema <lnoor/sphinx-jsonschema>`, on PyPI as
-`sphinx-jsonschema <https://pypi.org/project/sphinx-jsonschema/>`__, compared to ``xmlschema-graph``.
+`sphinx-jsonschema <https://pypi.org/project/sphinx-jsonschema/>`__, compared to ``jsonschema-graph``.
 
 .. rubric:: Disadvantages
 
-* sphinx-jsonschema renders a JSON schema, not an XML schema, and as tables rather than as a graph.
+* sphinx-jsonschema renders a JSON schema as tables rather than as a graph, and no XML schema.
 
 .. rubric:: Advantages
 

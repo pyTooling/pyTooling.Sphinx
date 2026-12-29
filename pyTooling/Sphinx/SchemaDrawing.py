@@ -201,6 +201,7 @@ class SchemaBox(StructureBox):
 		TypeKind.Element:     Fill(RGBAColor(230, 159, 0, 0.35)),
 		TypeKind.ComplexType: Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Object:      Fill(RGBAColor(0, 114, 178, 0.25)),
+		TypeKind.Array:       Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.SimpleType:  Fill(RGBAColor(0, 158, 115, 0.25)),
 		TypeKind.Enumeration: Fill(RGBAColor(0, 158, 115, 0.25)),
 		TypeKind.Value:       Fill(RGBAColor(0, 158, 115, 0.25)),
@@ -402,9 +403,13 @@ class SchemaBox(StructureBox):
 				isSection = False
 				continue
 
-			name =     f"@{item.Name}" if item.Kind is MemberKind.Attribute else item.Name
+			name =     item.Name
 			typeName = self._TypeText(item)
-			if item.Kind is MemberKind.Unnamed:
+			if item.Kind is MemberKind.Attribute:
+				name =     f"@{name}"
+			elif item.Kind is MemberKind.Wildcard or item.Kind is MemberKind.Value:
+				name =     self._Shorten(name)
+			elif item.Kind is MemberKind.Unnamed:
 				name =     typeName
 				typeName = ""
 
@@ -448,11 +453,16 @@ class SchemaBox(StructureBox):
 		"""
 		schemaType = member.Type
 		text =       member.TypeName
-		if schemaType is not None and self._simpleTypes.HasBox(schemaType):
-			isSimple = schemaType.Kind is TypeKind.SimpleType or schemaType.Kind is TypeKind.Value
-			text =     text or (schemaType.BaseName if isSimple else "") or schemaType.Kind.value
-		elif schemaType is not None and (self._simpleTypes is SimpleTypes.Inline or text == ""):
-			text = self._Describe(schemaType)
+		if schemaType is not None:
+			# the brackets of an array, and what follows them, are kept
+			name, brackets, suffix = text.partition("[]")
+			if self._simpleTypes.HasBox(schemaType):
+				isSimple = schemaType.Kind is TypeKind.SimpleType or schemaType.Kind is TypeKind.Value
+				name =     name or (schemaType.BaseName if isSimple else "") or schemaType.Kind.value
+			elif self._simpleTypes is SimpleTypes.Inline or name == "":
+				name = self._Describe(schemaType)
+
+			text = f"{name}{brackets}{suffix}"
 
 		if member.Default is not None:
 			default = '""' if member.Default == "" else self._Shorten(member.Default)

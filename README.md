@@ -59,7 +59,7 @@ pip install pyTooling.Sphinx[reports]
 * [condensed-class][Directives/CondensedClass] - A class' public interface as one code block, parsed from its source.
 * [dependency-table][Directives/DependencyTable] - A project's dependencies with versions and licenses, from its
   requirements files and the package index.
-* [jsonschema-graph][Directives/JSONSchemaGraph] - Planned: a JSON schema as a Graphviz graph.
+* [jsonschema-graph][Directives/JSONSchemaGraph] - The types of a JSON schema as boxes, connected by edges.
 * [xmlschema-graph][Directives/XMLSchemaGraph] - The types of an XML schema as boxes, connected by edges.
 * [shields][Directives/Shields] - A project's badges from shields.io, in rows.
 * [tree][Directives/Tree] - A hierarchy, written as an indented list, drawn as a tree with foldable nodes.
