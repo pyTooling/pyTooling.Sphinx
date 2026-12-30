@@ -203,7 +203,7 @@ class SchemaBox(StructureBox):
 		TypeKind.Object:      Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Array:       Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.SimpleType:  Fill(RGBAColor(0, 158, 115, 0.25)),
-		TypeKind.Enumeration: Fill(RGBAColor(204, 121, 167, 0.35)),
+		TypeKind.Enumeration: Fill(RGBAColor(86, 180, 233, 0.35)),
 		TypeKind.Value:       Fill(RGBAColor(0, 158, 115, 0.25)),
 	}  #: Color of a box' header, by the kind of the type.
 	_MAXIMUM_VALUES:        ClassVar[int] = 12   #: Largest number of listed values of an enumeration.
@@ -524,7 +524,7 @@ class SchemaGraphBuilder(CanvasBuilder):
 
 	_TYPE_STROKES: ClassVar[dict[TypeKind, Stroke]] = {
 		TypeKind.SimpleType:  Stroke(1, RGBAColor(0, 158, 115)),
-		TypeKind.Enumeration: Stroke(1, RGBAColor(163, 62, 118)),
+		TypeKind.Enumeration: Stroke(1, RGBAColor(24, 120, 175)),
 		TypeKind.Value:       Stroke(1, RGBAColor(0, 158, 115))
 	}  #: Edges to a type having a color of its own, by the kind of the type.
 	_BASE_MARKER:  ClassVar[Marker] = ArrowMarker(filled=False)  #: Arrowhead at a base type, as in UML.

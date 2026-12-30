@@ -48,7 +48,7 @@ The next example is drawn from :download:`Shapes.xsd <XMLSchemaGraph/Shapes.xsd>
   ``enumeration``. The name of an abstract type is italic. An anonymous type is named by the element or attribute using
   it.
 * The **color** of the header states the kind: orange for a global element, blue for a complex type, green for a simple
-  type, and purple for an enumeration. An edge to a simple type or an enumeration has its color.
+  type, and light blue for an enumeration. An edge to a simple type or an enumeration has its color.
 * A **row** has three columns:
 
   * the name, starting with ``@`` for an attribute; ``text()`` is the text of an element, and ``*`` any other element;

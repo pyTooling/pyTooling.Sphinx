@@ -14,8 +14,8 @@ Version 1.x (2026)
 
    .. rubric:: Changes
 
-   * An enumeration in a diagram of :rst:dir:`xmlschema-graph` or :rst:dir:`jsonschema-graph` is purple, a simple type
-     is green (:ref:`DIR/XMLSchemaGraph/Box`). Both were green.
+   * An enumeration in a diagram of :rst:dir:`xmlschema-graph` or :rst:dir:`jsonschema-graph` is light blue, a simple
+     type is green (:ref:`DIR/XMLSchemaGraph/Box`). Both were green.
 
 .. topic:: :gh:`v1.4.0 - 30.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.4.0>`
 
