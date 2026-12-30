@@ -236,8 +236,8 @@ box:
   :rst:dir:`report:doc-coverage` |rarr| in a box, if it's wider than the page's text or higher than 480 pixels. The
   header rows, the first column and the last row are sticky, and keep the color of their coverage level or status. The
   overview is hidden at first.
-* The diagram of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph` |rarr| in a box, if it's wider than the
-  page's text or higher than the window.
+* The diagram of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph`, and the box of
+  :rst:dir:`condensed-class` |rarr| in a box, if it's wider than the page's text or higher than the window.
 
 This is decided in the browser, again after each change of the text's width.
 

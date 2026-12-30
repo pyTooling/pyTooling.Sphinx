@@ -10,6 +10,13 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.6.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.6.0>`
+
+   .. rubric:: New Features
+
+   * Option ``:style: box`` of :rst:dir:`condensed-class` draws the interface of a class as a box like in UML: base
+     classes, class variables, properties and methods (:ref:`DIR/CondensedClass/Box`).
+
 .. topic:: :gh:`v1.5.1 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.5.1>`
 
    .. rubric:: Bug Fixes
