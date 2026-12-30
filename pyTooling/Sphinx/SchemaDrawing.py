@@ -202,6 +202,7 @@ class SchemaBox(StructureBox):
 		TypeKind.ComplexType: Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Object:      Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Array:       Fill(RGBAColor(0, 114, 178, 0.25)),
+		TypeKind.OneOf:       Fill(RGBAColor(240, 228, 66, 0.45)),
 		TypeKind.SimpleType:  Fill(RGBAColor(0, 158, 115, 0.25)),
 		TypeKind.Enumeration: Fill(RGBAColor(86, 180, 233, 0.35)),
 		TypeKind.Value:       Fill(RGBAColor(0, 158, 115, 0.25)),
@@ -366,7 +367,8 @@ class SchemaBox(StructureBox):
 		"""
 		Create a row per member and compositor, and the rows of a compositor's content.
 
-		A compositor occurring once has no occurrence, neither has an alternative of a choice: it isn't required.
+		A compositor occurring once has no occurrence, neither has an alternative of a choice: it isn't required. In an
+		object having one of its properties, a line separates these from any other property.
 
 		:param content:   The members and compositors.
 		:param isSection: Optional, if ``True``, a line is above the first row. Default: ``False``.
@@ -381,6 +383,8 @@ class SchemaBox(StructureBox):
 			isAttribute =  isinstance(item, SchemaMember) and (item.Kind is MemberKind.Attribute or item.Name == "@*")
 			isSection =    isSection or (hasAttribute and not isAttribute and not isNested)
 			hasAttribute = isAttribute
+			isOneOf =      getattr(item.Parent, "Kind", None) is TypeKind.OneOf
+			isSection =    isSection or (isOneOf and item.Kind is MemberKind.Wildcard)
 			occurrence =   item.Occurrence
 			if occurrence == "required" and (
 				isinstance(item, SchemaCompositor) or getattr(item.Parent, "Kind", None) is CompositorKind.Choice
@@ -413,7 +417,8 @@ class SchemaBox(StructureBox):
 				name =     typeName
 				typeName = ""
 
-			rows.append(self._CreateRow(name, typeName, occurrence, item.Type, isSection=isSection))
+			isMember = not (isOneOf and item.Kind is MemberKind.Unnamed)
+			rows.append(self._CreateRow(name, typeName, occurrence, item.Type, isMember=isMember, isSection=isSection))
 			isSection = False
 
 		if valueCount > self._MAXIMUM_VALUES:

@@ -38,6 +38,9 @@ Reading a Box
 * The **schema itself** is a box named by its ``title``, or by the file's name. Each definition in ``$defs`` or
   ``definitions`` is named by its key, and an object without a name by the property holding it.
 * A **property** is ``required`` or ``optional``. A constant (``const``) is written as fixed value.
+* An object with exactly one of its properties, stated by ``oneOf`` with an alternative per property, has the kind
+  ``oneOf`` and a yellow header. Its properties have no occurrence. The row ``none`` states, that the object may have
+  none of them. Any other property, row ``*``, is below a line, as it's allowed beside each alternative.
 * The type of an **array** is the type of its items followed by ``[]``, and its bounds in braces. An array of listed
   items (``prefixItems``) is a box with a row per item.
 * The row ``*`` is any **other property**, i.e. one the schema doesn't name. Its type is the schema stated by

@@ -16,6 +16,9 @@ Version 1.x (2026)
 
    * An enumeration in a diagram of :rst:dir:`xmlschema-graph` or :rst:dir:`jsonschema-graph` is light blue, a simple
      type is green (:ref:`DIR/XMLSchemaGraph/Box`). Both were green.
+   * :rst:dir:`jsonschema-graph` draws an object, which has exactly one of its properties, as kind ``oneOf`` with a
+     color of its own (:ref:`DIR/JSONSchemaGraph/Box`). It listed the properties twice: as optional ones, and as
+     alternatives.
 
 .. topic:: :gh:`v1.4.0 - 30.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.4.0>`
 
