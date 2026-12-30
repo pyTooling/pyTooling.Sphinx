@@ -409,6 +409,43 @@ class Reader(Testcase):
 		self.assertIs(types["B"], types["A"].BaseType)
 		self.assertIs(types["A"], types["B"].BaseType)
 
+	@testcase("Maps")
+	def Maps(self) -> None:
+		"""
+		An object stating only the type of its values is a map.
+
+		Reads maps, one of them with restricted names, and objects, which state a name, a pattern or alternatives, too.
+		Checks the kinds, the rows of the maps, and the type of a property having a map.
+		"""
+		values = {"type": "integer"}
+		schema = self._Read({
+			"properties": {"files": {"additionalProperties": {"$ref": "#/$defs/Named"}}}, "additionalProperties": False,
+			"$defs": {
+				"Map":     {"additionalProperties": values},
+				"Names":   {"additionalProperties": values, "propertyNames": {"pattern": "^a"}, "minProperties": 1},
+				"Named":   {"additionalProperties": values, "properties": {"a": {}}},
+				"Needed":  {"additionalProperties": values, "required": ["a"]},
+				"Pattern": {"additionalProperties": values, "patternProperties": {"^a": {}}},
+				"Both":    {"additionalProperties": values, "anyOf": [{"required": ["a"]}, {"required": ["b"]}]}
+			}
+		})
+
+		types = {schemaType.Name: schemaType for schemaType in schema.Types}
+		for name in ("Map", "Names", "files"):
+			with self.subTest(type=name):
+				self.assertIs(TypeKind.Map, types[name].Kind)
+
+		for name in ("Named", "Needed", "Pattern", "Both"):
+			with self.subTest(type=name):
+				self.assertIs(TypeKind.Object, types[name].Kind)
+
+		self._AssertRows(schema, "#", (0, "files", "map", "optional"))
+		self._AssertRows(schema, "#/$defs/Map", (0, "*", "integer", "0..*"))
+		self._AssertRows(
+			schema, "#/$defs/Names",
+			(0, "*", "integer", "0..*"), (0, "minProperties", "1", ""), (0, "propertyNames", "^a", "")
+		)
+
 	@testcase("Constructs left out")
 	def Warnings(self) -> None:
 		"""

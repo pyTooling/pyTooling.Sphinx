@@ -51,6 +51,8 @@ Reading a Box
 * The row ``*`` is any **other property**, i.e. one the schema doesn't name. Its type is the schema stated by
   ``additionalProperties``, or ``any``, if the keyword is ``true`` or missing. An object without this row has no other
   properties (``additionalProperties: false``).
+* An object stating only the type of its values (``additionalProperties`` without ``properties``) has the kind ``map``.
+  Its row ``*`` is a property of any name.
 * The pattern of ``patternProperties`` is written instead of a name.
 * ``allOf``, ``anyOf`` and ``oneOf`` hold a row per **alternative**. If at most one alternative is an object, they are
   written in one row, e.g. ``Style | null``.

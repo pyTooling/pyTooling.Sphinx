@@ -23,6 +23,7 @@ Version 1.x (2026)
      arrowhead, like :rst:dir:`xmlschema-graph`. Properties repeated from the base type are left out.
    * :rst:dir:`jsonschema-graph` draws ``prefixItems`` as kind ``tuple``, not ``array``. A row states, if further items
      are allowed.
+   * :rst:dir:`jsonschema-graph` draws an object, whose properties have any name and one type, as kind ``map``.
 
 .. topic:: :gh:`v1.4.0 - 30.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.4.0>`
 

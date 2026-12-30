@@ -96,8 +96,11 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		CompositorKind.AllOf, CompositorKind.AnyOf, CompositorKind.OneOf
 	)  #: Keywords combining schemas.
 	_BOX_KINDS:    ClassVar[tuple[TypeKind, ...]] = (
-		TypeKind.Object, TypeKind.OneOf, TypeKind.Array, TypeKind.Tuple
+		TypeKind.Object, TypeKind.OneOf, TypeKind.Map, TypeKind.Array, TypeKind.Tuple
 	)  #: Kinds of types with members.
+	_OBJECT_KINDS: ClassVar[tuple[TypeKind, ...]] = (
+		TypeKind.Object, TypeKind.OneOf, TypeKind.Map
+	)  #: Kinds of types with properties.
 
 	_TYPE_NAMES:   ClassVar[dict[type, str]] = {
 		str: "string", bool: "boolean", int: "integer", float: "number", type(None): "null", list: "array", dict: "object"
@@ -258,6 +261,7 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		Return the kind of a schema.
 
 		A schema with properties, or a union with one, is an object, or ``oneOf``, if the object has one of its properties.
+		If only the type of any property is stated, but no name, it's a map.
 		An array of listed items is a tuple, and an array of objects is an array. Any other schema without listed values is
 		a value.
 
@@ -282,9 +286,11 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			return TypeKind.OneOf
 		elif (
 			"properties" in definition or "patternProperties" in definition or len(definition.get("required", ())) > 0
-			or isinstance(definition.get("additionalProperties", None), dict)
 		):
 			return TypeKind.Object
+		elif isinstance(definition.get("additionalProperties", None), dict):
+			isCombined = any(kind.value in definition for kind in self._COMPOSITORS)
+			return TypeKind.Object if isCombined else TypeKind.Map
 
 		for kind in self._COMPOSITORS:
 			for alternative in definition.get(kind.value, ()):
@@ -348,7 +354,7 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			return None
 
 		for schema in (definition, schemas[0]):
-			if (kind := self._KindOf(schema)) is not TypeKind.Object and kind is not TypeKind.OneOf:
+			if self._KindOf(schema) not in self._OBJECT_KINDS:
 				return None
 
 		return schemas[0]
