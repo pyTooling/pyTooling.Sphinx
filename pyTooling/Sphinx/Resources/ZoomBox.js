@@ -298,6 +298,7 @@
       this.view =      element.querySelector(":scope > .pytooling-zoom-view");
       this.content =   this.view.querySelector(":scope > .pytooling-zoom-content");
       this.isLimited = element.dataset.movement === "limited";
+      this.isAutomatic = "automatic" in element.dataset;  /* The box is left out, while the content fits. */
 
       this.width =         0;      /* Size of the content at scale 1; 0 until it's measured. */
       this.height =        0;
@@ -323,6 +324,12 @@
       this.element.classList.add("is-active");
       this.width =  this.content.offsetWidth;
       this.height = this.content.offsetHeight;
+      if (this.isAutomatic && this.isFitting()) {
+        this.element.classList.remove("is-active");
+        this.width = 0;
+        return;
+      }
+
       if (this.element.style.getPropertyValue("--pyTooling-zoom-height") === "") {
         const scale = this.isLimited ? 1 : Math.min(1, this.view.clientWidth / this.width);
         const height = limit(Math.ceil(this.height * scale), MINIMUM_HEIGHT, MAXIMUM_HEIGHT);
@@ -336,6 +343,13 @@
       this.viewWidth =  this.view.clientWidth;
       this.viewHeight = this.view.clientHeight;
       this.reset();
+    }
+
+    /* The page has enough room for the content. */
+    isFitting() {
+      const hasHeight = this.element.style.getPropertyValue("--pyTooling-zoom-height") !== "";
+      const height =    hasHeight ? this.view.clientHeight : MAXIMUM_HEIGHT;
+      return this.width <= this.view.clientWidth && this.height <= height;
     }
 
     addButtons() {

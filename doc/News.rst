@@ -12,6 +12,12 @@ Version 1.x (2026)
 
 .. topic:: :gh:`v1.5.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.5.0>`
 
+   .. rubric:: New Features
+
+   * The summary tables of :rst:dir:`report:unittest-summary`, :rst:dir:`report:code-coverage` and
+     :rst:dir:`report:doc-coverage` are in a zoom box, if they are larger than the page: header, names and sum stay in
+     view (:ref:`DIR/ZoomBox/Automatic`). Options ``:height:`` and ``:no-zoom-box:`` change it.
+
    .. rubric:: Changes
 
    * An enumeration in a diagram of :rst:dir:`xmlschema-graph` or :rst:dir:`jsonschema-graph` is light blue, a simple

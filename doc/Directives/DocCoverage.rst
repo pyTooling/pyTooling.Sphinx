@@ -272,6 +272,15 @@ Options
 
       The package, as declared in ``pyTooling_DocCoverage_Packages``. Required.
 
+   .. rst:directive:option:: height: <length>
+
+      The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the table, e.g. ``800px`` or ``70vh``. Default:
+      as high as the table, but at most 480 pixels.
+
+   .. rst:directive:option:: no-zoom-box
+
+      Writes the table without a zoom box, however large it is.
+
    .. rst:directive:option:: class: <CSS classes>
 
       Additional CSS classes on the table.

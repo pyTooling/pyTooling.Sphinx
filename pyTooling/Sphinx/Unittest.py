@@ -82,6 +82,7 @@ from pyTooling.Sphinx                   import BaseDirective, ReportExtensionErr
 from pyTooling.Sphinx.Node              import Landscape, ReportIndentation
 from pyTooling.Sphinx.Pages             import ReportPages
 from pyTooling.Sphinx.Drawing           import LegendPosition, legendAboveOrBelow
+from pyTooling.Sphinx.ZoomBox           import boxTable, cssLength
 
 if TYPE_CHECKING:  # pragma: no cover
 	# pyEDAA.Reports is an optional dependency (extra 'reports'), imported where a report is read.
@@ -820,7 +821,8 @@ class UnittestSummaryBase(BaseDirective):
 
 		try:
 			self._testsuite = self.GetReport(self._reportID)
-			container += self._GenerateTestSummaryTable()
+			table =           self._GenerateTestSummaryTable()
+			container += table if "no-zoom-box" in self.options else boxTable(table, self.options.get("height", None))
 		except Exception as ex:
 			message = (
 				f"Caught {getTypeName(ex)} when generating the document structure for {self._REPORT_KIND.lower()} "
@@ -849,7 +851,7 @@ class UnittestSummary(UnittestSummaryBase):
 
 	has_content =        False  #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0      #: Number of required directive arguments.
-	optional_arguments = 6      #: Number of optional arguments.
+	optional_arguments = 8      #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = {  # type: ignore[misc]
 		"class":                  strip,
@@ -858,7 +860,9 @@ class UnittestSummary(UnittestSummaryBase):
 		"show-testcases":         stripAndNormalize,
 		"no-assertions":          flag,
 		"hide-testsuite-summary": flag,
-		"legend":                 legendAboveOrBelow
+		"legend":                 legendAboveOrBelow,
+		"height":                 cssLength,
+		"no-zoom-box":            flag
 	}  #: Mapping of option names to validator functions.
 
 	configValues: ClassVar[dict[str, tuple[Any, str, Any]]] = {

@@ -89,6 +89,7 @@ from pyTooling.Sphinx                 import BaseDirective, LegendStyle, ReportE
                                              stripAndNormalize
 from pyTooling.Sphinx.Node            import Landscape, ReportIndentation
 from pyTooling.Sphinx.Pages           import ReportPages
+from pyTooling.Sphinx.ZoomBox         import boxTable, cssLength
 
 if TYPE_CHECKING:  # pragma: no cover
 	# pyEDAA.Reports is an optional dependency (extra 'reports'), imported where a report is read.
@@ -535,10 +536,12 @@ class CodeCoverage(CodeCoverageBase):
 
 	has_content =        False                                     #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                         #: Number of required directive arguments.
-	optional_arguments = CodeCoverageBase.optional_arguments + 1  #: Number of optional arguments.
+	optional_arguments = CodeCoverageBase.optional_arguments + 3  #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = CodeCoverageBase.option_spec | {  # type: ignore[misc]
-		"no-branch-coverage": flag
+		"no-branch-coverage": flag,
+		"height":             cssLength,
+		"no-zoom-box":        flag
 	}  #: Mapping of option names to validator functions.
 
 	_noBranchCoverage: bool             #: Whether the branch coverage columns are left out.
@@ -687,7 +690,8 @@ class CodeCoverage(CodeCoverageBase):
 			message = f"Caught {getTypeName(cause)} when reading code coverage report '{self._reportID}'."
 			return self._internalError(container, __name__, message, cause)
 
-		container += self._GenerateCoverageTable()
+		table =      self._GenerateCoverageTable()
+		container += table if "no-zoom-box" in self.options else boxTable(table, self.options.get("height", None))
 
 		from pyTooling.Sphinx.CodeCoveragePages import CodeCoverageReportPages
 

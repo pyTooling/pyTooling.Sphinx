@@ -183,6 +183,27 @@ If the sticky rows would cover more than half of the box, they move with the tab
 a reader can switch off one of the two sides.
 
 
+.. _DIR/ZoomBox/Automatic:
+
+Automatic Boxes
+***************
+
+The directive always creates a box, also around a small content. Three directives put their summary table into a box by
+themselves:
+
+* :rst:dir:`report:unittest-summary`
+* :rst:dir:`report:code-coverage`
+* :rst:dir:`report:doc-coverage`
+
+Such a box is shown, if the table is wider than the page's text or higher than 480 pixels. Else, the table is written as
+without a box. This is decided in the browser, again after each change of the window's size. The header rows, the first
+column and the last row are sticky, and keep the color of their coverage level or status. The overview is hidden at
+first.
+
+Option ``:height:`` of these directives sets the height, from which on the box is shown. Option ``:no-zoom-box:`` writes
+the table without a box.
+
+
 .. _DIR/ZoomBox/Output:
 
 Output
