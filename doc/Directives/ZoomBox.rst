@@ -188,20 +188,21 @@ a reader can switch off one of the two sides.
 Automatic Boxes
 ***************
 
-The directive always creates a box, also around a small content. Three directives put their summary table into a box by
-themselves:
+The directive always creates a box, also around a small content. Some directives put their table or drawing into a box
+by themselves. Such a box is shown, if the content is larger than the page. Else, the content is written as without a
+box:
 
-* :rst:dir:`report:unittest-summary`
-* :rst:dir:`report:code-coverage`
-* :rst:dir:`report:doc-coverage`
+* The summary table of :rst:dir:`report:unittest-summary`, :rst:dir:`report:code-coverage` and
+  :rst:dir:`report:doc-coverage` |rarr| in a box, if it's wider than the page's text or higher than 480 pixels. The
+  header rows, the first column and the last row are sticky, and keep the color of their coverage level or status. The
+  overview is hidden at first.
+* The diagram of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph` |rarr| in a box, if it's wider than the
+  page's text or higher than the window.
 
-Such a box is shown, if the table is wider than the page's text or higher than 480 pixels. Else, the table is written as
-without a box. This is decided in the browser, again after each change of the window's size. The header rows, the first
-column and the last row are sticky, and keep the color of their coverage level or status. The overview is hidden at
-first.
+This is decided in the browser, again after each change of the text's width.
 
 Option ``:height:`` of these directives sets the height, from which on the box is shown. Option ``:no-zoom-box:`` writes
-the table without a box.
+the content without a box. In a ``pytooling:zoom-box``, there is only this box.
 
 
 .. _DIR/ZoomBox/Output:

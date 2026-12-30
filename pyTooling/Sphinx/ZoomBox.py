@@ -63,7 +63,7 @@ from pyTooling.Common        import StringEnum
 from pyTooling.Decorators    import export
 
 from pyTooling.Sphinx        import BaseDirective, strip
-from pyTooling.Sphinx.Node   import ZoomContainer
+from pyTooling.Sphinx.Node   import Drawing, ZoomContainer
 
 
 @export
@@ -137,6 +137,21 @@ def boxTable(table: nodes.table, height: Nullable[str] = None) -> ZoomContainer:
 
 
 @export
+def boxDrawing(drawing: Drawing, height: Nullable[str] = None) -> ZoomContainer:
+	"""
+	Put a drawing into a zoom box, which is left out, while the page has enough room for the drawing.
+
+	:param drawing: The drawing.
+	:param height:  Optional, height of the box as a length in CSS. Default: ``None``, as high as the drawing within
+	                limits.
+	:returns:       The box.
+	"""
+	return ZoomContainer(
+		"", drawing, movement=Movement.Free.value, height=height, width=None, overview=True, automatic=True
+	)
+
+
+@export
 class ZoomBox(BaseDirective):
 	"""
 	The ``pytooling:zoom-box`` directive: a box, whose content a reader zooms and moves.
@@ -148,6 +163,8 @@ class ZoomBox(BaseDirective):
 	``:sticky-footer:``, ``:sticky-columns:`` and ``:sticky-right-columns:`` keep the last rows, the columns at the left
 	and the columns at the right of a table in view, ``:no-sticky-header:`` lets its header rows move. They are written as
 	CSS classes of the table, unless the table has such a class itself.
+
+	The automatic box of a table or drawing in the content is left out: the content is in the directive's box already.
 	"""
 
 	directiveName: str = "pytooling:zoom-box"  #: Name the directive is invoked by.
@@ -198,6 +215,11 @@ class ZoomBox(BaseDirective):
 			overview="hide-overview" not in self.options
 		)
 		self.set_source_info(container)
+
+		# 'list(...)' is needed: replacing a node while searching skips its next sibling
+		for box in list(container.findall(ZoomContainer)):
+			if box.get("automatic", False):
+				box.replace_self(box.children)
 
 		caption: Nullable[str] = self.options.get("caption", None)
 		if caption is None:

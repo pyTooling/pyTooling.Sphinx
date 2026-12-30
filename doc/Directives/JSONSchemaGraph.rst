@@ -67,5 +67,6 @@ Directive Reference
    a package.
 
    Its options are those of :rst:dir:`xmlschema-graph`: ``:package:``, ``:caption:``, ``:alt:``, ``:start:``,
-   ``:depth:``, ``:exclude:``, ``:simple-types:``, ``:documentation:``, ``:direction:`` and ``:format:``. A type is
-   named by its name, or by its JSON pointer, e.g. ``#/$defs/Point``, or ``#`` for the schema itself.
+   ``:depth:``, ``:exclude:``, ``:simple-types:``, ``:documentation:``, ``:direction:``, ``:format:``, ``:height:`` and
+   ``:no-zoom-box:``. A type is named by its name, or by its JSON pointer, e.g. ``#/$defs/Point``, or ``#`` for the
+   schema itself.

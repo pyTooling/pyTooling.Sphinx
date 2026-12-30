@@ -17,6 +17,8 @@ Version 1.x (2026)
    * The summary tables of :rst:dir:`report:unittest-summary`, :rst:dir:`report:code-coverage` and
      :rst:dir:`report:doc-coverage` are in a zoom box, if they are larger than the page: header, names and sum stay in
      view (:ref:`DIR/ZoomBox/Automatic`). Options ``:height:`` and ``:no-zoom-box:`` change it.
+   * So is a diagram of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph`, with the same options: it doesn't
+     need a :rst:dir:`pytooling:zoom-box` around it.
 
    .. rubric:: Changes
 

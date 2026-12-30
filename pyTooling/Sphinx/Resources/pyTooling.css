@@ -1335,14 +1335,14 @@ div.pytooling-zoom-view {
   overflow: auto;
 }
 
-/* An automatic box is left out, while the page has enough room for its content. Else, a narrow content fills the
-   box. */
+/* An automatic box is left out, while the page has enough room for its content. Else, a narrow table fills the box. */
 div.pytooling-zoom[data-automatic]:not(.is-active) {
   margin: 0;
   border: none;
   background: none;
 }
-div.pytooling-zoom[data-automatic].is-active > div.pytooling-zoom-view > div.pytooling-zoom-content {
+div.pytooling-zoom[data-automatic][data-movement="limited"].is-active > div.pytooling-zoom-view
+> div.pytooling-zoom-content {
   min-width: 100%;
 }
 div.pytooling-zoom.is-active > div.pytooling-zoom-view {
