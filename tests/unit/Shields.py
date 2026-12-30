@@ -872,6 +872,26 @@ class ShieldDocument(Project):
 				self.assertEqual(1, len(list(doctree.findall(nodes.line_block))))
 				self.assertIn(f'src="https://{host}/pypi/v/pyTooling?', self._html("index"))
 
+	@testcase("Line break")
+	def LineBreak(self) -> None:
+		"""
+		LaTeX may break a row between two badges.
+
+		Builds a row of three badges and a row of one with LaTeX, HTML and text, and counts the breaks.
+		"""
+		document = self._document("raster", "pypi-tag, pypi-status, pypi-python\n   pypi-tag")
+		self._latex(document)
+
+		self.assertEqual([], self._warningLines())
+		latex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+		self.assertEqual(2, latex.count(r"\hfil\penalty0\hfilneg{}"))
+
+		self._build(document)
+		self.assertNotIn("hfil", self._html("index"))
+
+		self._build(document, "text")
+		self.assertNotIn("hfil", (self._path / "build" / "text" / "index.txt").read_text(encoding="utf-8"))
+
 	@testcase("Other builders")
 	def TextBuilder(self) -> None:
 		"""

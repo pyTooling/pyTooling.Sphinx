@@ -208,6 +208,8 @@ Image formats
 By default, ``:format: auto``, the directive emits both variants, each wrapped in an :rst:dir:`only` node: HTML embeds
 the SVG from ``img.shields.io``, LaTeX the PNG from ``raster.shields.io`` - a PDF cannot embed an SVG.
 
+A row wider than the page is continued in the next line, in HTML as well as in LaTeX.
+
 ``raster`` and ``vector`` name a category rather than a file format: the badge's source picks its format of that
 category. shields.io serves one format of each, PNG and SVG; a source serving another one, e.g. WebP, is chosen
 through the category without a new value.

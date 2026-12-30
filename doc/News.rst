@@ -10,6 +10,13 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.5.1 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.5.1>`
+
+   .. rubric:: Bug Fixes
+
+   * A row of :rst:dir:`shields`, which is wider than the page, is continued in the next line in LaTeX, too. Its last
+     badges were cut off.
+
 .. topic:: :gh:`v1.5.0 - 30.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.5.0>`
 
    .. rubric:: New Features
