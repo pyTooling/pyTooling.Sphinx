@@ -32,6 +32,7 @@
 Unit tests for the Sphinx extension :mod:`pyTooling.Sphinx`, each built in a small Sphinx project.
 """
 from io                            import StringIO
+from logging                       import getLogger
 from os                            import sep
 from pathlib                       import Path
 from re                            import findall, search
@@ -126,18 +127,22 @@ class Project(Testcase):
 		writeFile(source / "index.rst", index)
 
 		self._warnings = StringIO()
-		app = SphinxTestApp(
-			builder, source, self._path / "build", freshenv=freshEnvironment, confoverrides=config, status=StringIO(),
-			warning=self._warnings, parallel=parallel
-		)
 		try:
-			with catch_warnings():
-				# Sphinx forks its reading processes; in a multi-threaded process, like a pytest-xdist worker, Python warns
-				# about fork(), and pytest turns a DeprecationWarning into an error.
-				filterwarnings("ignore", r"This process .* is multi-threaded, use of fork\(\)", DeprecationWarning)
-				app.build()
+			app = SphinxTestApp(
+				builder, source, self._path / "build", freshenv=freshEnvironment, confoverrides=config, status=StringIO(),
+				warning=self._warnings, parallel=parallel
+			)
+			try:
+				with catch_warnings():
+					# Sphinx forks its reading processes; in a multi-threaded process, like a pytest-xdist worker, Python
+					# warns about fork(), and pytest turns a DeprecationWarning into an error.
+					filterwarnings("ignore", r"This process .* is multi-threaded, use of fork\(\)", DeprecationWarning)
+					app.build()
+			finally:
+				app.cleanup()
 		finally:
-			app.cleanup()
+			# Sphinx doesn't remove its log handlers. They refer to the application, also if its initialization failed.
+			getLogger("sphinx").handlers.clear()
 
 		return app
 
