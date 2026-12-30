@@ -482,6 +482,28 @@ class Drawings(Testcase):
 								and min(start.Y, end.Y) < box.MaxY - 1 and max(start.Y, end.Y) > box.MinY + 1
 							)
 
+	@testcase("Colors")
+	def Colors(self) -> None:
+		"""
+		An edge to a simple type or an enumeration has the color of this kind.
+
+		Draws an object referring to an object, a simple type and an enumeration. Checks that the edges have three colors.
+		"""
+		schema = Schema()
+		root =   SchemaType("root", "root", TypeKind.Object, parent=schema)
+		for kind in (TypeKind.Object, TypeKind.SimpleType, TypeKind.Enumeration):
+			schemaType = SchemaType(kind.value, kind.value, kind, parent=schema)
+			SchemaMember(MemberKind.Element, kind.value, kind.value, schemaType, parent=root)
+
+		canvas = SchemaGraphBuilder().Draw(createSchemaGraph(schema))
+
+		colors = [
+			child.Children[0].Stroke.Color for child in canvas.Children
+			if isinstance(child, Group2D) and isinstance(child.Value, Edge)
+		]
+		self.assertEqual(3, len(colors))
+		self.assertEqual(3, len(set(colors)))
+
 	@testcase("Output formats")
 	def Render(self) -> None:
 		"""
