@@ -96,7 +96,7 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		CompositorKind.AllOf, CompositorKind.AnyOf, CompositorKind.OneOf
 	)  #: Keywords combining schemas.
 	_BOX_KINDS:    ClassVar[tuple[TypeKind, ...]] = (
-		TypeKind.Object, TypeKind.OneOf, TypeKind.Array
+		TypeKind.Object, TypeKind.OneOf, TypeKind.Array, TypeKind.Tuple
 	)  #: Kinds of types with members.
 
 	_TYPE_NAMES:   ClassVar[dict[type, str]] = {
@@ -258,7 +258,8 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		Return the kind of a schema.
 
 		A schema with properties, or a union with one, is an object, or ``oneOf``, if the object has one of its properties.
-		An array of listed items or of objects is an array. Any other schema without listed values is a value.
+		An array of listed items is a tuple, and an array of objects is an array. Any other schema without listed values is
+		a value.
 
 		:param definition: The schema.
 		:param visited:    Optional, the references followed so far. Default: an empty tuple.
@@ -273,7 +274,9 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			return self._KindOf(self._Resolve(reference)[1], (*visited, reference))
 		elif "enum" in definition:
 			return TypeKind.Enumeration
-		elif "prefixItems" in definition or self._KindOf(definition.get("items", None), visited) in self._BOX_KINDS:
+		elif "prefixItems" in definition:
+			return TypeKind.Tuple
+		elif self._KindOf(definition.get("items", None), visited) in self._BOX_KINDS:
 			return TypeKind.Array
 		elif self._IsOneProperty(definition):
 			return TypeKind.OneOf
@@ -503,6 +506,9 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 
 		A property, which is declared by the base type and only repeated without a schema, isn't a member.
 
+		A tuple allows any further item, unless it states ``items`` or ``maxItems``. A bound isn't a restriction, if the
+		occurrences of the items state it.
+
 		:param definition: The schema.
 		:param schemaType: The type of the model, which gets the members.
 		"""
@@ -552,12 +558,19 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			)
 
 		prefixItems =  definition.get("prefixItems", ())
+		itemCount =    len(prefixItems)
 		minimumItems = definition.get("minItems", 0)
+		maximumItems = definition.get("maxItems", None)
 		for index, item in enumerate(prefixItems):
 			occurrence = (1 if index < minimumItems else 0, 1)
 			self._ReadMember(MemberKind.Unnamed, "", item, occurrence, f"{pointer}/prefixItems/{index}", schemaType)
 
-		if isinstance(items := definition.get("items", None), dict) or items is True:
+		isTuple = schemaType.Kind is TypeKind.Tuple
+		items =   definition.get("items", isTuple)
+		if isTuple and maximumItems is not None and maximumItems <= itemCount:
+			items = False
+
+		if isinstance(items, dict) or items is True:
 			self._ReadMember(MemberKind.Unnamed, "", items, (0, None), f"{pointer}/items", schemaType)
 
 		for kind in self._COMPOSITORS:
@@ -569,7 +582,16 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 						MemberKind.Unnamed, "", alternative, (None, None), f"{pointer}/{kind.value}/{index}", compositor
 					)
 
-		restrictions = [(name, self._Text(definition[name])) for name in self._RESTRICTIONS if name in definition]
+		stated = set()
+		if isTuple and minimumItems <= itemCount:
+			stated.add("minItems")
+
+		if isTuple and maximumItems == itemCount:
+			stated.add("maxItems")
+
+		restrictions = [
+			(name, self._Text(definition[name])) for name in self._RESTRICTIONS if name in definition and name not in stated
+		]
 		if schemaType.Kind in self._BOX_KINDS and isinstance(types := definition.get("type", None), list):
 			restrictions.append(("type", " | ".join(types)))
 

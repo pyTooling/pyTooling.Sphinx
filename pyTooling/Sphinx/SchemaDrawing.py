@@ -202,6 +202,7 @@ class SchemaBox(StructureBox):
 		TypeKind.ComplexType: Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Object:      Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Array:       Fill(RGBAColor(0, 114, 178, 0.25)),
+		TypeKind.Tuple:       Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.OneOf:       Fill(RGBAColor(204, 121, 167, 0.35)),
 		TypeKind.SimpleType:  Fill(RGBAColor(0, 158, 115, 0.25)),
 		TypeKind.Enumeration: Fill(RGBAColor(86, 180, 233, 0.35)),
