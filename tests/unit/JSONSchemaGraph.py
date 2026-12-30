@@ -329,6 +329,62 @@ class Reader(Testcase):
 			(0, "a", "string", ""), (0, "b", "integer", ""), (0, "none", "", ""), (0, "*", "any", "0..*")
 		)
 
+	@testcase("Base types")
+	def BaseTypes(self) -> None:
+		"""
+		A single reference in 'allOf' is the base type of an object.
+
+		Reads objects extending another one, one of them over two levels, and objects whose 'allOf' holds more than a
+		reference, or refers to a value. Checks the base types and the rows.
+		"""
+		schema = self._Read({"$defs": {
+			"Base":    {"properties": {"a": {"type": "string"}, "b": {"type": "integer"}}, "required": ["a"]},
+			"Derived": {
+				"allOf": [{"$ref": "#/$defs/Base", "description": "What each has."}], "required": ["b", "c"],
+				"properties": {"a": True, "b": True, "c": {"type": "string"}}, "additionalProperties": False
+			},
+			"Leaf":    {
+				"allOf": [{"$ref": "#/$defs/Derived"}], "properties": {"a": {}, "b": {"const": 1}, "d": {"type": "null"}},
+				"additionalProperties": False
+			},
+			"Both":    {"allOf": [{"$ref": "#/$defs/Base"}, {"required": ["b"]}]},
+			"Count":   {"type": "integer", "minimum": 0},
+			"Size":    {"allOf": [{"$ref": "#/$defs/Count"}], "maximum": 8}
+		}})
+
+		types = {schemaType.Name: schemaType for schemaType in schema.Types}
+		self.assertIs(types["Base"], types["Derived"].BaseType)
+		self.assertIs(types["Derived"], types["Leaf"].BaseType)
+		for name in ("Base", "Both", "Size"):
+			with self.subTest(type=name):
+				self.assertIsNone(types[name].BaseType)
+
+		self._AssertRows(
+			schema, "#/$defs/Derived",
+			(0, "extends", "Base", ""), (0, "b", "any", "required"), (0, "c", "string", "required")
+		)
+		self._AssertRows(
+			schema, "#/$defs/Leaf",
+			(0, "extends", "Derived", ""), (0, "b", "integer = 1 (fixed)", "optional"), (0, "d", "null", "optional")
+		)
+		self._AssertRows(schema, "#/$defs/Both", (0, "allOf", "", ""), (1, "Base", "", ""), (1, "required b", "", ""))
+
+	@testcase("Circular base types")
+	def BaseTypes_Circular(self) -> None:
+		"""
+		Objects extending each other are read.
+
+		Reads two objects, each with the other one as base type, and checks the base types.
+		"""
+		schema = self._Read({"$defs": {
+			"A": {"allOf": [{"$ref": "#/$defs/B"}], "properties": {"a": True}},
+			"B": {"allOf": [{"$ref": "#/$defs/A"}], "properties": {"b": True}}
+		}})
+
+		types = {schemaType.Name: schemaType for schemaType in schema.Types}
+		self.assertIs(types["B"], types["A"].BaseType)
+		self.assertIs(types["A"], types["B"].BaseType)
+
 	@testcase("Constructs left out")
 	def Warnings(self) -> None:
 		"""
