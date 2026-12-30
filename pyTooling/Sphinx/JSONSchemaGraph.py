@@ -70,7 +70,8 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 
 	The schema itself, every definition (``$defs``, ``definitions``) and every anonymous type with members are types of
 	the model. A type's ID is its JSON pointer, e.g. ``#/$defs/File``, and its name the last part; the schema itself is
-	named by its ``title``. An array is written as its items' type followed by ``[]``. A condition, e.g. ``not`` or
+	named by its ``title``. An array is written as its items' type followed by ``[]``, and a map without restrictions as
+	``map of`` its values' type. A condition, e.g. ``not`` or
 	``if``, becomes a restriction with the value ``…``.
 
 	Any other keyword, a keyword beside a reference, and a reference to another file aren't part of the model. If a schema
@@ -404,7 +405,8 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		:param name:       The name of the property, which names an anonymous type.
 		:returns:          A 2-tuple consisting of:
 
-		                   * The type's name, with ``[]`` for an array; an empty text for an anonymous type.
+		                   * The type's name, with ``[]`` for an array and ``map of`` for a map; an empty text for an
+		                     anonymous type.
 		                   * The type of the model, or ``None`` for a type without members and restrictions.
 		"""
 		if not isinstance(definition, dict):
@@ -425,11 +427,22 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		keywords = definition.keys() - self._ANNOTATIONS
 		if isinstance(definition.get("items", None), dict) and keywords <= {"type", "items", *self._BOUNDS}:
 			itemName, itemType = self._TypeOf(definition["items"], f"{pointer}/items", name)
-			names =              [f"({itemName})[]" if " | " in itemName else f"{itemName}[]"]
+			isGrouped =          " | " in itemName or itemName.startswith("map of ")
+			names =              [f"({itemName})[]" if isGrouped else f"{itemName}[]"]
 			names.extend(typeText for typeText in types if typeText != "array" and typeText != "any")
 			typeName = " | ".join(names)
 			bounds =   [f"{bound}={self._Text(definition[bound])}" for bound in self._BOUNDS if bound in definition]
 			return typeName if len(bounds) == 0 else f"{typeName} {{{', '.join(bounds)}}}", itemType
+
+		if isinstance(definition.get("additionalProperties", None), dict) and keywords <= {"type", "additionalProperties"}:
+			valueName, valueType = self._TypeOf(
+				definition["additionalProperties"], f"{pointer}/additionalProperties", name
+			)
+
+			typeName = f"map of ({valueName})" if " | " in valueName else f"map of {valueName}"
+			others =   [typeText for typeText in types if typeText != "object" and typeText != "any"]
+
+			return typeName if len(others) == 0 else " | ".join((f"({typeName})", *others)), valueType
 
 		for kind in (CompositorKind.AnyOf, CompositorKind.OneOf):
 			if keywords == {kind.value}:
@@ -440,7 +453,9 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 				]
 				alternativeTypes = [schemaType for _, schemaType in alternatives if schemaType is not None]
 				if len(alternatives) == len(definition[kind.value]):
-					typeName = " | ".join(typeName for typeName, _ in alternatives)
+					typeName = " | ".join(
+						f"({typeName})" if typeName.startswith("map of ") else typeName for typeName, _ in alternatives
+					)
 					if len(alternativeTypes) == 0:
 						return typeName, None
 					elif len(alternativeTypes) == 1 and alternativeTypes[0].Kind in self._BOX_KINDS:
