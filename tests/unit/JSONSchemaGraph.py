@@ -302,6 +302,33 @@ class Reader(Testcase):
 			(0, "oneOf", "", ""), (1, "required a", "", ""), (1, "not …", "", "")
 		)
 
+	@testcase("One of the properties")
+	def OneOf(self) -> None:
+		"""
+		An object having one of its properties is a kind of its own, whose properties are the alternatives.
+
+		Reads an object with exactly one property, an object with at most one, and objects whose alternatives leave out a
+		property, or require two. Checks the kinds, and the rows of the first two.
+		"""
+		properties = {"a": {"type": "string"}, "b": {"type": "integer"}}
+		required =   [{"required": ["a"]}, {"required": ["b"]}]
+		schema =     self._Read({"$defs": {
+			"One":     {"properties": properties, "oneOf": required, "additionalProperties": False},
+			"None":    {"properties": properties, "oneOf": [*required, {"not": {"anyOf": required}}]},
+			"Partial": {"properties": {**properties, "c": {}}, "oneOf": required},
+			"Both":    {"properties": properties, "oneOf": [{"required": ["a"]}, {"required": ["a", "b"]}]}
+		}})
+
+		self.assertListEqual(
+			[TypeKind.OneOf, TypeKind.OneOf, TypeKind.Object, TypeKind.Object],
+			[schemaType.Kind for schemaType in schema.Types[1:]]
+		)
+		self._AssertRows(schema, "#/$defs/One", (0, "a", "string", ""), (0, "b", "integer", ""))
+		self._AssertRows(
+			schema, "#/$defs/None",
+			(0, "a", "string", ""), (0, "b", "integer", ""), (0, "none", "", ""), (0, "*", "any", "0..*")
+		)
+
 	@testcase("Constructs left out")
 	def Warnings(self) -> None:
 		"""
