@@ -292,6 +292,15 @@ Options
       Where the :ref:`legend <DIR/UnittestSummary/Legend>` of the status symbols is drawn: above the table, below it,
       or not at all. Default: ``bottom``, also for the option without a value.
 
+   .. rst:directive:option:: height: <length>
+
+      The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the table, e.g. ``800px`` or ``70vh``. Default:
+      as high as the table, but at most 480 pixels.
+
+   .. rst:directive:option:: no-zoom-box
+
+      Writes the table without a zoom box, however large it is.
+
    .. rst:directive:option:: class: <CSS classes>
 
       Additional CSS classes on the table.

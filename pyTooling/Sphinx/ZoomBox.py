@@ -118,6 +118,25 @@ def stickyCount(option: Nullable[str]) -> int:
 
 
 @export
+def boxTable(table: nodes.table, height: Nullable[str] = None) -> ZoomContainer:
+	"""
+	Put a report's summary table into a zoom box, which is left out, while the page has enough room for the table.
+
+	The first column, which names the rows, and the last row, which sums them up, stay in view. The overview is hidden at
+	first, as it would cover a part of the numbers.
+
+	:param table:  The table.
+	:param height: Optional, height of the box as a length in CSS. Default: ``None``, as high as the table within limits.
+	:returns:      The box.
+	"""
+	table["classes"] += ["sticky-columns", "sticky-footer"]
+
+	return ZoomContainer(
+		"", table, movement=Movement.Limited.value, height=height, width=None, overview=False, automatic=True
+	)
+
+
+@export
 class ZoomBox(BaseDirective):
 	"""
 	The ``pytooling:zoom-box`` directive: a box, whose content a reader zooms and moves.

@@ -297,15 +297,47 @@ class Rendering(ReportProject):
 
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
-		self.assertIn('class="report-unittest-table report-unittest-ut docutils', html)
+		self.assertIn('class="report-unittest-table report-unittest-ut sticky-columns sticky-footer docutils', html)
 		self.assertIn('class="report-testcase testcase-failed', html)
 		self.assertIn("test_ByZero", html)
-		self.assertIn('class="report-codecov-table report-codecov-cov docutils', html)
+		self.assertIn('class="report-codecov-table report-codecov-cov sticky-columns sticky-footer docutils', html)
 		self.assertIn('class="report-file report-cov-below60', html)
 		self.assertIn('class="report-directory report-cov-below80', html)
 		self.assertIn('class="report-codecov-legend docutils', html)
-		self.assertIn('class="report-doccov-table report-doccov-doc docutils', html)
+		self.assertIn('class="report-doccov-table report-doccov-doc sticky-columns sticky-footer docutils', html)
 		self.assertIn('class="report-doccov-legend docutils', html)
+
+	@testcase("Zoom box")
+	def ZoomBox(self) -> None:
+		"""
+		A summary table is in an automatic zoom box, whose height an option sets, and which another option leaves out.
+
+		Builds a table with a height, one without options and one without a box.
+		"""
+		automatic = '<div class="pytooling-zoom" data-automatic="" data-movement="limited" data-overview="hidden"'
+		document =  dedent("""\
+			Index
+			#####
+
+			.. report:unittest-summary::
+			   :reportid: ut
+			   :height: 70vh
+
+			.. report:code-coverage::
+			   :reportid: cov
+
+			.. report:doc-coverage::
+			   :reportid: doc
+			   :no-zoom-box:
+		""")
+
+		self._buildReport(document)
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("index")
+		self.assertIn(f'{automatic} style="--pyTooling-zoom-height: 70vh">', html)
+		self.assertIn(f"{automatic}>", html)
+		self.assertEqual(2, html.count('<div class="pytooling-zoom"'))
 
 	@testcase("LaTeX")
 	def LaTeX(self) -> None:

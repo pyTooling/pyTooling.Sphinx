@@ -1334,6 +1334,17 @@ div.pytooling-zoom {
 div.pytooling-zoom-view {
   overflow: auto;
 }
+
+/* An automatic box is left out, while the page has enough room for its content. Else, a narrow content fills the
+   box. */
+div.pytooling-zoom[data-automatic]:not(.is-active) {
+  margin: 0;
+  border: none;
+  background: none;
+}
+div.pytooling-zoom[data-automatic].is-active > div.pytooling-zoom-view > div.pytooling-zoom-content {
+  min-width: 100%;
+}
 div.pytooling-zoom.is-active > div.pytooling-zoom-view {
   position: relative;
   overflow: hidden;
@@ -1507,6 +1518,27 @@ div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons > div.p
 }
 .pytooling-zoom-content .pytooling-zoom-sticky-last.is-moved::before {
   border-left: 1px solid #b5bac5;
+}
+
+/* In a report's table, the color of a row is its coverage level or status, so the sticky cells keep it. The color has
+   to be opaque: a row without a level is as the box, and the row below the mouse gets an opaque color. */
+:where(.pytooling-zoom-content table.report-unittest-table, .pytooling-zoom-content table.report-codecov-table,
+       .pytooling-zoom-content table.report-doccov-table) > :where(tbody) > :where(tr) {
+  background-color: var(--pyTooling-zoom-background);
+}
+.pytooling-zoom-content table.report-unittest-table > tbody > tr:hover {
+  background-color: #80ddff;
+}
+.pytooling-zoom-content table.report-unittest-table > tbody > tr > *,
+.pytooling-zoom-content table.report-unittest-table > tbody > tr > .is-moved::before,
+.pytooling-zoom-content table.report-unittest-table > tbody > tr.is-moved > *::before,
+.pytooling-zoom-content table.report-codecov-table > tbody > tr > *,
+.pytooling-zoom-content table.report-codecov-table > tbody > tr > .is-moved::before,
+.pytooling-zoom-content table.report-codecov-table > tbody > tr.is-moved > *::before,
+.pytooling-zoom-content table.report-doccov-table > tbody > tr > *,
+.pytooling-zoom-content table.report-doccov-table > tbody > tr > .is-moved::before,
+.pytooling-zoom-content table.report-doccov-table > tbody > tr.is-moved > *::before {
+  background-color: inherit !important;
 }
 
 div.pytooling-zoom-overview {

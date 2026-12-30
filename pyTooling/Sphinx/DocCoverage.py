@@ -89,6 +89,7 @@ from typing                                        import TYPE_CHECKING, Any, Cl
                                                           Optional as Nullable, TypedDict, Union
 
 from docutils                                      import nodes
+from docutils.parsers.rst.directives               import flag
 from sphinx.application                            import Sphinx
 from sphinx.config                                 import Config
 from sphinx.util.logging                           import getLogger
@@ -104,6 +105,7 @@ from pyTooling.Sphinx.CodeCoveragePages            import tokenizeSource
 from pyTooling.Sphinx.CondensedSource              import CondensedSource, documentationState
 from pyTooling.Sphinx.Node                         import DOCUMENTATION_STATES, DocCoverageListing, ReportIndentation
 from pyTooling.Sphinx.Pages                        import ReportPages
+from pyTooling.Sphinx.ZoomBox                      import boxTable, cssLength
 
 if TYPE_CHECKING:  # pragma: no cover
 	# pyEDAA.Reports is an optional dependency (extra 'reports'), imported where the coverage is computed.
@@ -549,7 +551,12 @@ class DocCoverage(DocCoverageBase):
 
 	has_content =        False                                    #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                        #: Number of required directive arguments.
-	optional_arguments = DocCoverageBase.optional_arguments + 0  #: Number of optional arguments.
+	optional_arguments = DocCoverageBase.optional_arguments + 2  #: Number of optional arguments.
+
+	option_spec: dict[str, Any] = DocCoverageBase.option_spec | {  # type: ignore[misc]
+		"height":      cssLength,
+		"no-zoom-box": flag
+	}  #: Mapping of option names to validator functions.
 
 	_packageName: str                  #: Name of the Python package.
 	_directory:   Path                 #: The package's source directory.
@@ -704,7 +711,8 @@ class DocStrCoverage(DocCoverage):
 			message = f"Caught {getTypeName(cause)} when analyzing package '{self._packageName}'."
 			return self._internalError(container, __name__, message, cause)
 
-		container += self._GenerateCoverageTable()
+		table =      self._GenerateCoverageTable()
+		container += table if "no-zoom-box" in self.options else boxTable(table, self.options.get("height", None))
 
 		if not DocCoverageReportPages.HasPages(self._reportID):
 			return [container]
