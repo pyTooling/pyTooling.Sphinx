@@ -85,7 +85,7 @@ exactly that file format. LaTeX includes a vector format only through a converte
       |rarr| The extension this belongs to, and what else it brings.
 """
 from shutil                   import which
-from typing                   import Any, Iterable, Mapping, Optional as Nullable, Self
+from typing                   import Any, ClassVar, Iterable, Mapping, Optional as Nullable, Self
 from urllib.parse             import quote
 
 from docutils                 import nodes
@@ -615,6 +615,8 @@ class Shields(BaseDirective):
 		"class":                 strip,
 	}
 
+	_LATEX_BREAK: ClassVar[str] = r"\hfil\penalty0\hfilneg{}"  #: Allows a line break; the broken line is left-aligned.
+
 	def run(self) -> list[nodes.Node]:
 		"""
 		Render the badges named in the content, in the image format ``:format:`` chooses.
@@ -903,7 +905,7 @@ class Shields(BaseDirective):
 		imageFormats: dict[str, ImageFormat]
 	) -> nodes.line_block:
 		"""
-		Build the block of badges, a line per row.
+		Build the block of badges, a line per row. LaTeX may break a row between two badges.
 
 		The block carries the directive's location, which :func:`checkVectorBadges` reports.
 
@@ -918,7 +920,10 @@ class Shields(BaseDirective):
 
 		for row in rows:
 			block += (line := nodes.line())
-			for identifier in row:
+			for index, identifier in enumerate(row):
+				if index > 0:
+					line += nodes.raw("", self._LATEX_BREAK, format="latex")
+
 				line += self._Badge(SHIELDS[identifier], settings, imageFormats[identifier])
 
 		return block
