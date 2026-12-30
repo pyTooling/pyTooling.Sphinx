@@ -409,6 +409,96 @@ class Reader(Testcase):
 		self.assertIs(types["B"], types["A"].BaseType)
 		self.assertIs(types["A"], types["B"].BaseType)
 
+	@testcase("Maps")
+	def Maps(self) -> None:
+		"""
+		An object stating only the type of its values is a map.
+
+		Reads maps, one of them with restricted names, and objects, which state a name, a pattern or alternatives, too.
+		Checks the kinds, and the rows of the maps.
+		"""
+		values = {"type": "integer"}
+		schema = self._Read({
+			"$defs": {
+				"Map":     {"additionalProperties": values},
+				"Names":   {"additionalProperties": values, "propertyNames": {"pattern": "^a"}, "minProperties": 1},
+				"Named":   {"additionalProperties": values, "properties": {"a": {}}},
+				"Needed":  {"additionalProperties": values, "required": ["a"]},
+				"Pattern": {"additionalProperties": values, "patternProperties": {"^a": {}}},
+				"Both":    {"additionalProperties": values, "anyOf": [{"required": ["a"]}, {"required": ["b"]}]}
+			}
+		})
+
+		types = {schemaType.Name: schemaType for schemaType in schema.Types}
+		for name in ("Map", "Names"):
+			with self.subTest(type=name):
+				self.assertIs(TypeKind.Map, types[name].Kind)
+
+		for name in ("Named", "Needed", "Pattern", "Both"):
+			with self.subTest(type=name):
+				self.assertIs(TypeKind.Object, types[name].Kind)
+
+		self._AssertRows(schema, "#/$defs/Map", (0, "*", "integer", "0..*"))
+		self._AssertRows(
+			schema, "#/$defs/Names",
+			(0, "*", "integer", "0..*"), (0, "minProperties", "1", ""), (0, "propertyNames", "^a", "")
+		)
+
+	@testcase("Maps in a row")
+	def Maps_Row(self) -> None:
+		"""
+		A map without a name and restrictions is written in the row of its property, which refers to the type of its values.
+
+		Reads properties with maps of named and anonymous types, of arrays and maps, and with a map as one of two types.
+		Checks the rows, and the types they refer to.
+		"""
+		def mapOf(values: Any) -> dict[str, Any]:
+			return {"type": "object", "description": "A map.", "additionalProperties": values}
+
+		file =   {"$ref": "#/$defs/File"}
+		kind =   {"enum": ["a", "b"]}
+		schema = self._Read({
+			"properties": {
+				"named":    mapOf(file),
+				"plain":    mapOf({"type": "integer"}),
+				"any":      mapOf({}),
+				"kinds":    mapOf(kind),
+				"lists":    mapOf({"type": "array", "items": file}),
+				"maps":     mapOf(mapOf(file)),
+				"array":    {"type": "array", "items": mapOf(kind)},
+				"union":    mapOf({"anyOf": [file, {"type": "null"}]}),
+				"nullable": {**mapOf(file), "type": ["object", "null"]},
+				"either":   {"anyOf": [mapOf(file), {"type": "null"}]},
+				"bounded":  {**mapOf(file), "minProperties": 1}
+			},
+			"additionalProperties": False,
+			"$defs": {"File": {"properties": {"path": {"type": "string"}}}}
+		})
+
+		self._AssertRows(
+			schema, "#",
+			(0, "named",    "map of File",                "optional"),
+			(0, "plain",    "map of integer",             "optional"),
+			(0, "any",      "map of any",                 "optional"),
+			(0, "kinds",    "map of enumeration",         "optional"),
+			(0, "lists",    "map of File[]",              "optional"),
+			(0, "maps",     "map of map of File",         "optional"),
+			(0, "array",    "(map of enumeration)[]",     "optional"),
+			(0, "union",    "map of (File | null)",       "optional"),
+			(0, "nullable", "(map of File) | null",       "optional"),
+			(0, "either",   "(map of File) | null",       "optional"),
+			(0, "bounded",  "map",                        "optional")
+		)
+		types =   {schemaType.ID: schemaType for schemaType in schema.Types}
+		members = {member.Name: member for member in types["#"].Content}
+		for name in ("named", "lists", "maps", "union", "nullable", "either"):
+			with self.subTest(property=name):
+				self.assertIs(types["#/$defs/File"], members[name].Type)
+
+		self.assertIs(TypeKind.Enumeration, members["kinds"].Type.Kind)
+		self.assertIs(TypeKind.Map, members["bounded"].Type.Kind)
+		self.assertIsNone(members["plain"].Type)
+
 	@testcase("Constructs left out")
 	def Warnings(self) -> None:
 		"""

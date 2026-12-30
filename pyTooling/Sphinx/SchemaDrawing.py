@@ -47,6 +47,7 @@ A :class:`SchemaBox` shows a type's name, kind, documentation and members in row
 """
 from __future__                                 import annotations
 
+from re                                         import Pattern, compile as re_compile
 from textwrap                                   import shorten
 from typing                                     import ClassVar, Hashable, Iterable, Optional as Nullable, Sequence, \
                                                        Union
@@ -201,6 +202,7 @@ class SchemaBox(StructureBox):
 		TypeKind.Element:     Fill(RGBAColor(230, 159, 0, 0.35)),
 		TypeKind.ComplexType: Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Object:      Fill(RGBAColor(0, 114, 178, 0.25)),
+		TypeKind.Map:         Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Array:       Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Tuple:       Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.OneOf:       Fill(RGBAColor(204, 121, 167, 0.35)),
@@ -208,6 +210,9 @@ class SchemaBox(StructureBox):
 		TypeKind.Enumeration: Fill(RGBAColor(86, 180, 233, 0.35)),
 		TypeKind.Value:       Fill(RGBAColor(0, 158, 115, 0.25)),
 	}  #: Color of a box' header, by the kind of the type.
+	_TYPE_TEXT:    ClassVar[Pattern[str]] = re_compile(
+		r"(?P<prefix>(?:\(|map of )*)(?P<name>.*?)(?P<suffix>(?:(?:\)|\[\]).*)?)"
+	)  #: A member's type: the name, and what an array or a map writes before and behind it.
 	_MAXIMUM_VALUES:        ClassVar[int] = 12   #: Largest number of listed values of an enumeration.
 	_MAXIMUM_DOCUMENTATION: ClassVar[int] = 150  #: Largest number of characters of a documentation.
 	_MAXIMUM_TEXT:          ClassVar[int] = 32   #: Largest number of characters of a value or restriction in a row.
@@ -460,15 +465,18 @@ class SchemaBox(StructureBox):
 		schemaType = member.Type
 		text =       member.TypeName
 		if schemaType is not None:
-			# the brackets of an array, and what follows them, are kept
-			name, brackets, suffix = text.partition("[]")
+			# what an array and a map write before and behind the name is kept
+			match =  self._TYPE_TEXT.fullmatch(text)
+			prefix = match["prefix"]
+			name =   match["name"]
+			suffix = match["suffix"]
 			if self._simpleTypes.HasBox(schemaType):
 				isSimple = schemaType.Kind is TypeKind.SimpleType or schemaType.Kind is TypeKind.Value
 				name =     name or (schemaType.BaseName if isSimple else "") or schemaType.Kind.value
 			elif self._simpleTypes is SimpleTypes.Inline or name == "":
 				name = self._Describe(schemaType)
 
-			text = f"{name}{brackets}{suffix}"
+			text = f"{prefix}{name}{suffix}"
 
 		if member.Default is not None:
 			default = '""' if member.Default == "" else self._Shorten(member.Default)
