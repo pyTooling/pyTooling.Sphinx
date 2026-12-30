@@ -10,6 +10,13 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.5.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.5.0>`
+
+   .. rubric:: Changes
+
+   * An enumeration in a diagram of :rst:dir:`xmlschema-graph` or :rst:dir:`jsonschema-graph` is light blue, a simple
+     type is green (:ref:`DIR/XMLSchemaGraph/Box`). Both were green.
+
 .. topic:: :gh:`v1.4.0 - 30.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.4.0>`
 
    .. rubric:: New Features

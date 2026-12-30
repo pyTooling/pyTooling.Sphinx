@@ -203,7 +203,7 @@ class SchemaBox(StructureBox):
 		TypeKind.Object:      Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Array:       Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.SimpleType:  Fill(RGBAColor(0, 158, 115, 0.25)),
-		TypeKind.Enumeration: Fill(RGBAColor(0, 158, 115, 0.25)),
+		TypeKind.Enumeration: Fill(RGBAColor(86, 180, 233, 0.35)),
 		TypeKind.Value:       Fill(RGBAColor(0, 158, 115, 0.25)),
 	}  #: Color of a box' header, by the kind of the type.
 	_MAXIMUM_VALUES:        ClassVar[int] = 12   #: Largest number of listed values of an enumeration.
@@ -522,15 +522,16 @@ class SchemaGraphBuilder(CanvasBuilder):
 	the colors of the headers are translucent, so the drawing fits a light and a dark page.
 	"""
 
-	_SIMPLE_STROKE: ClassVar[Stroke] = Stroke(1, RGBAColor(0, 158, 115))       #: Edges to simple types.
-	_SIMPLE_KINDS:  ClassVar[tuple[TypeKind, ...]] = (
-		TypeKind.SimpleType, TypeKind.Enumeration, TypeKind.Value
-	)  #: The kinds of simple types.
-	_BASE_MARKER:   ClassVar[Marker] = ArrowMarker(filled=False)               #: Arrowhead at a base type, as in UML.
-	_LOOP_MARKER:   ClassVar[Marker] = ArrowMarker(4, 4)                       #: Arrowhead of a row's loop.
-	_DOT_SIZE:      ClassVar[float] = 2                                        #: Radius of a row's dot.
-	_LOOP_SIZE:     ClassVar[float] = 2.8                                      #: Radius of a row's loop.
-	_TYPE_SIDES:    ClassVar[dict[LayoutDirection, PortSide]] = {
+	_TYPE_STROKES: ClassVar[dict[TypeKind, Stroke]] = {
+		TypeKind.SimpleType:  Stroke(1, RGBAColor(0, 158, 115)),
+		TypeKind.Enumeration: Stroke(1, RGBAColor(24, 120, 175)),
+		TypeKind.Value:       Stroke(1, RGBAColor(0, 158, 115))
+	}  #: Edges to a type having a color of its own, by the kind of the type.
+	_BASE_MARKER:  ClassVar[Marker] = ArrowMarker(filled=False)  #: Arrowhead at a base type, as in UML.
+	_LOOP_MARKER:  ClassVar[Marker] = ArrowMarker(4, 4)          #: Arrowhead of a row's loop.
+	_DOT_SIZE:     ClassVar[float] = 2                           #: Radius of a row's dot.
+	_LOOP_SIZE:    ClassVar[float] = 2.8                         #: Radius of a row's loop.
+	_TYPE_SIDES:   ClassVar[dict[LayoutDirection, PortSide]] = {
 		LayoutDirection.TopToBottom: PortSide.North,
 		LayoutDirection.BottomToTop: PortSide.South,
 		LayoutDirection.LeftToRight: PortSide.West,
@@ -647,12 +648,12 @@ class SchemaGraphBuilder(CanvasBuilder):
 
 	def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
 		"""
-		Return the line of an edge, which has a color of its own, if it refers to a simple type.
+		Return the line of an edge, which has the color of the type it refers to, if this is a simple type.
 
 		:param route: The edge's route.
 		:returns:     The stroke.
 		"""
-		return self._SIMPLE_STROKE if route.Edge.Destination.Value.Type.Kind in self._SIMPLE_KINDS else self._edgeStroke
+		return self._TYPE_STROKES.get(route.Edge.Destination.Value.Type.Kind, self._edgeStroke)
 
 	def _EdgeEndMarker(self, route: EdgeRoute) -> Marker:
 		"""
