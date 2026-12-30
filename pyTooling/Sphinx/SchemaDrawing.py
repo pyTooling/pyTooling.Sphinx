@@ -47,6 +47,7 @@ A :class:`SchemaBox` shows a type's name, kind, documentation and members in row
 """
 from __future__                                 import annotations
 
+from re                                         import Pattern, compile as re_compile
 from textwrap                                   import shorten
 from typing                                     import ClassVar, Hashable, Iterable, Optional as Nullable, Sequence, \
                                                        Union
@@ -201,11 +202,17 @@ class SchemaBox(StructureBox):
 		TypeKind.Element:     Fill(RGBAColor(230, 159, 0, 0.35)),
 		TypeKind.ComplexType: Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Object:      Fill(RGBAColor(0, 114, 178, 0.25)),
+		TypeKind.Map:         Fill(RGBAColor(0, 114, 178, 0.25)),
 		TypeKind.Array:       Fill(RGBAColor(0, 114, 178, 0.25)),
+		TypeKind.Tuple:       Fill(RGBAColor(0, 114, 178, 0.25)),
+		TypeKind.OneOf:       Fill(RGBAColor(204, 121, 167, 0.35)),
 		TypeKind.SimpleType:  Fill(RGBAColor(0, 158, 115, 0.25)),
-		TypeKind.Enumeration: Fill(RGBAColor(0, 158, 115, 0.25)),
+		TypeKind.Enumeration: Fill(RGBAColor(86, 180, 233, 0.35)),
 		TypeKind.Value:       Fill(RGBAColor(0, 158, 115, 0.25)),
 	}  #: Color of a box' header, by the kind of the type.
+	_TYPE_TEXT:    ClassVar[Pattern[str]] = re_compile(
+		r"(?P<prefix>(?:\(|map of )*)(?P<name>.*?)(?P<suffix>(?:(?:\)|\[\]).*)?)"
+	)  #: A member's type: the name, and what an array or a map writes before and behind it.
 	_MAXIMUM_VALUES:        ClassVar[int] = 12   #: Largest number of listed values of an enumeration.
 	_MAXIMUM_DOCUMENTATION: ClassVar[int] = 150  #: Largest number of characters of a documentation.
 	_MAXIMUM_TEXT:          ClassVar[int] = 32   #: Largest number of characters of a value or restriction in a row.
@@ -366,7 +373,8 @@ class SchemaBox(StructureBox):
 		"""
 		Create a row per member and compositor, and the rows of a compositor's content.
 
-		A compositor occurring once has no occurrence, neither has an alternative of a choice: it isn't required.
+		A compositor occurring once has no occurrence, neither has an alternative of a choice: it isn't required. In an
+		object having one of its properties, a line separates these from any other property.
 
 		:param content:   The members and compositors.
 		:param isSection: Optional, if ``True``, a line is above the first row. Default: ``False``.
@@ -381,6 +389,8 @@ class SchemaBox(StructureBox):
 			isAttribute =  isinstance(item, SchemaMember) and (item.Kind is MemberKind.Attribute or item.Name == "@*")
 			isSection =    isSection or (hasAttribute and not isAttribute and not isNested)
 			hasAttribute = isAttribute
+			isOneOf =      getattr(item.Parent, "Kind", None) is TypeKind.OneOf
+			isSection =    isSection or (isOneOf and item.Kind is MemberKind.Wildcard)
 			occurrence =   item.Occurrence
 			if occurrence == "required" and (
 				isinstance(item, SchemaCompositor) or getattr(item.Parent, "Kind", None) is CompositorKind.Choice
@@ -413,7 +423,8 @@ class SchemaBox(StructureBox):
 				name =     typeName
 				typeName = ""
 
-			rows.append(self._CreateRow(name, typeName, occurrence, item.Type, isSection=isSection))
+			isMember = not (isOneOf and item.Kind is MemberKind.Unnamed)
+			rows.append(self._CreateRow(name, typeName, occurrence, item.Type, isMember=isMember, isSection=isSection))
 			isSection = False
 
 		if valueCount > self._MAXIMUM_VALUES:
@@ -454,15 +465,18 @@ class SchemaBox(StructureBox):
 		schemaType = member.Type
 		text =       member.TypeName
 		if schemaType is not None:
-			# the brackets of an array, and what follows them, are kept
-			name, brackets, suffix = text.partition("[]")
+			# what an array and a map write before and behind the name is kept
+			match =  self._TYPE_TEXT.fullmatch(text)
+			prefix = match["prefix"]
+			name =   match["name"]
+			suffix = match["suffix"]
 			if self._simpleTypes.HasBox(schemaType):
 				isSimple = schemaType.Kind is TypeKind.SimpleType or schemaType.Kind is TypeKind.Value
 				name =     name or (schemaType.BaseName if isSimple else "") or schemaType.Kind.value
 			elif self._simpleTypes is SimpleTypes.Inline or name == "":
 				name = self._Describe(schemaType)
 
-			text = f"{name}{brackets}{suffix}"
+			text = f"{prefix}{name}{suffix}"
 
 		if member.Default is not None:
 			default = '""' if member.Default == "" else self._Shorten(member.Default)
@@ -522,15 +536,16 @@ class SchemaGraphBuilder(CanvasBuilder):
 	the colors of the headers are translucent, so the drawing fits a light and a dark page.
 	"""
 
-	_SIMPLE_STROKE: ClassVar[Stroke] = Stroke(1, RGBAColor(0, 158, 115))       #: Edges to simple types.
-	_SIMPLE_KINDS:  ClassVar[tuple[TypeKind, ...]] = (
-		TypeKind.SimpleType, TypeKind.Enumeration, TypeKind.Value
-	)  #: The kinds of simple types.
-	_BASE_MARKER:   ClassVar[Marker] = ArrowMarker(filled=False)               #: Arrowhead at a base type, as in UML.
-	_LOOP_MARKER:   ClassVar[Marker] = ArrowMarker(4, 4)                       #: Arrowhead of a row's loop.
-	_DOT_SIZE:      ClassVar[float] = 2                                        #: Radius of a row's dot.
-	_LOOP_SIZE:     ClassVar[float] = 2.8                                      #: Radius of a row's loop.
-	_TYPE_SIDES:    ClassVar[dict[LayoutDirection, PortSide]] = {
+	_TYPE_STROKES: ClassVar[dict[TypeKind, Stroke]] = {
+		TypeKind.SimpleType:  Stroke(1, RGBAColor(0, 158, 115)),
+		TypeKind.Enumeration: Stroke(1, RGBAColor(24, 120, 175)),
+		TypeKind.Value:       Stroke(1, RGBAColor(0, 158, 115))
+	}  #: Edges to a type having a color of its own, by the kind of the type.
+	_BASE_MARKER:  ClassVar[Marker] = ArrowMarker(filled=False)  #: Arrowhead at a base type, as in UML.
+	_LOOP_MARKER:  ClassVar[Marker] = ArrowMarker(4, 4)          #: Arrowhead of a row's loop.
+	_DOT_SIZE:     ClassVar[float] = 2                           #: Radius of a row's dot.
+	_LOOP_SIZE:    ClassVar[float] = 2.8                         #: Radius of a row's loop.
+	_TYPE_SIDES:   ClassVar[dict[LayoutDirection, PortSide]] = {
 		LayoutDirection.TopToBottom: PortSide.North,
 		LayoutDirection.BottomToTop: PortSide.South,
 		LayoutDirection.LeftToRight: PortSide.West,
@@ -647,12 +662,12 @@ class SchemaGraphBuilder(CanvasBuilder):
 
 	def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
 		"""
-		Return the line of an edge, which has a color of its own, if it refers to a simple type.
+		Return the line of an edge, which has the color of the type it refers to, if this is a simple type.
 
 		:param route: The edge's route.
 		:returns:     The stroke.
 		"""
-		return self._SIMPLE_STROKE if route.Edge.Destination.Value.Type.Kind in self._SIMPLE_KINDS else self._edgeStroke
+		return self._TYPE_STROKES.get(route.Edge.Destination.Value.Type.Kind, self._edgeStroke)
 
 	def _EdgeEndMarker(self, route: EdgeRoute) -> Marker:
 		"""

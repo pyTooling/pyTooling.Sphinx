@@ -508,5 +508,6 @@ class ZoomContainer(nodes.container):
 
 	Attribute ``movement`` says how far the content is moved: ``free`` or ``limited``. ``height`` is the box' height and
 	``width`` the width the content is laid out in, both as a length in CSS, or ``None``. ``overview`` states whether the
-	overview may be shown at first.
+	overview may be shown at first. ``automatic`` states whether the box is left out, while the page has enough room for
+	the content.
 	"""

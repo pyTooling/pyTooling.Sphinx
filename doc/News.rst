@@ -10,6 +10,34 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.5.0 - 30.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.5.0>`
+
+   .. rubric:: New Features
+
+   * The summary tables of :rst:dir:`report:unittest-summary`, :rst:dir:`report:code-coverage` and
+     :rst:dir:`report:doc-coverage` are in a zoom box, if they are larger than the page: header, names and sum stay in
+     view (:ref:`DIR/ZoomBox/Automatic`). Options ``:height:`` and ``:no-zoom-box:`` change it.
+   * So is a diagram of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph`, with the same options: it doesn't
+     need a :rst:dir:`pytooling:zoom-box` around it.
+
+   .. rubric:: Changes
+
+   * An enumeration in a diagram of :rst:dir:`xmlschema-graph` or :rst:dir:`jsonschema-graph` is light blue, a simple
+     type is green (:ref:`DIR/XMLSchemaGraph/Box`). Both were green.
+   * :rst:dir:`jsonschema-graph` draws an object, which has exactly one of its properties, as kind ``oneOf`` with a
+     color of its own (:ref:`DIR/JSONSchemaGraph/Box`). It listed the properties twice: as optional ones, and as
+     alternatives.
+   * :rst:dir:`jsonschema-graph` draws ``allOf`` with a single reference as base type: row ``extends`` and a hollow
+     arrowhead, like :rst:dir:`xmlschema-graph`. Properties repeated from the base type are left out.
+   * :rst:dir:`jsonschema-graph` draws ``prefixItems`` as kind ``tuple``, not ``array``. A row states, if further items
+     are allowed.
+   * :rst:dir:`jsonschema-graph` writes an object, whose properties have any name and one type, as ``map of`` this type.
+     A definition of such an object is a box of the kind ``map``.
+
+   .. rubric:: Documentation
+
+   * The examples of :rst:dir:`pytooling:zoom-box` are larger than a screen, so there is something to zoom and move.
+
 .. topic:: :gh:`v1.4.0 - 30.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.4.0>`
 
    .. rubric:: New Features

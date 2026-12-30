@@ -867,6 +867,9 @@ def visit_ZoomContainer(translator: HTML5Translator, node: ZoomContainer) -> Non
 	if not node["overview"]:
 		attributes["data-overview"] = "hidden"
 
+	if node.get("automatic", False):
+		attributes["data-automatic"] = ""
+
 	style = "; ".join(f"--pyTooling-zoom-{name}: {node[name]}" for name in ("height", "width") if node[name] is not None)
 	if style != "":
 		attributes["style"] = style

@@ -84,7 +84,10 @@ class TypeKind(StringEnum):
 	SimpleType =  "simpleType"   #: XML: a restricted, listed or united simple type.
 	Enumeration = "enumeration"  #: A type listing its values.
 	Object =      "object"       #: JSON: an object with properties.
-	Array =       "array"        #: JSON: an array of listed items, or of objects.
+	OneOf =       "oneOf"        #: JSON: an object with one of its properties.
+	Map =         "map"          #: JSON: an object with properties of any name, whose values have the same type.
+	Array =       "array"        #: JSON: an array of objects.
+	Tuple =       "tuple"        #: JSON: an array of listed items, whose types depend on their positions.
 	Value =       "value"        #: JSON: any other type: a restricted value or a union.
 
 

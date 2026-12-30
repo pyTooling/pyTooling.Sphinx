@@ -70,7 +70,8 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 
 	The schema itself, every definition (``$defs``, ``definitions``) and every anonymous type with members are types of
 	the model. A type's ID is its JSON pointer, e.g. ``#/$defs/File``, and its name the last part; the schema itself is
-	named by its ``title``. An array is written as its items' type followed by ``[]``. A condition, e.g. ``not`` or
+	named by its ``title``. An array is written as its items' type followed by ``[]``, and a map without restrictions as
+	``map of`` its values' type. A condition, e.g. ``not`` or
 	``if``, becomes a restriction with the value ``…``.
 
 	Any other keyword, a keyword beside a reference, and a reference to another file aren't part of the model. If a schema
@@ -96,8 +97,11 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		CompositorKind.AllOf, CompositorKind.AnyOf, CompositorKind.OneOf
 	)  #: Keywords combining schemas.
 	_BOX_KINDS:    ClassVar[tuple[TypeKind, ...]] = (
-		TypeKind.Object, TypeKind.Array
+		TypeKind.Object, TypeKind.OneOf, TypeKind.Map, TypeKind.Array, TypeKind.Tuple
 	)  #: Kinds of types with members.
+	_OBJECT_KINDS: ClassVar[tuple[TypeKind, ...]] = (
+		TypeKind.Object, TypeKind.OneOf, TypeKind.Map
+	)  #: Kinds of types with properties.
 
 	_TYPE_NAMES:   ClassVar[dict[type, str]] = {
 		str: "string", bool: "boolean", int: "integer", float: "number", type(None): "null", list: "array", dict: "object"
@@ -257,8 +261,10 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		"""
 		Return the kind of a schema.
 
-		A schema with properties, or a union with one, is an object. An array of listed items or of objects is an array. Any
-		other schema without listed values is a value.
+		A schema with properties, or a union with one, is an object, or ``oneOf``, if the object has one of its properties.
+		If only the type of any property is stated, but no name, it's a map.
+		An array of listed items is a tuple, and an array of objects is an array. Any other schema without listed values is
+		a value.
 
 		:param definition: The schema.
 		:param visited:    Optional, the references followed so far. Default: an empty tuple.
@@ -273,13 +279,19 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			return self._KindOf(self._Resolve(reference)[1], (*visited, reference))
 		elif "enum" in definition:
 			return TypeKind.Enumeration
-		elif "prefixItems" in definition or self._KindOf(definition.get("items", None), visited) in self._BOX_KINDS:
+		elif "prefixItems" in definition:
+			return TypeKind.Tuple
+		elif self._KindOf(definition.get("items", None), visited) in self._BOX_KINDS:
 			return TypeKind.Array
+		elif self._IsOneProperty(definition):
+			return TypeKind.OneOf
 		elif (
 			"properties" in definition or "patternProperties" in definition or len(definition.get("required", ())) > 0
-			or isinstance(definition.get("additionalProperties", None), dict)
 		):
 			return TypeKind.Object
+		elif isinstance(definition.get("additionalProperties", None), dict):
+			isCombined = any(kind.value in definition for kind in self._COMPOSITORS)
+			return TypeKind.Object if isCombined else TypeKind.Map
 
 		for kind in self._COMPOSITORS:
 			for alternative in definition.get(kind.value, ()):
@@ -287,6 +299,82 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 					return TypeKind.Object
 
 		return TypeKind.Value
+
+	@staticmethod
+	def _IsOneProperty(definition: dict[str, Any]) -> bool:
+		"""
+		Return whether an object has exactly one of its properties, or at most one.
+
+		Each alternative of its ``oneOf`` requires another property, and each property is required by an alternative. One
+		more alternative may state, that the object has none of them.
+
+		:param definition: The schema of the object.
+		:returns:          ``True``, if ``oneOf`` states nothing else.
+		"""
+		properties =   definition.get("properties", {})
+		alternatives = definition.get("oneOf", ())
+		if len(properties) < 2 or len(alternatives) < 2 or len(definition.get("required", ())) > 0:
+			return False
+
+		required = [{"required": [name]} for name in properties]
+		rest =     [alternative for alternative in alternatives if alternative not in required]
+		if len(alternatives) - len(rest) != len(properties) or any(alternatives.count(item) != 1 for item in required):
+			return False
+
+		return len(rest) == 0 or (len(rest) == 1 and JSONSchemaReader._IsNoProperty(rest[0], required))
+
+	@staticmethod
+	def _IsNoProperty(alternative: Any, required: list[dict[str, list[str]]]) -> bool:
+		"""
+		Return whether an alternative states, that an object has none of its properties.
+
+		:param alternative: The alternative.
+		:param required:    A schema per property, which requires the property.
+		:returns:           ``True`` for ``not`` with an ``anyOf`` of these schemas.
+		"""
+		if not isinstance(alternative, dict) or alternative.keys() != {"not"} or not isinstance(alternative["not"], dict):
+			return False
+
+		excluded = alternative["not"].get("anyOf", ())
+
+		return alternative["not"].keys() == {"anyOf"} and len(excluded) == len(required) and all(
+			item in excluded for item in required
+		)
+
+	def _BaseOf(self, definition: dict[str, Any]) -> Nullable[dict[str, Any]]:
+		"""
+		Return the reference to the base type of an object.
+
+		An object has a base type, if ``allOf`` holds nothing but a reference to another object.
+
+		:param definition: The schema of the object.
+		:returns:          The schema holding the reference, or ``None``, if the object has no base type.
+		"""
+		schemas = definition.get("allOf", ())
+		if len(schemas) != 1 or not isinstance(schemas[0], dict) or schemas[0].keys() - self._ANNOTATIONS != {"$ref"}:
+			return None
+
+		for schema in (definition, schemas[0]):
+			if self._KindOf(schema) not in self._OBJECT_KINDS:
+				return None
+
+		return schemas[0]
+
+	def _InheritedProperties(self, definition: dict[str, Any]) -> set[str]:
+		"""
+		Return the properties declared by the base type of an object, and by the base types of this one.
+
+		:param definition: The schema of the object.
+		:returns:          The names of the properties, empty for an object without base type.
+		"""
+		names =   set()
+		visited = set()
+		while (base := self._BaseOf(definition)) is not None and (reference := base["$ref"]) not in visited:
+			visited.add(reference)
+			definition = self._Resolve(reference)[1]
+			names.update(definition.get("properties", {}))
+
+		return names
 
 	def _CreateType(self, pointer: str, name: str, definition: Any) -> SchemaType:
 		"""
@@ -317,7 +405,8 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		:param name:       The name of the property, which names an anonymous type.
 		:returns:          A 2-tuple consisting of:
 
-		                   * The type's name, with ``[]`` for an array; an empty text for an anonymous type.
+		                   * The type's name, with ``[]`` for an array and ``map of`` for a map; an empty text for an
+		                     anonymous type.
 		                   * The type of the model, or ``None`` for a type without members and restrictions.
 		"""
 		if not isinstance(definition, dict):
@@ -338,11 +427,22 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		keywords = definition.keys() - self._ANNOTATIONS
 		if isinstance(definition.get("items", None), dict) and keywords <= {"type", "items", *self._BOUNDS}:
 			itemName, itemType = self._TypeOf(definition["items"], f"{pointer}/items", name)
-			names =              [f"({itemName})[]" if " | " in itemName else f"{itemName}[]"]
+			isGrouped =          " | " in itemName or itemName.startswith("map of ")
+			names =              [f"({itemName})[]" if isGrouped else f"{itemName}[]"]
 			names.extend(typeText for typeText in types if typeText != "array" and typeText != "any")
 			typeName = " | ".join(names)
 			bounds =   [f"{bound}={self._Text(definition[bound])}" for bound in self._BOUNDS if bound in definition]
 			return typeName if len(bounds) == 0 else f"{typeName} {{{', '.join(bounds)}}}", itemType
+
+		if isinstance(definition.get("additionalProperties", None), dict) and keywords <= {"type", "additionalProperties"}:
+			valueName, valueType = self._TypeOf(
+				definition["additionalProperties"], f"{pointer}/additionalProperties", name
+			)
+
+			typeName = f"map of ({valueName})" if " | " in valueName else f"map of {valueName}"
+			others =   [typeText for typeText in types if typeText != "object" and typeText != "any"]
+
+			return typeName if len(others) == 0 else " | ".join((f"({typeName})", *others)), valueType
 
 		for kind in (CompositorKind.AnyOf, CompositorKind.OneOf):
 			if keywords == {kind.value}:
@@ -353,7 +453,9 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 				]
 				alternativeTypes = [schemaType for _, schemaType in alternatives if schemaType is not None]
 				if len(alternatives) == len(definition[kind.value]):
-					typeName = " | ".join(typeName for typeName, _ in alternatives)
+					typeName = " | ".join(
+						f"({typeName})" if typeName.startswith("map of ") else typeName for typeName, _ in alternatives
+					)
 					if len(alternativeTypes) == 0:
 						return typeName, None
 					elif len(alternativeTypes) == 1 and alternativeTypes[0].Kind in self._BOX_KINDS:
@@ -420,7 +522,13 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		Read the values, properties, items, alternatives and restrictions of a type.
 
 		An object declaring properties allows any other property, unless it states ``additionalProperties`` or
-		``unevaluatedProperties``.
+		``unevaluatedProperties``. The properties of an object having one of them aren't counted, and ``none`` is a row of
+		its own, if the object may have none.
+
+		A property, which is declared by the base type and only repeated without a schema, isn't a member.
+
+		A tuple allows any further item, unless it states ``items`` or ``maxItems``. A bound isn't a restriction, if the
+		occurrences of the items state it.
 
 		:param definition: The schema.
 		:param schemaType: The type of the model, which gets the members.
@@ -432,17 +540,28 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 				DerivationKind.Restriction, types if isinstance(types, str) else " | ".join(types)
 			)
 
+		if (base := self._BaseOf(definition)) is not None:
+			schemaType.DeriveFrom(DerivationKind.Extension, *self._TypeOf(base, pointer, schemaType.Name))
+
 		for value in definition.get("enum", ()):
 			SchemaMember(MemberKind.Value, self._Text(value), "", None, None, None, parent=schemaType)
 
 		required =   definition.get("required", ())
 		properties = definition.get("properties", {})
 		undeclared = {name: True for name in required if name not in properties}
+		inherited =  self._InheritedProperties(definition)
+		isOneOf =    schemaType.Kind is TypeKind.OneOf
 		for name, member in {**properties, **undeclared}.items():
-			occurrence = (1 if name in required else 0, 1)
+			if name in inherited and name not in required and (member is True or member == {}):
+				continue
+
+			occurrence = (None, None) if isOneOf else (1 if name in required else 0, 1)
 			self._ReadMember(
 				MemberKind.Element, name, member, occurrence, f"{pointer}/properties/{self._Escape(name)}", schemaType
 			)
+
+		if isOneOf and len(definition["oneOf"]) > len(properties):
+			SchemaMember(MemberKind.Unnamed, "", "none", None, None, None, parent=schemaType)
 
 		for pattern, member in definition.get("patternProperties", {}).items():
 			self._ReadMember(
@@ -451,7 +570,7 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			)
 
 		isOpen = (
-			schemaType.Kind is TypeKind.Object and definition.get("unevaluatedProperties", True) is not False
+			(isOneOf or schemaType.Kind is TypeKind.Object) and definition.get("unevaluatedProperties", True) is not False
 			and any(keyword in definition for keyword in ("properties", "patternProperties", "required"))
 		)
 		if (additional := definition.get("additionalProperties", isOpen)) is not False:
@@ -460,23 +579,40 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			)
 
 		prefixItems =  definition.get("prefixItems", ())
+		itemCount =    len(prefixItems)
 		minimumItems = definition.get("minItems", 0)
+		maximumItems = definition.get("maxItems", None)
 		for index, item in enumerate(prefixItems):
 			occurrence = (1 if index < minimumItems else 0, 1)
 			self._ReadMember(MemberKind.Unnamed, "", item, occurrence, f"{pointer}/prefixItems/{index}", schemaType)
 
-		if isinstance(items := definition.get("items", None), dict) or items is True:
+		isTuple = schemaType.Kind is TypeKind.Tuple
+		items =   definition.get("items", isTuple)
+		if isTuple and maximumItems is not None and maximumItems <= itemCount:
+			items = False
+
+		if isinstance(items, dict) or items is True:
 			self._ReadMember(MemberKind.Unnamed, "", items, (0, None), f"{pointer}/items", schemaType)
 
 		for kind in self._COMPOSITORS:
-			if kind.value in definition:
+			isDrawnAlready = (isOneOf and kind is CompositorKind.OneOf) or (base is not None and kind is CompositorKind.AllOf)
+			if kind.value in definition and not isDrawnAlready:
 				compositor = SchemaCompositor(kind, None, None, None, parent=schemaType)
 				for index, alternative in enumerate(definition[kind.value]):
 					self._ReadMember(
 						MemberKind.Unnamed, "", alternative, (None, None), f"{pointer}/{kind.value}/{index}", compositor
 					)
 
-		restrictions = [(name, self._Text(definition[name])) for name in self._RESTRICTIONS if name in definition]
+		stated = set()
+		if isTuple and minimumItems <= itemCount:
+			stated.add("minItems")
+
+		if isTuple and maximumItems == itemCount:
+			stated.add("maxItems")
+
+		restrictions = [
+			(name, self._Text(definition[name])) for name in self._RESTRICTIONS if name in definition and name not in stated
+		]
 		if schemaType.Kind in self._BOX_KINDS and isinstance(types := definition.get("type", None), list):
 			restrictions.append(("type", " | ".join(types)))
 

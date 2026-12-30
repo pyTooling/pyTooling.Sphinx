@@ -279,7 +279,7 @@ class DerivedTable(Project):
 		self.assertIn('<th class="head" rowspan="2">Testcases</th>', header)
 		self.assertIn('<th class="head" colspan="2">Assertions</th>', header)
 		self.assertIn('<th class="head">Passed</th>', header)
-		self.assertIn('class="report-unittest-table report-unittest-ut docutils', html)
+		self.assertIn('class="report-unittest-table report-unittest-ut sticky-columns sticky-footer docutils', html)
 
 	@testcase("Legend")
 	def Legend(self) -> None:

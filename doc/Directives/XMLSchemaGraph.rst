@@ -47,6 +47,8 @@ The next example is drawn from :download:`Shapes.xsd <XMLSchemaGraph/Shapes.xsd>
 * The **header** names the type and its kind: a global ``element``, a ``complexType``, a ``simpleType`` or an
   ``enumeration``. The name of an abstract type is italic. An anonymous type is named by the element or attribute using
   it.
+* The **color** of the header states the kind: orange for a global element, blue for a complex type, green for a simple
+  type, and light blue for an enumeration. An edge to a simple type or an enumeration has its color.
 * A **row** has three columns:
 
   * the name, starting with ``@`` for an attribute; ``text()`` is the text of an element, and ``*`` any other element;
@@ -99,8 +101,9 @@ adds what the schema says about each type:
 Simple Types
 ************
 
-By default, an enumeration has a box, and any other simple type is only named. ``:simple-types: boxes`` draws every
-simple type as a box, and ``:simple-types: inline`` writes the values or restrictions into the rows using the type:
+By default, each simple type of the schema has a box. ``:simple-types: enumerations`` draws a box for an enumeration
+only, and any other simple type is named. ``:simple-types: inline`` writes the values or restrictions into the rows
+using the type:
 
 .. code-block:: ReST
 
@@ -169,6 +172,15 @@ Directive Reference
 
       The format of the drawing, see :class:`~pyTooling.Sphinx.Drawing.DrawingFormat`. Default: ``auto``, a vector
       format.
+
+   .. rst:directive:option:: height: <length>
+
+      The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the drawing, e.g. ``800px`` or ``70vh``. Default:
+      as high as the drawing in the width of the page, but at most 480 pixels.
+
+   .. rst:directive:option:: no-zoom-box
+
+      Writes the drawing without a zoom box, however large it is.
 
 `pyTooling's schema pages <https://pyTooling.github.io/pyTooling/Schemas/index.html>`__ show the graphs of the schemas
 pyTooling ships.

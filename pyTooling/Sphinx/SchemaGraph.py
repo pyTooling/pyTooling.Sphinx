@@ -54,7 +54,7 @@ from __future__                     import annotations
 
 from importlib                      import import_module
 from pathlib                        import Path
-from typing                         import Any, Iterable, Mapping, Optional as Nullable, Sequence
+from typing                         import Any, Iterable, Mapping, Optional as Nullable, Sequence, Union
 
 from docutils                       import nodes
 from docutils.parsers.rst           import directives
@@ -69,9 +69,10 @@ from pyTooling.Graph.GraphViz       import AttributeValue, Graph, Node, RecordFi
 from pyTooling.Graph.Layout         import collectNeighbourhood
 from pyTooling.Sphinx               import BaseDirective, SphinxExtensionError, strip
 from pyTooling.Sphinx.Drawing       import DiagramDirection, DrawingFormat
-from pyTooling.Sphinx.Node          import Drawing
+from pyTooling.Sphinx.Node          import Drawing, ZoomContainer
 from pyTooling.Sphinx.SchemaDrawing import SchemaBox, SchemaGraphBuilder, SchemaRow, SimpleTypes
 from pyTooling.Sphinx.SchemaModel   import Schema
+from pyTooling.Sphinx.ZoomBox       import boxDrawing, cssLength
 
 
 @export
@@ -427,7 +428,8 @@ class SchemaDiagram(SchemaGraph):
 	followed. ``:exclude:`` leaves types out, ``:simple-types:`` states which simple types have a box, and
 	``:documentation:`` writes a type's documentation into its box. ``:direction:`` is the
 	:class:`~pyTooling.Sphinx.Drawing.DiagramDirection` of the edges, ``:format:`` the drawing's
-	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, and ``:alt:`` its alternative text.
+	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, and ``:alt:`` its alternative text. A drawing larger than the page
+	is in a zoom box, whose height ``:height:`` states; ``:no-zoom-box:`` leaves it out.
 	"""
 
 	# docutils declares 'option_spec' on 'Directive' and 'BaseDirective' assigns it, so mypy calls every
@@ -443,14 +445,16 @@ class SchemaDiagram(SchemaGraph):
 		"documentation": directives.flag,
 		"direction":     DiagramDirection.Parse,
 		"format":        DrawingFormat.Parse,
+		"height":        cssLength,
+		"no-zoom-box":   directives.flag,
 	}
 
-	def _CreateNode(self, schemaFile: Path) -> Drawing:
+	def _CreateNode(self, schemaFile: Path) -> Union[Drawing, ZoomContainer]:
 		"""
 		Read the schema, lay out its types, and create the node of the drawing.
 
 		:param schemaFile:            Path of the schema to draw.
-		:returns:                     The node, whose text lists the types and their members.
+		:returns:                     The drawing, whose text lists the types and their members, or its zoom box.
 		:raises SphinxExtensionError: If there is no type to draw. |br|
 		                              Option ``:simple-types:`` or ``:exclude:`` leaves out each of them.
 		"""
@@ -496,7 +500,7 @@ class SchemaDiagram(SchemaGraph):
 			for compartment in box.Compartments:
 				addRows(compartment.Rows, 1)
 
-		return Drawing.FromCanvas(
+		drawing = Drawing.FromCanvas(
 			builder.Draw(graph, vertices),
 			self.options.get("format", DrawingFormat.DEFAULT),
 			self.options.get("alt", f"Diagram of {schemaFile.name}"),
@@ -504,6 +508,8 @@ class SchemaDiagram(SchemaGraph):
 			cacheDirectory=Path(self.env.doctreedir),
 			text="\n".join(lines)
 		)
+
+		return drawing if "no-zoom-box" in self.options else boxDrawing(drawing, self.options.get("height", None))
 
 	@classmethod
 	def _ReadSchema(cls, schemaFile: Path) -> Schema:

@@ -38,11 +38,23 @@ Reading a Box
 * The **schema itself** is a box named by its ``title``, or by the file's name. Each definition in ``$defs`` or
   ``definitions`` is named by its key, and an object without a name by the property holding it.
 * A **property** is ``required`` or ``optional``. A constant (``const``) is written as fixed value.
-* The type of an **array** is the type of its items followed by ``[]``, and its bounds in braces. An array of listed
-  items (``prefixItems``) is a box with a row per item.
+* An object with exactly one of its properties, stated by ``oneOf`` with an alternative per property, has the kind
+  ``oneOf`` and a purple header. Its properties have no occurrence. The row ``none`` states, that the object may have
+  none of them. Any other property, row ``*``, is below a line, as it's allowed beside each alternative.
+* An object with a **base type**, stated by ``allOf`` with nothing but a reference to another object, has a row
+  ``extends``, and an edge with a hollow arrowhead leads to the base type. A property of the base type, which the object
+  only repeats without a schema, is left out: such a property is repeated, because the object forbids any other one.
+* The type of an **array** is the type of its items followed by ``[]``, and its bounds in braces.
+* An array of listed items (``prefixItems``) has the kind ``tuple`` and a row per item, in the order of their positions.
+  An item is ``required``, if ``minItems`` includes it. A last row ``0..*`` is any further item. A tuple without this
+  row has no further items (``items: false``, or ``maxItems``).
 * The row ``*`` is any **other property**, i.e. one the schema doesn't name. Its type is the schema stated by
   ``additionalProperties``, or ``any``, if the keyword is ``true`` or missing. An object without this row has no other
   properties (``additionalProperties: false``).
+* An object stating only the type of its values (``additionalProperties`` without ``properties``) is a **map**: its
+  keys are any strings. It's written in the row of a property as ``map of`` the type of its values, and the edge leads
+  to this type. A definition, and a map with restrictions, is a box of the kind ``map``, whose row ``*`` is a property
+  of any name.
 * The pattern of ``patternProperties`` is written instead of a name.
 * ``allOf``, ``anyOf`` and ``oneOf`` hold a row per **alternative**. If at most one alternative is an object, they are
   written in one row, e.g. ``Style | null``.
@@ -67,5 +79,6 @@ Directive Reference
    a package.
 
    Its options are those of :rst:dir:`xmlschema-graph`: ``:package:``, ``:caption:``, ``:alt:``, ``:start:``,
-   ``:depth:``, ``:exclude:``, ``:simple-types:``, ``:documentation:``, ``:direction:`` and ``:format:``. A type is
-   named by its name, or by its JSON pointer, e.g. ``#/$defs/Point``, or ``#`` for the schema itself.
+   ``:depth:``, ``:exclude:``, ``:simple-types:``, ``:documentation:``, ``:direction:``, ``:format:``, ``:height:`` and
+   ``:no-zoom-box:``. A type is named by its name, or by its JSON pointer, e.g. ``#/$defs/Point``, or ``#`` for the
+   schema itself.

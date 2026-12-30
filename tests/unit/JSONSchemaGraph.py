@@ -251,26 +251,50 @@ class Reader(Testcase):
 	@testcase("Arrays")
 	def Arrays(self) -> None:
 		"""
-		An array of listed items or of objects is a type.
+		An array of objects is a type.
 
-		Reads such definitions, and an array of numbers, and checks their kinds and rows.
+		Reads such an array, and an array of numbers, and checks their kinds and rows.
 		"""
 		schema = self._Read({"definitions": {
-			"Pair":    {"prefixItems": [{"type": "number"}, {"$ref": "#/definitions/Item"}], "items": False, "minItems": 1},
 			"Item":    {"properties": {"items": {"$ref": "#/definitions/Items"}}},
 			"Items":   {"items": {"$ref": "#/definitions/Item"}},
 			"Numbers": {"items": {"type": "number"}}
 		}})
 
 		self.assertListEqual(
-			[TypeKind.Value, TypeKind.Array, TypeKind.Object, TypeKind.Array, TypeKind.Value],
+			[TypeKind.Value, TypeKind.Object, TypeKind.Array, TypeKind.Value],
 			[schemaType.Kind for schemaType in schema.Types]
-		)
-		self._AssertRows(
-			schema, "#/definitions/Pair", (0, "number", "", "required"), (0, "Item", "", "optional"), (0, "minItems", "1", "")
 		)
 		self._AssertRows(schema, "#/definitions/Items", (0, "Item", "", "0..*"))
 		self._AssertRows(schema, "#/definitions/Numbers", (0, "number", "", "0..*"))
+
+	@testcase("Tuples")
+	def Tuples(self) -> None:
+		"""
+		An array of listed items is a tuple with a row per item.
+
+		Reads tuples without further items, stated by 'items' and by 'maxItems', tuples with further items, and a tuple with
+		bounds the occurrences don't state. Checks the kinds and rows.
+		"""
+		items =  [{"type": "number"}, {"type": "string"}]
+		schema = self._Read({"$defs": {
+			"Closed":  {"prefixItems": items, "items": False, "minItems": 1},
+			"Bounded": {"prefixItems": items, "minItems": 2, "maxItems": 2},
+			"Open":    {"prefixItems": items},
+			"Typed":   {"prefixItems": items, "items": {"type": "boolean"}, "minItems": 3, "maxItems": 5}
+		}})
+
+		self.assertListEqual([TypeKind.Tuple] * 4, [schemaType.Kind for schemaType in schema.Types[1:]])
+		self._AssertRows(schema, "#/$defs/Closed", (0, "number", "", "required"), (0, "string", "", "optional"))
+		self._AssertRows(schema, "#/$defs/Bounded", (0, "number", "", "required"), (0, "string", "", "required"))
+		self._AssertRows(
+			schema, "#/$defs/Open", (0, "number", "", "optional"), (0, "string", "", "optional"), (0, "any", "", "0..*")
+		)
+		self._AssertRows(
+			schema, "#/$defs/Typed",
+			(0, "number", "", "required"), (0, "string", "", "required"), (0, "boolean", "", "0..*"),
+			(0, "minItems", "3", ""), (0, "maxItems", "5", "")
+		)
 
 	@testcase("Alternatives")
 	def Compositors(self) -> None:
@@ -301,6 +325,179 @@ class Reader(Testcase):
 			(0, "a", "any", "optional"), (0, "*", "any", "0..*"),
 			(0, "oneOf", "", ""), (1, "required a", "", ""), (1, "not …", "", "")
 		)
+
+	@testcase("One of the properties")
+	def OneOf(self) -> None:
+		"""
+		An object having one of its properties is a kind of its own, whose properties are the alternatives.
+
+		Reads an object with exactly one property, an object with at most one, and objects whose alternatives leave out a
+		property, or require two. Checks the kinds, and the rows of the first two.
+		"""
+		properties = {"a": {"type": "string"}, "b": {"type": "integer"}}
+		required =   [{"required": ["a"]}, {"required": ["b"]}]
+		schema =     self._Read({"$defs": {
+			"One":     {"properties": properties, "oneOf": required, "additionalProperties": False},
+			"None":    {"properties": properties, "oneOf": [*required, {"not": {"anyOf": required}}]},
+			"Partial": {"properties": {**properties, "c": {}}, "oneOf": required},
+			"Both":    {"properties": properties, "oneOf": [{"required": ["a"]}, {"required": ["a", "b"]}]}
+		}})
+
+		self.assertListEqual(
+			[TypeKind.OneOf, TypeKind.OneOf, TypeKind.Object, TypeKind.Object],
+			[schemaType.Kind for schemaType in schema.Types[1:]]
+		)
+		self._AssertRows(schema, "#/$defs/One", (0, "a", "string", ""), (0, "b", "integer", ""))
+		self._AssertRows(
+			schema, "#/$defs/None",
+			(0, "a", "string", ""), (0, "b", "integer", ""), (0, "none", "", ""), (0, "*", "any", "0..*")
+		)
+
+	@testcase("Base types")
+	def BaseTypes(self) -> None:
+		"""
+		A single reference in 'allOf' is the base type of an object.
+
+		Reads objects extending another one, one of them over two levels, and objects whose 'allOf' holds more than a
+		reference, or refers to a value. Checks the base types and the rows.
+		"""
+		schema = self._Read({"$defs": {
+			"Base":    {"properties": {"a": {"type": "string"}, "b": {"type": "integer"}}, "required": ["a"]},
+			"Derived": {
+				"allOf": [{"$ref": "#/$defs/Base", "description": "What each has."}], "required": ["b", "c"],
+				"properties": {"a": True, "b": True, "c": {"type": "string"}}, "additionalProperties": False
+			},
+			"Leaf":    {
+				"allOf": [{"$ref": "#/$defs/Derived"}], "properties": {"a": {}, "b": {"const": 1}, "d": {"type": "null"}},
+				"additionalProperties": False
+			},
+			"Both":    {"allOf": [{"$ref": "#/$defs/Base"}, {"required": ["b"]}]},
+			"Count":   {"type": "integer", "minimum": 0},
+			"Size":    {"allOf": [{"$ref": "#/$defs/Count"}], "maximum": 8}
+		}})
+
+		types = {schemaType.Name: schemaType for schemaType in schema.Types}
+		self.assertIs(types["Base"], types["Derived"].BaseType)
+		self.assertIs(types["Derived"], types["Leaf"].BaseType)
+		for name in ("Base", "Both", "Size"):
+			with self.subTest(type=name):
+				self.assertIsNone(types[name].BaseType)
+
+		self._AssertRows(
+			schema, "#/$defs/Derived",
+			(0, "extends", "Base", ""), (0, "b", "any", "required"), (0, "c", "string", "required")
+		)
+		self._AssertRows(
+			schema, "#/$defs/Leaf",
+			(0, "extends", "Derived", ""), (0, "b", "integer = 1 (fixed)", "optional"), (0, "d", "null", "optional")
+		)
+		self._AssertRows(schema, "#/$defs/Both", (0, "allOf", "", ""), (1, "Base", "", ""), (1, "required b", "", ""))
+
+	@testcase("Circular base types")
+	def BaseTypes_Circular(self) -> None:
+		"""
+		Objects extending each other are read.
+
+		Reads two objects, each with the other one as base type, and checks the base types.
+		"""
+		schema = self._Read({"$defs": {
+			"A": {"allOf": [{"$ref": "#/$defs/B"}], "properties": {"a": True}},
+			"B": {"allOf": [{"$ref": "#/$defs/A"}], "properties": {"b": True}}
+		}})
+
+		types = {schemaType.Name: schemaType for schemaType in schema.Types}
+		self.assertIs(types["B"], types["A"].BaseType)
+		self.assertIs(types["A"], types["B"].BaseType)
+
+	@testcase("Maps")
+	def Maps(self) -> None:
+		"""
+		An object stating only the type of its values is a map.
+
+		Reads maps, one of them with restricted names, and objects, which state a name, a pattern or alternatives, too.
+		Checks the kinds, and the rows of the maps.
+		"""
+		values = {"type": "integer"}
+		schema = self._Read({
+			"$defs": {
+				"Map":     {"additionalProperties": values},
+				"Names":   {"additionalProperties": values, "propertyNames": {"pattern": "^a"}, "minProperties": 1},
+				"Named":   {"additionalProperties": values, "properties": {"a": {}}},
+				"Needed":  {"additionalProperties": values, "required": ["a"]},
+				"Pattern": {"additionalProperties": values, "patternProperties": {"^a": {}}},
+				"Both":    {"additionalProperties": values, "anyOf": [{"required": ["a"]}, {"required": ["b"]}]}
+			}
+		})
+
+		types = {schemaType.Name: schemaType for schemaType in schema.Types}
+		for name in ("Map", "Names"):
+			with self.subTest(type=name):
+				self.assertIs(TypeKind.Map, types[name].Kind)
+
+		for name in ("Named", "Needed", "Pattern", "Both"):
+			with self.subTest(type=name):
+				self.assertIs(TypeKind.Object, types[name].Kind)
+
+		self._AssertRows(schema, "#/$defs/Map", (0, "*", "integer", "0..*"))
+		self._AssertRows(
+			schema, "#/$defs/Names",
+			(0, "*", "integer", "0..*"), (0, "minProperties", "1", ""), (0, "propertyNames", "^a", "")
+		)
+
+	@testcase("Maps in a row")
+	def Maps_Row(self) -> None:
+		"""
+		A map without a name and restrictions is written in the row of its property, which refers to the type of its values.
+
+		Reads properties with maps of named and anonymous types, of arrays and maps, and with a map as one of two types.
+		Checks the rows, and the types they refer to.
+		"""
+		def mapOf(values: Any) -> dict[str, Any]:
+			return {"type": "object", "description": "A map.", "additionalProperties": values}
+
+		file =   {"$ref": "#/$defs/File"}
+		kind =   {"enum": ["a", "b"]}
+		schema = self._Read({
+			"properties": {
+				"named":    mapOf(file),
+				"plain":    mapOf({"type": "integer"}),
+				"any":      mapOf({}),
+				"kinds":    mapOf(kind),
+				"lists":    mapOf({"type": "array", "items": file}),
+				"maps":     mapOf(mapOf(file)),
+				"array":    {"type": "array", "items": mapOf(kind)},
+				"union":    mapOf({"anyOf": [file, {"type": "null"}]}),
+				"nullable": {**mapOf(file), "type": ["object", "null"]},
+				"either":   {"anyOf": [mapOf(file), {"type": "null"}]},
+				"bounded":  {**mapOf(file), "minProperties": 1}
+			},
+			"additionalProperties": False,
+			"$defs": {"File": {"properties": {"path": {"type": "string"}}}}
+		})
+
+		self._AssertRows(
+			schema, "#",
+			(0, "named",    "map of File",                "optional"),
+			(0, "plain",    "map of integer",             "optional"),
+			(0, "any",      "map of any",                 "optional"),
+			(0, "kinds",    "map of enumeration",         "optional"),
+			(0, "lists",    "map of File[]",              "optional"),
+			(0, "maps",     "map of map of File",         "optional"),
+			(0, "array",    "(map of enumeration)[]",     "optional"),
+			(0, "union",    "map of (File | null)",       "optional"),
+			(0, "nullable", "(map of File) | null",       "optional"),
+			(0, "either",   "(map of File) | null",       "optional"),
+			(0, "bounded",  "map",                        "optional")
+		)
+		types =   {schemaType.ID: schemaType for schemaType in schema.Types}
+		members = {member.Name: member for member in types["#"].Content}
+		for name in ("named", "lists", "maps", "union", "nullable", "either"):
+			with self.subTest(property=name):
+				self.assertIs(types["#/$defs/File"], members[name].Type)
+
+		self.assertIs(TypeKind.Enumeration, members["kinds"].Type.Kind)
+		self.assertIs(TypeKind.Map, members["bounded"].Type.Kind)
+		self.assertIsNone(members["plain"].Type)
 
 	@testcase("Constructs left out")
 	def Warnings(self) -> None:

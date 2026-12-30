@@ -23,30 +23,58 @@ pytooling:zoom-box
       .. code-block:: ReST
 
          .. pytooling:zoom-box::
-            :caption: Three circles.
-            :height:  260px
+            :caption: The numbers from 1 to 1000 in a spiral. The prime numbers are filled.
+            :height:  400px
 
             .. pytooling:canvas::
 
-               for index in range(3):
+               from math import cos, sin, sqrt
+
+               for number in range(1, 1001):
+                 angle =    2.4 * number
+                 distance = 24 * sqrt(number)
+                 center =   Point2D(distance * cos(angle), distance * sin(angle))
+                 divisors = [n for n in range(1, number + 1) if number % n == 0]
                  Circle(
-                   Point2D(index * 150, index * 60), 120,
+                   center, 18,
                    stroke=Stroke(1, CurrentColor()),
+                   fill=Fill(RGBAColor(86, 180, 233, 0.6)) if len(divisors) == 2 else None,
+                   parent=canvas
+                 )
+                 Text(
+                   center, str(number),
+                   alignment=TextAlignment.Center,
+                   anchor=VerticalAnchor.Middle,
+                   fill=Fill(CurrentColor()),
                    parent=canvas
                  )
 
-This is how the example renders:
+This is how the example renders. Enlarge the box, or zoom into it, to read the numbers:
 
 .. pytooling:zoom-box::
-   :caption: Three circles.
-   :height:  260px
+   :caption: The numbers from 1 to 1000 in a spiral. The prime numbers are filled.
+   :height:  400px
 
    .. pytooling:canvas::
 
-      for index in range(3):
+      from math import cos, sin, sqrt
+
+      for number in range(1, 1001):
+        angle =    2.4 * number
+        distance = 24 * sqrt(number)
+        center =   Point2D(distance * cos(angle), distance * sin(angle))
+        divisors = [n for n in range(1, number + 1) if number % n == 0]
         Circle(
-          Point2D(index * 150, index * 60), 120,
+          center, 18,
           stroke=Stroke(1, CurrentColor()),
+          fill=Fill(RGBAColor(86, 180, 233, 0.6)) if len(divisors) == 2 else None,
+          parent=canvas
+        )
+        Text(
+          center, str(number),
+          alignment=TextAlignment.Center,
+          anchor=VerticalAnchor.Middle,
+          fill=Fill(CurrentColor()),
           parent=canvas
         )
 
@@ -116,19 +144,16 @@ Option :rst:dir:`pytooling:zoom-box:movement` says how far the content is moved:
 ``auto``
   |rarr| ``limited``, if the content has a table, else ``free``. This is the default.
 
-.. pytooling:zoom-box::
-   :height: 200px
+.. only:: html
 
-   .. csv-table::
-      :header: "n", "n²", "n³", "n⁴", "n⁵", "n⁶", "n⁷", "n⁸", "n⁹", "n¹⁰", "n¹¹", "n¹²"
+   A table, which is larger than most screens:
 
-      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
-      2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096
-      3, 9, 27, 81, 243, 729, 2187, 6561, 19683, 59049, 177147, 531441
-      4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216
-      5, 25, 125, 625, 3125, 15625, 78125, 390625, 1953125, 9765625, 48828125, 244140625
-      6, 36, 216, 1296, 7776, 46656, 279936, 1679616, 10077696, 60466176, 362797056, 2176782336
-      7, 49, 343, 2401, 16807, 117649, 823543, 5764801, 40353607, 282475249, 1977326743, 13841287201
+   .. pytooling:zoom-box::
+      :height: 400px
+
+      .. csv-table::
+         :file: ZoomBox/Multiplication.csv
+         :header-rows: 1
 
 
 .. _DIR/ZoomBox/Sticky:
@@ -162,13 +187,28 @@ sticky, either by options of the box, or by CSS classes of the table:
 .. code-block:: ReST
 
    .. pytooling:zoom-box::
+      :height: 400px
       :sticky-footer:
-      :sticky-columns: 2
+      :sticky-columns:
+      :sticky-right-columns:
 
       .. csv-table::
-         :header: Name, Unit, Count, ...
+         :file: ZoomBox/Multiplication.csv
+         :header-rows: 1
 
-         ...
+.. only:: html
+
+   This is the table from above with these options: the factors and the sums stay in view.
+
+   .. pytooling:zoom-box::
+      :height: 400px
+      :sticky-footer:
+      :sticky-columns:
+      :sticky-right-columns:
+
+      .. csv-table::
+         :file: ZoomBox/Multiplication.csv
+         :header-rows: 1
 
 An option applies to each table in the box. A class of a table has priority, so two tables in one box can differ. If the
 box has option ``:no-sticky-header:``, class ``sticky-header`` keeps the header of one table in view.
@@ -181,6 +221,28 @@ into the next column behind the sticky ones, moves with the table.
 
 If the sticky rows would cover more than half of the box, they move with the table; the same goes for the columns. Then,
 a reader can switch off one of the two sides.
+
+
+.. _DIR/ZoomBox/Automatic:
+
+Automatic Boxes
+***************
+
+The directive always creates a box, also around a small content. Some directives put their table or drawing into a box
+by themselves. Such a box is shown, if the content is larger than the page. Else, the content is written as without a
+box:
+
+* The summary table of :rst:dir:`report:unittest-summary`, :rst:dir:`report:code-coverage` and
+  :rst:dir:`report:doc-coverage` |rarr| in a box, if it's wider than the page's text or higher than 480 pixels. The
+  header rows, the first column and the last row are sticky, and keep the color of their coverage level or status. The
+  overview is hidden at first.
+* The diagram of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph` |rarr| in a box, if it's wider than the
+  page's text or higher than the window.
+
+This is decided in the browser, again after each change of the text's width.
+
+Option ``:height:`` of these directives sets the height, from which on the box is shown. Option ``:no-zoom-box:`` writes
+the content without a box. In a ``pytooling:zoom-box``, there is only this box.
 
 
 .. _DIR/ZoomBox/Output:
