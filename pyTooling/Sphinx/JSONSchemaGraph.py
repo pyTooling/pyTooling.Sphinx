@@ -331,6 +331,41 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			item in excluded for item in required
 		)
 
+	def _BaseOf(self, definition: dict[str, Any]) -> Nullable[dict[str, Any]]:
+		"""
+		Return the reference to the base type of an object.
+
+		An object has a base type, if ``allOf`` holds nothing but a reference to another object.
+
+		:param definition: The schema of the object.
+		:returns:          The schema holding the reference, or ``None``, if the object has no base type.
+		"""
+		schemas = definition.get("allOf", ())
+		if len(schemas) != 1 or not isinstance(schemas[0], dict) or schemas[0].keys() - self._ANNOTATIONS != {"$ref"}:
+			return None
+
+		for schema in (definition, schemas[0]):
+			if (kind := self._KindOf(schema)) is not TypeKind.Object and kind is not TypeKind.OneOf:
+				return None
+
+		return schemas[0]
+
+	def _InheritedProperties(self, definition: dict[str, Any]) -> set[str]:
+		"""
+		Return the properties declared by the base type of an object, and by the base types of this one.
+
+		:param definition: The schema of the object.
+		:returns:          The names of the properties, empty for an object without base type.
+		"""
+		names =   set()
+		visited = set()
+		while (base := self._BaseOf(definition)) is not None and (reference := base["$ref"]) not in visited:
+			visited.add(reference)
+			definition = self._Resolve(reference)[1]
+			names.update(definition.get("properties", {}))
+
+		return names
+
 	def _CreateType(self, pointer: str, name: str, definition: Any) -> SchemaType:
 		"""
 		Return the type of the model for a schema, created on the first call.
@@ -466,6 +501,8 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 		``unevaluatedProperties``. The properties of an object having one of them aren't counted, and ``none`` is a row of
 		its own, if the object may have none.
 
+		A property, which is declared by the base type and only repeated without a schema, isn't a member.
+
 		:param definition: The schema.
 		:param schemaType: The type of the model, which gets the members.
 		"""
@@ -476,14 +513,21 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 				DerivationKind.Restriction, types if isinstance(types, str) else " | ".join(types)
 			)
 
+		if (base := self._BaseOf(definition)) is not None:
+			schemaType.DeriveFrom(DerivationKind.Extension, *self._TypeOf(base, pointer, schemaType.Name))
+
 		for value in definition.get("enum", ()):
 			SchemaMember(MemberKind.Value, self._Text(value), "", None, None, None, parent=schemaType)
 
 		required =   definition.get("required", ())
 		properties = definition.get("properties", {})
 		undeclared = {name: True for name in required if name not in properties}
+		inherited =  self._InheritedProperties(definition)
 		isOneOf =    schemaType.Kind is TypeKind.OneOf
 		for name, member in {**properties, **undeclared}.items():
+			if name in inherited and name not in required and (member is True or member == {}):
+				continue
+
 			occurrence = (None, None) if isOneOf else (1 if name in required else 0, 1)
 			self._ReadMember(
 				MemberKind.Element, name, member, occurrence, f"{pointer}/properties/{self._Escape(name)}", schemaType
@@ -517,7 +561,8 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			self._ReadMember(MemberKind.Unnamed, "", items, (0, None), f"{pointer}/items", schemaType)
 
 		for kind in self._COMPOSITORS:
-			if kind.value in definition and not (isOneOf and kind is CompositorKind.OneOf):
+			isDrawnAlready = (isOneOf and kind is CompositorKind.OneOf) or (base is not None and kind is CompositorKind.AllOf)
+			if kind.value in definition and not isDrawnAlready:
 				compositor = SchemaCompositor(kind, None, None, None, parent=schemaType)
 				for index, alternative in enumerate(definition[kind.value]):
 					self._ReadMember(
