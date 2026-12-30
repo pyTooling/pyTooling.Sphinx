@@ -34,6 +34,10 @@ Version 1.x (2026)
    * :rst:dir:`jsonschema-graph` writes an object, whose properties have any name and one type, as ``map of`` this type.
      A definition of such an object is a box of the kind ``map``.
 
+   .. rubric:: Documentation
+
+   * The examples of :rst:dir:`pytooling:zoom-box` are larger than a screen, so there is something to zoom and move.
+
 .. topic:: :gh:`v1.4.0 - 30.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.4.0>`
 
    .. rubric:: New Features
