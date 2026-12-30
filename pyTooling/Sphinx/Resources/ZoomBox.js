@@ -345,10 +345,11 @@
       this.reset();
     }
 
-    /* The page has enough room for the content. */
+    /* The page has enough room for the content: without a height, a table has a limit, and a drawing the window. */
     isFitting() {
       const hasHeight = this.element.style.getPropertyValue("--pyTooling-zoom-height") !== "";
-      const height =    hasHeight ? this.view.clientHeight : MAXIMUM_HEIGHT;
+      const maximum =   this.isLimited ? MAXIMUM_HEIGHT : window.innerHeight;
+      const height =    hasHeight ? this.view.clientHeight : maximum;
       return this.width <= this.view.clientWidth && this.height <= height;
     }
 

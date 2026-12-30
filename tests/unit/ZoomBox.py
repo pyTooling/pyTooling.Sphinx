@@ -198,6 +198,47 @@ class Rendering(Project):
 				self.assertEqual("", self._warnings.getvalue())
 				self.assertIn('<div class="pytooling-zoom" data-movement="limited">', self._page())
 
+	@testcase("Automatic box")
+	def Automatic(self) -> None:
+		"""
+		The diagram of a schema is in an automatic box.
+
+		Builds a diagram without options, with a height, and without a box, and checks the box.
+		"""
+		schema = "Index\n#####\n\n.. jsonschema-graph:: Table-v1.0.schema.json\n   :package: pyTooling.Resources\n"
+		for options, expected in (
+			("",                     '<div class="pytooling-zoom" data-automatic="" data-movement="free">'),
+			("   :height: 70vh\n",
+			 '<div class="pytooling-zoom" data-automatic="" data-movement="free" style="--pyTooling-zoom-height: 70vh">'),
+			("   :no-zoom-box:\n",   None)
+		):
+			with self.subTest(options=options):
+				self._build(schema + options)
+
+				self.assertEqual("", self._warnings.getvalue())
+				html = self._page()
+				self.assertIn("<svg", html)
+				if expected is None:
+					self.assertNotIn('class="pytooling-zoom', html)
+				else:
+					self.assertIn(expected, html)
+
+	@testcase("Automatic box in a box")
+	def Automatic_Nested(self) -> None:
+		"""
+		An automatic box is left out in the directive's box.
+
+		Builds a box with two diagrams, one of them in a figure, and checks that there is one box.
+		"""
+		schema = ".. jsonschema-graph:: Table-v1.0.schema.json\n   :package: pyTooling.Resources\n"
+		self._build(self._document(f"{schema}\n{schema}   :caption: A caption."))
+
+		self.assertEqual("", self._warnings.getvalue())
+		html = self._page()
+		self.assertEqual(1, html.count('class="pytooling-zoom"'))
+		self.assertEqual(2, html.count("<svg"))
+		self.assertNotIn("data-automatic", html)
+
 	@testcase("Sticky rows and columns")
 	def Sticky(self) -> None:
 		"""The options become CSS classes of each table in the box, unless the table has such a class itself."""
