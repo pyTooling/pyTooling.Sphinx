@@ -44,8 +44,10 @@ Reading a Box
 * An object with a **base type**, stated by ``allOf`` with nothing but a reference to another object, has a row
   ``extends``, and an edge with a hollow arrowhead leads to the base type. A property of the base type, which the object
   only repeats without a schema, is left out: such a property is repeated, because the object forbids any other one.
-* The type of an **array** is the type of its items followed by ``[]``, and its bounds in braces. An array of listed
-  items (``prefixItems``) is a box with a row per item.
+* The type of an **array** is the type of its items followed by ``[]``, and its bounds in braces.
+* An array of listed items (``prefixItems``) has the kind ``tuple`` and a row per item, in the order of their positions.
+  An item is ``required``, if ``minItems`` includes it. A last row ``0..*`` is any further item. A tuple without this
+  row has no further items (``items: false``, or ``maxItems``).
 * The row ``*`` is any **other property**, i.e. one the schema doesn't name. Its type is the schema stated by
   ``additionalProperties``, or ``any``, if the keyword is ``true`` or missing. An object without this row has no other
   properties (``additionalProperties: false``).

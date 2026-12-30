@@ -251,26 +251,50 @@ class Reader(Testcase):
 	@testcase("Arrays")
 	def Arrays(self) -> None:
 		"""
-		An array of listed items or of objects is a type.
+		An array of objects is a type.
 
-		Reads such definitions, and an array of numbers, and checks their kinds and rows.
+		Reads such an array, and an array of numbers, and checks their kinds and rows.
 		"""
 		schema = self._Read({"definitions": {
-			"Pair":    {"prefixItems": [{"type": "number"}, {"$ref": "#/definitions/Item"}], "items": False, "minItems": 1},
 			"Item":    {"properties": {"items": {"$ref": "#/definitions/Items"}}},
 			"Items":   {"items": {"$ref": "#/definitions/Item"}},
 			"Numbers": {"items": {"type": "number"}}
 		}})
 
 		self.assertListEqual(
-			[TypeKind.Value, TypeKind.Array, TypeKind.Object, TypeKind.Array, TypeKind.Value],
+			[TypeKind.Value, TypeKind.Object, TypeKind.Array, TypeKind.Value],
 			[schemaType.Kind for schemaType in schema.Types]
-		)
-		self._AssertRows(
-			schema, "#/definitions/Pair", (0, "number", "", "required"), (0, "Item", "", "optional"), (0, "minItems", "1", "")
 		)
 		self._AssertRows(schema, "#/definitions/Items", (0, "Item", "", "0..*"))
 		self._AssertRows(schema, "#/definitions/Numbers", (0, "number", "", "0..*"))
+
+	@testcase("Tuples")
+	def Tuples(self) -> None:
+		"""
+		An array of listed items is a tuple with a row per item.
+
+		Reads tuples without further items, stated by 'items' and by 'maxItems', tuples with further items, and a tuple with
+		bounds the occurrences don't state. Checks the kinds and rows.
+		"""
+		items =  [{"type": "number"}, {"type": "string"}]
+		schema = self._Read({"$defs": {
+			"Closed":  {"prefixItems": items, "items": False, "minItems": 1},
+			"Bounded": {"prefixItems": items, "minItems": 2, "maxItems": 2},
+			"Open":    {"prefixItems": items},
+			"Typed":   {"prefixItems": items, "items": {"type": "boolean"}, "minItems": 3, "maxItems": 5}
+		}})
+
+		self.assertListEqual([TypeKind.Tuple] * 4, [schemaType.Kind for schemaType in schema.Types[1:]])
+		self._AssertRows(schema, "#/$defs/Closed", (0, "number", "", "required"), (0, "string", "", "optional"))
+		self._AssertRows(schema, "#/$defs/Bounded", (0, "number", "", "required"), (0, "string", "", "required"))
+		self._AssertRows(
+			schema, "#/$defs/Open", (0, "number", "", "optional"), (0, "string", "", "optional"), (0, "any", "", "0..*")
+		)
+		self._AssertRows(
+			schema, "#/$defs/Typed",
+			(0, "number", "", "required"), (0, "string", "", "required"), (0, "boolean", "", "0..*"),
+			(0, "minItems", "3", ""), (0, "maxItems", "5", "")
+		)
 
 	@testcase("Alternatives")
 	def Compositors(self) -> None:
