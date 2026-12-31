@@ -26,7 +26,8 @@
   /* The largest scale showing a whole small content in full size. */
   const FULL_SIZE_SCALE = 4;
 
-  /* Height of a box without option ':height:' in pixels: as high as its content within these limits. */
+  /* Height of a box without option ':height:' in pixels: as high as its content in the width of the page, but not
+     smaller than the first value. The box of a limited content isn't higher than the second one. */
   const MINIMUM_HEIGHT = 200;
   const MAXIMUM_HEIGHT = 480;
 
@@ -69,21 +70,25 @@
     header:   "M4 4h16v16H4zM4 6.5h16M4 9h16",
     footer:   "M4 4h16v16H4zM4 15h16M4 17.5h16",
     first:    "M4 4h16v16H4zM6.5 4v16M9 4v16",
-    last:     "M4 4h16v16H4zM15 4v16M17.5 4v16"
+    last:     "M4 4h16v16H4zM15 4v16M17.5 4v16",
+    help:     "M8.5 9a3.5 3.5 0 1 1 5.3 3c-1.2.7-1.8 1.4-1.8 2.8M12 19v.01"
   };
 
   /* The buttons, row by row: name of the icon, title, and what a click does. */
   const BUTTONS = [
-    ["enlarge",  "Full size (f)",      (box) => box.toggleFullSize()],
-    ["up",       "Slide up (\u2191)",       (box) => box.slide(0, 1)],
     ["zoomIn",   "Zoom in (+)",        (box) => box.zoom(ZOOM_STEP)],
+    ["up",       "Slide up (\u2191)",       (box) => box.slide(0, 1)],
+    ["enlarge",  "Full size (f)",      (box) => box.toggleFullSize()],
     ["left",     "Slide left (\u2190)",     (box) => box.slide(1, 0)],
     ["restore",  "Restore (0)",        (box) => box.reset()],
     ["right",    "Slide right (\u2192)",    (box) => box.slide(-1, 0)],
-    ["overview", "Overview (o)",       (box) => box.toggleOverview()],
+    ["zoomOut",  "Zoom out (-)",       (box) => box.zoom(1 / ZOOM_STEP)],
     ["down",     "Slide down (\u2193)",     (box) => box.slide(0, -1)],
-    ["zoomOut",  "Zoom out (-)",       (box) => box.zoom(1 / ZOOM_STEP)]
+    ["overview", "Overview (o)",       (box) => box.toggleOverview()]
   ];
+
+  /* The button showing the help. */
+  const HELP_BUTTON = ["help", "Help (?)", (box) => box.toggleHelp()];
 
   /* More buttons of a limited content. */
   const FIT_BUTTONS = [
@@ -101,11 +106,11 @@
 
   /* The buttons of a limited content in one row: above the view, as they would always cover the same part of it. */
   const ROW = [
-    "restore", "zoomOut", "zoomIn", "columns", "rows", "header", "footer", "first", "last", "left", "right", "up",
-    "down", "overview", "enlarge"
+    "help", "restore", "zoomOut", "zoomIn", "columns", "rows", "header", "footer", "first", "last", "left", "right",
+    "up", "down", "overview", "enlarge"
   ];
 
-  /* The keys, while the view has the focus. */
+  /* The keys, while the view or a button has the focus. */
   const KEYS = {
     "f":          (box) => box.toggleFullSize(),
     "o":          (box) => box.toggleOverview(),
@@ -117,8 +122,25 @@
     "ArrowLeft":  (box) => box.slide(1, 0),
     "ArrowRight": (box) => box.slide(-1, 0),
     "c":          (box) => box.fit("columns"),
-    "r":          (box) => box.fit("rows")
+    "r":          (box) => box.fit("rows"),
+    "?":          (box) => box.toggleHelp()
   };
+
+  /* The help: what a reader can do, and how. The last value states, whether it's for a limited content only. */
+  const HELP = [
+    ["Move",             "drag, <kbd>\u2190</kbd> <kbd>\u2191</kbd> <kbd>\u2193</kbd> <kbd>\u2192</kbd>", false],
+    ["Zoom",             "<kbd>Ctrl</kbd> + wheel, <kbd>+</kbd> <kbd>-</kbd>",                              false],
+    ["Zoom in",          "double click",                                                                   false],
+    ["Zoom out",         "<kbd>Shift</kbd> + double click",                                                false],
+    ["Touch screen",     "move and zoom with two fingers",                                                 false],
+    ["Fit all columns",  "<kbd>c</kbd>",                                                                   true],
+    ["Fit all rows",     "<kbd>r</kbd>",                                                                   true],
+    ["Full size",        "<kbd>f</kbd>, back: <kbd>Esc</kbd>",                                             false],
+    ["Overview",         "<kbd>o</kbd>",                                                                   false],
+    ["Restore",          "<kbd>0</kbd>",                                                                   false],
+    ["Select text",      "<kbd>Shift</kbd> + drag",                                                        false],
+    ["Help",             "<kbd>?</kbd>",                                                                   false]
+  ];
 
   /* The largest part of the view covered by the sticky rows, and by the sticky columns: more, and they move along. */
   const STICKY_PART = 0.5;
@@ -310,6 +332,7 @@
       this.overviewWidth = null;   /* Width of the overview set by the reader. */
       this.overviewX =     0;      /* Offset of the overview from the bottom right corner, set by the reader. */
       this.overviewY =     0;
+      this.shownOverviewY = 0;     /* The vertical offset, which the overview has on the page. */
       this.fitted =        null;   /* 'columns' or 'rows', while the content is fitted to the view. */
       this.pointers =      new Map();
       this.dragged =       0;
@@ -330,11 +353,8 @@
         return;
       }
 
-      if (this.element.style.getPropertyValue("--pyTooling-zoom-height") === "") {
-        const scale = this.isLimited ? 1 : Math.min(1, this.view.clientWidth / this.width);
-        const height = limit(Math.ceil(this.height * scale), MINIMUM_HEIGHT, MAXIMUM_HEIGHT);
-        this.element.style.setProperty("--pyTooling-zoom-height", `${height}px`);
-      }
+      this.hasHeight = this.element.style.getPropertyValue("--pyTooling-zoom-height") !== "";
+      this.setHeight();
 
       this.tables = [...this.content.querySelectorAll("table")].map((table) => new StickyParts(table, this.content));
       this.addButtons();
@@ -343,6 +363,18 @@
       this.viewWidth =  this.view.clientWidth;
       this.viewHeight = this.view.clientHeight;
       this.reset();
+    }
+
+    /* Without option ':height:', the box is as high as the content in the width of the page. */
+    setHeight() {
+      if (this.hasHeight || this.isFullSize()) {
+        return;
+      }
+
+      const scale =   this.isLimited ? 1 : Math.min(1, this.view.clientWidth / this.width);
+      const maximum = this.isLimited ? MAXIMUM_HEIGHT : Infinity;
+      const height =  limit(Math.ceil(this.height * scale), MINIMUM_HEIGHT, maximum);
+      this.element.style.setProperty("--pyTooling-zoom-height", `${height}px`);
     }
 
     /* The page has enough room for the content: without a height, a table has a limit, and a drawing the window. */
@@ -355,8 +387,13 @@
 
     addButtons() {
       const sticky =  STICKY_BUTTONS.filter(([name]) => this.tables.some((table) => table.has(name)));
-      const buttons = this.isLimited ? [...BUTTONS, ...FIT_BUTTONS, ...sticky] : [...BUTTONS];
-      this.bar =      createElement("div", "pytooling-zoom-buttons", this.element);
+      const buttons = this.isLimited ? [HELP_BUTTON, ...BUTTONS, ...FIT_BUTTONS, ...sticky] : [HELP_BUTTON, ...BUTTONS];
+
+      /* The tools stay at the upper edge of the window, while the reader scrolls through a high box. */
+      this.tools = createElement("div", "pytooling-zoom-tools", this.element);
+      this.element.prepend(this.tools);
+      this.addHelp();
+      this.bar =   createElement("div", "pytooling-zoom-buttons", this.tools);
       if (this.isLimited) {
         buttons.sort(([first], [second]) => ROW.indexOf(first) - ROW.indexOf(second));
       }
@@ -372,11 +409,39 @@
         this.buttons[name] = button;
       }
 
-      this.scaleLabel = createElement("div", "pytooling-zoom-scale", this.isLimited ? this.bar : this.element);
+      /* The help button and the scale of a free content are beside the block of the other buttons. */
+      let side = this.bar;
+      if (!this.isLimited) {
+        side = createElement("div", "pytooling-zoom-side", this.tools);
+        side.append(this.buttons.help);
+        this.bar.before(side);
+      }
+
+      this.buttons.help.setAttribute("aria-expanded", false);
+      this.scaleLabel = createElement("div", "pytooling-zoom-scale", side);
+    }
+
+    addHelp() {
+      const rows = HELP
+        .filter(([, , isLimited]) => this.isLimited || !isLimited)
+        .map(([name, how]) => `<tr><th>${name}</th><td>${how}</td></tr>`);
+      this.help = createElement("div", "pytooling-zoom-help", this.tools);
+      this.help.hidden =    true;
+      this.help.innerHTML = `<table>${rows.join("")}</table><p>The keys work after a click into the box.</p>`;
+      this.help.setAttribute("role", "note");
+      this.help.setAttribute("aria-label", "Help");
+    }
+
+    /* The view gets the focus, so the keys work at once. */
+    toggleHelp(isShown = this.help.hidden) {
+      this.help.hidden = !isShown;
+      this.buttons.help.setAttribute("aria-expanded", isShown);
+      this.view.focus({preventScroll: true});
     }
 
     addOverview() {
-      this.overview = createElement("div", "pytooling-zoom-overview", this.element);
+      const layer = createElement("div", "pytooling-zoom-layer", this.element);
+      this.overview = createElement("div", "pytooling-zoom-overview", layer);
       this.overview.setAttribute("aria-hidden", "true");
       this.title =             createElement("div", "pytooling-zoom-overview-title", this.overview);
       this.title.textContent = "Overview";
@@ -438,7 +503,13 @@
         }
       });
 
-      view.addEventListener("pointerdown", (event) => this.pointerDown(event));
+      view.addEventListener("pointerdown", (event) => {
+        if (!this.help.hidden) {
+          this.toggleHelp(false);
+        }
+
+        this.pointerDown(event);
+      });
       view.addEventListener("pointermove", (event) => this.pointerMove(event));
       view.addEventListener("pointerup", (event) => this.pointerUp(event));
       view.addEventListener("pointercancel", (event) => this.pointerUp(event));
@@ -458,12 +529,15 @@
         }
       }, true);
 
-      view.addEventListener("keydown", (event) => {
+      /* The keys work in the whole box, also after a click on a button. */
+      this.element.addEventListener("keydown", (event) => {
         if (event.ctrlKey || event.metaKey || event.altKey) {
           return;
         }
 
-        if (event.key === "Escape" && this.isFullSize()) {
+        if (event.key === "Escape" && !this.help.hidden) {
+          this.toggleHelp(false);
+        } else if (event.key === "Escape" && this.isFullSize()) {
           this.toggleFullSize();
         } else if (event.key in KEYS) {
           event.preventDefault();
@@ -727,6 +801,7 @@
         return;
       }
 
+      this.setHeight();
       const [width, height] = [this.view.clientWidth, this.view.clientHeight];
       if (width === 0 || (width === this.viewWidth && height === this.viewHeight)) {
         return;
@@ -785,9 +860,8 @@
 
     showOverview() {
       const ratio =   this.height / this.width;
-      const margin =  this.bar.offsetTop;  /* The buttons of a limited content are above the view: no margin. */
-      const above =   this.isLimited ? 0 : 2 * margin + this.bar.offsetHeight;
-      const room =    this.viewHeight - above - margin - this.title.offsetHeight;
+      const above =   this.isLimited ? 0 : 2 * OVERVIEW_MARGIN + this.bar.offsetHeight;  /* Buttons above the view. */
+      const room =    this.viewHeight - above - OVERVIEW_MARGIN - this.title.offsetHeight;
       const largest = Math.min(this.viewWidth * OVERVIEW_PART, this.viewHeight * OVERVIEW_PART / ratio, room / ratio);
       const wished =  this.overviewWidth ?? Math.min(OVERVIEW_WIDTH, OVERVIEW_HEIGHT / ratio);
       const width =   Math.min(Math.max(wished, OVERVIEW_MINIMUM_WIDTH), largest);
@@ -797,12 +871,17 @@
       this.map.style.height =     `${width * ratio}px`;
       this.copy.style.transform = `scale(${this.mapScale})`;
 
-      /* The overview stays in the view. */
+      /* While the lower edge of the box is below the window, the overview is at the window's edge. */
+      const lowerEdge = this.element.getBoundingClientRect().bottom - OVERVIEW_MARGIN;
+      const raised =    Math.max(0, lowerEdge - this.overview.getBoundingClientRect().bottom + this.shownOverviewY);
+
+      /* It stays in the view, when the reader moves it. */
       const highestX = this.viewWidth - this.overview.offsetWidth - 2 * OVERVIEW_MARGIN;
-      const highestY = this.viewHeight - this.overview.offsetHeight - 2 * OVERVIEW_MARGIN;
+      const highestY = this.viewHeight - this.overview.offsetHeight - 2 * OVERVIEW_MARGIN - raised;
       this.overviewX = limit(this.overviewX, -Math.max(highestX, 0), 0);
       this.overviewY = limit(this.overviewY, -Math.max(highestY, 0), 0);
       this.overview.style.transform = `translate(${this.overviewX}px, ${this.overviewY}px)`;
+      this.shownOverviewY = this.overviewY;
 
       const frameScale = this.mapScale / this.scale;
       this.frame.style.left =   `${-this.x * frameScale}px`;
