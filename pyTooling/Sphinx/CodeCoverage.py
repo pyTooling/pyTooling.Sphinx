@@ -87,9 +87,10 @@ from pyTooling.Decorators             import export
 from pyTooling.Sphinx                 import BaseDirective, LegendStyle, ReportExtensionError, \
                                              ReportsPackageMissingError, SphinxExtensionError, strip, \
                                              stripAndNormalize
-from pyTooling.Sphinx.Node            import Landscape, ReportIndentation
+from pyTooling.Sphinx.Drawing         import LegendPosition, legendAboveOrBelow
+from pyTooling.Sphinx.Node            import CoverageScale, Landscape, ReportIndentation, ReportInfo
 from pyTooling.Sphinx.Pages           import ReportPages
-from pyTooling.Sphinx.ZoomBox         import boxTable, cssLength
+from pyTooling.Sphinx.ZoomBox         import boxTable, cssLength, placeLegend
 
 if TYPE_CHECKING:  # pragma: no cover
 	# pyEDAA.Reports is an optional dependency (extra 'reports'), imported where a report is read.
@@ -536,16 +537,19 @@ class CodeCoverage(CodeCoverageBase):
 
 	has_content =        False                                     #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                         #: Number of required directive arguments.
-	optional_arguments = CodeCoverageBase.optional_arguments + 3  #: Number of optional arguments.
+	optional_arguments = CodeCoverageBase.optional_arguments + 4  #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = CodeCoverageBase.option_spec | {  # type: ignore[misc]
 		"no-branch-coverage": flag,
+		"legend":             legendAboveOrBelow,
 		"height":             cssLength,
 		"no-zoom-box":        flag
 	}  #: Mapping of option names to validator functions.
 
 	_noBranchCoverage: bool             #: Whether the branch coverage columns are left out.
+	_legend:           LegendPosition   #: Where the scale of the coverage levels is drawn, by option ``:legend:``.
 	_name:             str              #: Name of the measured project, shown for the report's root.
+	_failBelow:        float            #: Coverage below which the project fails.
 	_coverage:         CoverageSummary  #: The report's root directory.
 
 	def _CheckOptions(self) -> None:
@@ -556,8 +560,11 @@ class CodeCoverage(CodeCoverageBase):
 		"""
 		super()._CheckOptions()
 
+		packageConfiguration =   self._PackageConfiguration()
 		self._noBranchCoverage = "no-branch-coverage" in self.options
-		self._name = self._PackageConfiguration()["name"]
+		self._legend =           self.options.get("legend", LegendPosition.DEFAULT)
+		self._name =             packageConfiguration["name"]
+		self._failBelow =        packageConfiguration["failBelow"]
 
 	def _GenerateCoverageTable(self) -> nodes.table:
 		"""
@@ -578,6 +585,7 @@ class CodeCoverage(CodeCoverageBase):
 			columns.pop(2)
 
 		tableGroup = self._CreateDoubleRowTableHeader(identifier=self._reportID, columns=columns, classes=cssClasses)
+		tableGroup.next_node(nodes.entry).append(self._CreateInfo())
 		tableBody = nodes.tbody()
 		tableGroup += tableBody
 
@@ -590,6 +598,37 @@ class CodeCoverage(CodeCoverageBase):
 		self._RenderCounters(tableRow, self._coverage)
 
 		return tableGroup.parent
+
+	def _CreateInfo(self) -> ReportInfo:
+		"""
+		Create the button explaining the colors and the columns.
+
+		:returns: The button.
+		"""
+		if self._noBranchCoverage:
+			entries = [
+				("Total",    "Lines that can be executed."),
+				("Excluded", "Lines excluded from the measurement."),
+				("Covered",  "Lines that were executed."),
+				("Missing",  "Lines that weren't executed."),
+				("Coverage", "The covered lines in percent.")
+			]
+		else:
+			entries = [
+				("Total",    "Lines that can be executed, or branches that can be taken."),
+				("Excluded", "Lines excluded from the measurement."),
+				("Covered",  "Lines that were executed, or branches that were taken."),
+				("Partial",  "Lines with some branches taken, but not all."),
+				("Missing",  "Lines that weren't executed, or branches that weren't taken."),
+				("Coverage", "The covered lines or branches in percent.")
+			]
+
+		return ReportInfo(
+			"",
+			summary="The color of a row is its coverage level, computed from lines and branches together.",
+			entries=entries,
+			identifier=f"report-info-{self.env.new_serialno('report-info')}"
+		)
 
 	def _RenderDirectory(self, tableBody: nodes.tbody, directory: Directory, level: int) -> None:
 		"""
@@ -692,6 +731,10 @@ class CodeCoverage(CodeCoverageBase):
 
 		table =      self._GenerateCoverageTable()
 		container += table if "no-zoom-box" in self.options else boxTable(table, self.options.get("height", None))
+		placeLegend(container, CoverageScale.FromLevels(
+			self._levels, self._coverage.Coverage, self._failBelow, "report-codecov-legend",
+			classes=[f"report-coverage-scale-{self._legend}"]
+		), self._legend)
 
 		from pyTooling.Sphinx.CodeCoveragePages import CodeCoverageReportPages
 

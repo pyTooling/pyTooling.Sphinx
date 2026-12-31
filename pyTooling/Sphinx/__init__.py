@@ -162,7 +162,8 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateDocCoverageListing as translateDocCoverageListingAsHTML, \
                                     translateAbbreviation, translateTreeItem, translateTreeLabel, \
                                     translateTreeSeparator, translateTreeDescription, translateTreeLegend, \
-                                    translateTreeLegendItem, translateCopyButton, translateEmoji, \
+                                    translateTreeLegendItem, translateCopyButton, translateReportInfo, \
+                                    translateCoverageScale, translateEmoji, \
                                     translateLineBreak as translateLineBreakAsHTML, \
                                     translateReportIndentation as translateReportIndentationAsHTML, \
                                     translateTaskListCheckbox as translateTaskListCheckboxAsHTML, \
@@ -177,7 +178,8 @@ from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLa
                                     translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX, \
                                     translateDrawing as translateDrawingAsLaTeX
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
-                                    CopyButton, CoverageListing, DocCoverageListing, TreeDescription, TreeLegend, \
+                                    CopyButton, CoverageScale, ReportInfo, CoverageListing, DocCoverageListing, \
+                                    TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
                                     FoldedDependencies, FoldedSummary, LicenseFinding, OverrideJustification, \
                                     Drawing, ZoomContainer
@@ -259,6 +261,8 @@ NODES: tuple[RegisteredNode, ...] = (
 	{"name": "TreeLegend",            "node": TreeLegend,            "html": translateTreeLegend},
 	{"name": "TreeLegendItem",        "node": TreeLegendItem,        "html": translateTreeLegendItem},
 	{"name": "CopyButton",            "node": CopyButton,            "html": translateCopyButton},
+	{"name": "ReportInfo",            "node": ReportInfo,            "html": translateReportInfo},
+	{"name": "CoverageScale",         "node": CoverageScale,         "html": translateCoverageScale},
 	{"name": "Abbreviation",          "node": Abbreviation,          "html": translateAbbreviation},
 	{"name": "Landscape",             "node": Landscape,             "html": translateLandscapeAsHTML,
 	 "latex": translateLandscapeAsLaTeX},

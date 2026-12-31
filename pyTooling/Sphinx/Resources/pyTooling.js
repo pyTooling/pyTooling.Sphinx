@@ -75,6 +75,33 @@
   });
 })();
 
+/* Script of pyTooling.Sphinx: the box explaining a report table.
+
+   The browser opens and closes the box '<div popover class="report-info-box">'. This script puts it below its button,
+   which is a click on '<button popovertarget="...">'; without it, the box is in the middle of the window. */
+(() => {
+  "use strict";
+
+  /* The space between a box and its button, and between a box and the window's edges, in pixels. */
+  const MARGIN = 6;
+
+  /* The event doesn't bubble, so it's caught on its way down. */
+  document.addEventListener("toggle", (event) => {
+    const box = event.target;
+    if (!(box instanceof Element) || !box.matches("div.report-info-box") || event.newState !== "open") {
+      return;
+    }
+
+    const button =    document.querySelector(`button[popovertarget="${box.id}"]`).getBoundingClientRect();
+    const rightmost = document.documentElement.clientWidth - box.offsetWidth - MARGIN;
+    const lowest =    window.innerHeight - box.offsetHeight - MARGIN;
+    box.style.inset =  "auto";
+    box.style.margin = "0";
+    box.style.left =   `${Math.max(MARGIN, Math.min(button.left, rightmost))}px`;
+    box.style.top =    `${Math.max(MARGIN, Math.min(button.bottom + MARGIN, lowest))}px`;
+  }, true);
+})();
+
 /* Script of pyTooling.Sphinx: the boxes of abbreviations and of a dependency table's notes.
 
    A box is a '<span role="tooltip">', which the stylesheet shows below its sign - an '<abbr>' or a note's sign - while

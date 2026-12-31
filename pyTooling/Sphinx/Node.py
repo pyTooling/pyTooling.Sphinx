@@ -42,7 +42,7 @@ from importlib.metadata             import PackageNotFoundError, version
 from os                             import getpid
 from pathlib                        import Path
 from typing                         import TYPE_CHECKING, Any, Callable, ClassVar, NotRequired, \
-                                           Optional as Nullable, Self, TypedDict
+                                           Optional as Nullable, Self, TypedDict, Union
 
 from docutils                       import nodes
 from sphinx.util.logging            import getLogger
@@ -156,6 +156,118 @@ class TreeLegendItem(nodes.inline):
 	"""
 	An item of a tree's legend: the text explaining an icon. Attribute ``icon`` holds the icon.
 	"""
+
+
+@export
+class ReportInfo(nodes.inline):
+	"""
+	A button explaining a report table, which HTML draws as an *i* opening a box; every other format writes nothing.
+
+	Attribute ``summary`` holds the first paragraph, and ``entries`` a list of ``(name, description)`` pairs, e.g. of the
+	table's columns. ``identifier`` is the box' ID, which is unique on the page. The node has no children, so a format
+	writing its base-class - an inline element - writes nothing.
+	"""
+
+
+@export
+class CoverageScale(nodes.paragraph):
+	"""
+	A scale of coverage levels from 0 to 100 percent, on which the coverage of a report and its limit are marked.
+
+	HTML draws it as a bar with a part per level. Every other format writes the node's text, a sentence with the levels.
+
+	Attribute ``levels`` holds a tuple per level: its lower and upper limit in percent, its CSS class and its description.
+	``coverage`` and ``limit`` hold the marked values in percent, and ``legend`` the CSS class of the legend's table,
+	by which a stylesheet colors the levels.
+	"""
+
+	@classmethod
+	def FromLevels(
+		cls,
+		levels:      dict[Union[int, str], dict[str, str]],
+		coverage:    float,
+		limit:       float,
+		legendClass: str,
+		**attributes: Any
+	) -> Self:
+		"""
+		Create the scale of a report's coverage levels.
+
+		:param levels:      The coverage levels: an upper limit in percent or ``error``, to a CSS class and text. Level
+		                    ``error`` isn't a part of the scale.
+		:param coverage:    The report's coverage, in range 0.0..1.0.
+		:param limit:       The coverage below which the report fails, in range 0.0..1.0.
+		:param legendClass: The CSS class of the legend's table, e.g. ``report-codecov-legend``.
+		:param attributes:  Further attributes of the node.
+		:returns:           The node.
+		:raises ValueError: If parameter 'levels' is None.
+		:raises TypeError:  If parameter 'levels' is not of type :class:`dict`.
+		:raises ValueError: If parameter 'levels' has no level above 0 percent.
+		:raises ValueError: If parameter 'coverage' is None.
+		:raises TypeError:  If parameter 'coverage' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'coverage' is out of range 0.0..1.0.
+		:raises ValueError: If parameter 'limit' is None.
+		:raises TypeError:  If parameter 'limit' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'limit' is out of range 0.0..1.0.
+		:raises ValueError: If parameter 'legendClass' is None.
+		:raises TypeError:  If parameter 'legendClass' is not of type :class:`str`.
+		"""
+		if levels is None:
+			raise ValueError("Parameter 'levels' is None.")
+		elif not isinstance(levels, dict):
+			ex = TypeError("Parameter 'levels' is not of type 'dict'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(levels)}'.")
+			raise ex
+
+		upperLimits = sorted(level for level in levels if isinstance(level, int) and level > 0)
+		if len(upperLimits) == 0:
+			raise ValueError("Parameter 'levels' has no level above 0 percent.")
+
+		for name, value in (
+			("coverage", coverage),
+			("limit",    limit)
+		):
+			if value is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(value, (float, int)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
+				raise ex
+			elif not (0.0 <= value <= 1.0):
+				ex = ValueError(f"Parameter '{name}' is out of range 0.0..1.0.")
+				ex.add_note(f"Got value '{value}'.")
+				raise ex
+
+		if legendClass is None:
+			raise ValueError("Parameter 'legendClass' is None.")
+		elif not isinstance(legendClass, str):
+			ex = TypeError("Parameter 'legendClass' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(legendClass)}'.")
+			raise ex
+
+		parts = []
+		lower = 0
+		for upper in upperLimits:
+			parts.append((lower, upper, levels[upper]["class"], levels[upper]["desc"]))
+			lower = upper
+
+		# neighboring levels with the same description are one item of the text
+		items = [
+			(upper, description) for index, (_, upper, _, description) in enumerate(parts)
+			if index + 1 == len(parts) or parts[index + 1][3] != description
+		]
+		texts = [f"below {upper} % {description}" for upper, description in items[:-1]]
+		texts.append(f"else {items[-1][1]}" if len(texts) > 0 else items[-1][1])
+
+		return cls(
+			"",
+			f"Coverage levels: {', '.join(texts)}. Overall: {coverage * 100:.1f} %, limit: {limit * 100:.0f} %.",
+			levels=parts,
+			coverage=coverage * 100,
+			limit=limit * 100,
+			legend=legendClass,
+			**attributes
+		)
 
 
 @export

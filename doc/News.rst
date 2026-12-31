@@ -29,6 +29,10 @@ Version 1.x (2026)
    * Role ``:copy:`` writes a snippet with a button, which copies it into the clipboard (:ref:`ROLE/Copy`).
    * Each code block has a copy button, so extension ``sphinx_copybutton`` isn't needed anymore
      (:ref:`STYLE/CopyButtons`). ``pyTooling_CopyButtons = False`` in :file:`conf.py` leaves the buttons out.
+   * The tables of :rst:dir:`report:code-coverage` and :rst:dir:`report:doc-coverage` have a scale of the coverage
+     levels below them, with marks for the coverage and the limit ``fail_below``, and a button explaining the columns.
+     So a legend beside the table isn't needed anymore. Option ``:legend:`` places the scale or leaves it out
+     (:ref:`DIR/CodeCoverage/Scale`).
 
    .. rubric:: Changes
 
