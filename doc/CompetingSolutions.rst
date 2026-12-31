@@ -52,6 +52,27 @@ Source: :mod:`sphinx.ext.autodoc` and :mod:`sphinx.ext.autosummary` of Sphinx, a
 
 * Complete API documentation of modules, classes and functions, cross-referenced, not just one class' interface.
 
+.. _COMPETITORS/APIPages:
+
+apidoc and AutoAPI
+******************
+
+Source: :mod:`sphinx.ext.apidoc` of Sphinx, and :gh:`Sphinx AutoAPI <readthedocs/sphinx-autoapi>`, on PyPI as
+`sphinx-autoapi <https://pypi.org/project/sphinx-autoapi/>`__, compared to the :ref:`pages of Python modules
+<PAGES/Python>`.
+
+.. rubric:: Disadvantages
+
+* They write a file per page into the source directory.
+* Classes and exceptions share the same options. Describing them differently needs an own template.
+* AutoAPI reads the list ``__all__`` from the source. If a module has this list, a name added to it by a decorator like
+  :deco:`~pyTooling.Decorators.export` isn't described.
+
+.. rubric:: Advantages
+
+* AutoAPI parses the source instead of importing it: a package can be described without its dependencies.
+* Their pages are written with templates, which a project can replace.
+
 .. _COMPETITORS/ClassDiagrams:
 
 Class Diagrams

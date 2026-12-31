@@ -6,9 +6,6 @@ from os                  import environ
 from os.path             import abspath
 from pathlib             import Path
 from textwrap            import dedent
-from typing              import Any, Optional as Nullable
-
-from sphinx.application  import Sphinx
 
 from pyTooling.Packaging import extractVersionInformation
 
@@ -51,9 +48,6 @@ release =   versionInformation.Version
 # ==============================================================================
 # The master toctree document.
 master_doc = "index"
-
-# Add any paths that contain templates here, relative to this directory.
-templates_path = ["_templates"]
 
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
@@ -178,7 +172,6 @@ extensions = [
 # Other extensions
 	"sphinx_design",
 	"sphinx_autodoc_typehints",
-	"autoapi.sphinx",
 # User defined extensions
 	"pyTooling.Sphinx",
 ]
@@ -360,71 +353,14 @@ pyTooling_ExternalLink_Icons = "all"
 
 
 # ==============================================================================
-# AutoAPI.Sphinx
+# pyTooling.Sphinx - pages of Python modules
 # ==============================================================================
-autoapi_modules = {
-	f"{project}":  {
-		"template": "package",
-		"output":   project,
-		"override": True
+pyTooling_APIPages_Packages = {
+	project: {
+		"directory": f"../{directoryName}",
+		"title":     "Python Class Reference",
+		"classes":   {
+			"skip": ["docutils.nodes", "sphinx.domains", "enum", "builtins"]  # described by docutils, Sphinx and Python
+		}
 	}
 }
-
-# sub-packages are directories, modules are files - both get the module template, which documents their members
-for module in Path(f"../{project.replace('.', '/')}").iterdir():
-	if module.is_dir() and module.name != "__pycache__":
-		name = module.name
-	elif module.suffix == ".py" and module.name != "__init__.py":
-		name = module.stem
-	else:
-		continue
-
-	print(f"Adding module rule for '{project}.{name}'")
-	autoapi_modules[f"{project}.{name}"] = {
-		"template": "module",
-		"output":   project,
-		"override": True
-	}
-
-
-# ==============================================================================
-# Sphinx.Ext.AutoDoc - skipped members
-# ==============================================================================
-def skipForeignMembers(
-	app: Sphinx,
-	what: str,
-	name: str,
-	obj: Any,
-	skip: bool,
-	options: Any
-) -> Nullable[bool]:
-	"""
-	Skip a member inherited from :mod:`docutils.nodes`, :mod:`enum` or a built-in type, e.g. :class:`str`.
-
-	``:inherited-members:`` in the module template would render each of them: the methods of docutils' nodes, which the
-	node classes in :mod:`pyTooling.Sphinx.Node` derive from, are documented in docutils' own format, with an error per
-	malformed reference; and a :class:`~pyTooling.Common.StringEnum` would list every method of a string.
-
-	:param app:     The Sphinx application.
-	:param what:    Kind of the object the member belongs to, e.g. ``class``.
-	:param name:    Name of the member.
-	:param obj:     The member.
-	:param skip:    Whether autodoc skips the member already.
-	:param options: The options of the autodoc directive.
-	:returns:       ``True`` to skip the member, ``None`` to leave the decision to autodoc.
-	"""
-	if getattr(obj, "__module__", None) in ("docutils.nodes", "enum", "builtins"):
-		return True
-	elif getattr(obj, "__objclass__", None) is str:
-		return True
-
-	return None
-
-
-def setup(app: Sphinx) -> None:
-	"""
-	Connect the handlers above.
-
-	:param app: The Sphinx application.
-	"""
-	app.connect("autodoc-skip-member", skipForeignMembers)

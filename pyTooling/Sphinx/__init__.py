@@ -1182,6 +1182,8 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	:param sphinx: The Sphinx application to register with.
 	:returns:      The extension's metadata.
 	"""
+	from pyTooling.Sphinx.APIModel           import PACKAGES_CONFIG as API_PACKAGES_CONFIG
+	from pyTooling.Sphinx.APIPages           import APIPages
 	from pyTooling.Sphinx.Abbreviation       import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
 	                                                AbbreviationDomain, AbbreviationRole, Abbreviations
 	from pyTooling.Sphinx.Canvas             import Canvas
@@ -1318,6 +1320,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_config_value(CLASS_DIAGRAM_CONFIG, {}, "env", (dict, ))
 	sphinx.add_config_value(INHERITANCE_DIAGRAM_CONFIG, {}, "env", (dict, ))
 	sphinx.add_config_value(REPLACE_INHERITANCE_DIAGRAM_CONFIG, False, "env", (bool, ))
+	sphinx.add_config_value(API_PACKAGES_CONFIG, {}, "env", (dict, ))
 
 	sphinx.connect("config-inited", extendProlog)
 	sphinx.connect("config-inited", setLaTeXDefaults)
@@ -1333,6 +1336,12 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.connect("env-before-read-docs", reportPages.GenerateAll)
 		sphinx.connect("html-page-context", reportPages.HideSource)
 	sphinx.add_source_parser(SourcePageParser)
+	sphinx.connect("config-inited", APIPages.CheckConfiguration)
+	sphinx.connect("builder-inited", APIPages.CreatePages)
+	sphinx.connect("env-get-outdated", APIPages.RegisterAll)
+	sphinx.connect("env-before-read-docs", APIPages.StartReading)
+	sphinx.connect("env-updated", APIPages.FinishReading)
+	sphinx.connect("html-page-context", APIPages.HideSource)
 	sphinx.connect("build-finished", reportBuildTime)
 	sphinx.connect("builder-inited", installStaticFiles)
 	sphinx.connect("builder-inited", installLaTeXPackage)

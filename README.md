@@ -82,6 +82,11 @@ pip install pyTooling.Sphinx[reports]
 * [report:doc-coverage][Directives/DocCoverage] - A package's documentation coverage, per package and module, and a
   legend of its coverage levels.
 
+### Pages
+
+* [Pages of Python modules][Pages/Python] - A page per module of a Python package, describing its public variables,
+  functions, exceptions and classes.
+
 [Roles/Style]: https://pyTooling.github.io/pyTooling.Sphinx/Roles/Style.html
 [Roles/PythonCode]: https://pyTooling.github.io/pyTooling.Sphinx/Roles/PythonCode.html
 [Roles/Breaks]: https://pyTooling.github.io/pyTooling.Sphinx/Roles/Breaks.html
@@ -98,6 +103,7 @@ pip install pyTooling.Sphinx[reports]
 [Directives/UnittestSummary]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/UnittestSummary.html
 [Directives/CodeCoverage]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/CodeCoverage.html
 [Directives/DocCoverage]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/DocCoverage.html
+[Pages/Python]: https://pyTooling.github.io/pyTooling.Sphinx/Pages/Python.html
 
 
 ## Consumers

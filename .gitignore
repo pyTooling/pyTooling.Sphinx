@@ -28,7 +28,6 @@ coverage.xml
 
 # Sphinx
 doc/_build/
-doc/pyTooling.Sphinx/**/*.*
 
 # BuildTheDocs
 doc/_theme/**/*.*

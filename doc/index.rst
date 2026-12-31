@@ -142,6 +142,11 @@ Roles and Directives
 :ref:`pytooling:zoom-box <DIR/ZoomBox>`
   |rarr| A box around any content, e.g. a large drawing or table, which a reader of the HTML page zooms and moves.
 
+.. rubric:: Pages
+
+:ref:`Pages of Python modules <PAGES/Python>`
+  |rarr| A page per module of a Python package, describing its public variables, functions, exceptions and classes.
+
 .. rubric:: Links
 
 :ref:`External link icons <LINK/External>`
@@ -246,6 +251,12 @@ License
    Directives/UnittestSummary
    Directives/CodeCoverage
    Directives/DocCoverage
+
+.. toctree::
+   :caption: Pages
+   :hidden:
+
+   Pages/Python
 
 .. toctree::
    :caption: Links and Style
