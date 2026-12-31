@@ -26,6 +26,9 @@ Version 1.x (2026)
    * Buttons save a drawing as SVG or PNG image, e.g. a diagram of :rst:dir:`class-diagram` or
      :rst:dir:`xmlschema-graph` (:ref:`STYLE/SaveButtons`). ``pyTooling_SaveButtons = False`` in :file:`conf.py` or
      option ``:no-save-buttons:`` leaves them out.
+   * Role ``:copy:`` writes a snippet with a button, which copies it into the clipboard (:ref:`ROLE/Copy`).
+   * Each code block has a copy button, so extension ``sphinx_copybutton`` isn't needed anymore
+     (:ref:`STYLE/CopyButtons`). ``pyTooling_CopyButtons = False`` in :file:`conf.py` leaves the buttons out.
 
    .. rubric:: Changes
 

@@ -214,6 +214,7 @@ License
 
    Roles/Style
    Roles/PythonCode
+   Roles/Copy
    Roles/Breaks
    Roles/DOI
 
@@ -249,6 +250,7 @@ License
    Links/External
    Style/ReadTheDocs
    Style/SaveButtons
+   Style/CopyButtons
 
 .. raw:: latex
 

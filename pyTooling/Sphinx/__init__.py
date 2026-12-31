@@ -185,7 +185,8 @@ from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, Tre
 
 __all__ = [
 	"STYLESHEET", "READ_THE_DOCS_STYLESHEET", "READ_THE_DOCS_CONFIG", "SCRIPT", "ZOOM_BOX_SCRIPT",
-	"SAVE_DRAWING_SCRIPT", "SAVE_BUTTONS_CONFIG", "LATEX_PACKAGE", "SUBSTITUTIONS", "NODES", "LINE_ANCHOR", "REPORT_ROLES"
+	"SAVE_DRAWING_SCRIPT", "SAVE_BUTTONS_CONFIG", "COPY_CODE_SCRIPT", "COPY_BUTTONS_CONFIG", "LATEX_PACKAGE",
+	"SUBSTITUTIONS", "NODES", "LINE_ANCHOR", "REPORT_ROLES"
 ]
 
 STYLESHEET = "pyTooling.css"
@@ -202,8 +203,8 @@ READ_THE_DOCS_CONFIG = "pyTooling_ReadTheDocsStyle"
 
 SCRIPT = "pyTooling.js"
 """
-Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it gives the copy buttons of the ``unicode-table``
-directive their function.
+Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it gives the copy buttons their function, e.g. the ones of
+the ``unicode-table`` directive.
 """
 
 ZOOM_BOX_SCRIPT = "ZoomBox.js"
@@ -217,6 +218,12 @@ SAVE_DRAWING_SCRIPT = "SaveDrawing.js"
 
 SAVE_BUTTONS_CONFIG = "pyTooling_SaveButtons"
 """Name of the configuration value, which leaves out the buttons saving a drawing, if it's ``False``."""
+
+COPY_CODE_SCRIPT = "CopyCode.js"
+"""Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it adds a copy button to each code block."""
+
+COPY_BUTTONS_CONFIG = "pyTooling_CopyButtons"
+"""Name of the configuration value, which leaves out the copy buttons of the code blocks, if it's ``False``."""
 
 LATEX_PACKAGE = "pyTooling.Sphinx"
 """
@@ -607,6 +614,9 @@ def installStaticFiles(sphinx: Sphinx) -> None:
 	A file is named by the hash of its content, so a browser re-reads it when it changes and re-uses it when it doesn't.
 	Older copies are removed when the content changed.
 
+	The script :data:`COPY_CODE_SCRIPT` is left out, if extension ``sphinx_copybutton`` is loaded, as a code block would
+	have two buttons.
+
 	:param sphinx: The Sphinx application.
 	"""
 	staticDirectory = (Path(sphinx.outdir) / "_pyTooling_static").resolve()
@@ -621,6 +631,9 @@ def installStaticFiles(sphinx: Sphinx) -> None:
 	]
 	if getattr(sphinx.config, READ_THE_DOCS_CONFIG):
 		resources.append((READ_THE_DOCS_STYLESHEET, sphinx.add_css_file))
+
+	if getattr(sphinx.config, COPY_BUTTONS_CONFIG) and "sphinx_copybutton" not in sphinx.extensions:
+		resources.append((COPY_CODE_SCRIPT, sphinx.add_js_file))
 
 	for resource, addFile in resources:
 		stem, _, suffix = resource.rpartition(".")
@@ -1128,8 +1141,9 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                               AddDownloadSizes, checkExternalLinkConfiguration
 	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
 	from pyTooling.Sphinx.JSONSchemaGraph   import JSONSchemaGraph
-	from pyTooling.Sphinx.Roles             import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
-	                                               doiRole, pythonCodeRole, styleRole
+	from pyTooling.Sphinx.Roles             import BREAK_ROLES, COPY_ROLE, DOI_ROLE, PYTHON_CODE_ROLE, \
+	                                               STYLE_ROLES, breakRole, copyRole, doiRole, pythonCodeRole, \
+	                                               styleRole
 	from pyTooling.Sphinx.Shields           import Shields, checkVectorBadges
 	from pyTooling.Sphinx.Tree              import RemoveTreeLegends, Tree
 	from pyTooling.Sphinx.UnicodeTable      import RemoveUnicodeGlyphs, UnicodeTable
@@ -1146,6 +1160,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.add_role(roleName, breakRole)
 
 	sphinx.add_role(PYTHON_CODE_ROLE, pythonCodeRole)
+	sphinx.add_role(COPY_ROLE, copyRole)
 	sphinx.add_role(DOI_ROLE, doiRole)
 
 	# the abbreviation roles outside their domain too, as LaTeX' 'acro' names them: ':acs:', not ':abbreviation:acs:'
@@ -1233,6 +1248,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_config_value(PROJECT_ROOT_CONFIG, None, "env", (str, Path))
 	sphinx.add_config_value(READ_THE_DOCS_CONFIG, False, "html", (bool, ))
 	sphinx.add_config_value(SAVE_BUTTONS_CONFIG, True, "html", (bool, ))
+	sphinx.add_config_value(COPY_BUTTONS_CONFIG, True, "html", (bool, ))
 	sphinx.add_config_value(CLASS_DIAGRAM_CONFIG, {}, "env", (dict, ))
 
 	sphinx.connect("config-inited", extendProlog)

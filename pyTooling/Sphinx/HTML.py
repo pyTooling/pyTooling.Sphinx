@@ -599,12 +599,20 @@ def visit_CopyButton(translator: HTML5Translator, node: CopyButton) -> None:
 	Write a copy button in HTML, completely: a ``<button>`` with the text to copy as attribute ``data-copy``.
 
 	The button's label is its accessible name and its tooltip; its icons are :data:`COPY_ICONS`. The script
-	:file:`pyTooling.js` copies the text on a click.
+	:file:`pyTooling.js` copies the text on a click. In a link, there is no button, e.g. in the table of contents, which
+	repeats a heading with a button.
 
 	:param translator: The HTML translator writing the page.
 	:param node:       The copy button.
-	:raises SkipNode:  Always, as the button is written completely.
+	:raises SkipNode:  Always, as the button is written completely, or not at all.
 	"""
+	parent = node.parent
+	while parent is not None:
+		if isinstance(parent, nodes.reference):
+			raise nodes.SkipNode
+
+		parent = parent.parent
+
 	translator.body.append(translator.starttag(
 		node, "button", "", type="button", CLASS="pytooling-copy", title=node["label"],
 		**{"aria-label": node["label"], "data-copy": node["copy"]}

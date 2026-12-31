@@ -52,8 +52,10 @@ from sphinx.util.nodes           import split_explicit_title
 
 from pyTooling.Decorators        import export
 
+from pyTooling.Sphinx.Node       import CopyButton
 
-__all__ = ["STYLE_ROLES", "PYTHON_CODE_ROLE", "BREAK_ROLES", "DOI_ROLE", "DOI_RESOLVER"]
+
+__all__ = ["STYLE_ROLES", "PYTHON_CODE_ROLE", "COPY_ROLE", "BREAK_ROLES", "DOI_ROLE", "DOI_RESOLVER"]
 
 STYLE_ROLES = {
 	"bolditalic": ("bolditalic", ),
@@ -71,6 +73,9 @@ STYLE_ROLES = {
 
 PYTHON_CODE_ROLE = "pycode"
 """Name of the role rendering inline Python code."""
+
+COPY_ROLE = "copy"
+"""Name of the role rendering a snippet with a button, which copies it into the clipboard."""
 
 BREAK_ROLES = {
 	"br": {"html": "<br />",  "latex": r"\\"},
@@ -154,6 +159,38 @@ def pythonCodeRole(
 	options = {"language": "python", "classes": ["highlight"]}
 
 	return code_role(name, rawText, text, lineNumber, inliner, options, [] if content is None else content)
+
+
+@export
+def copyRole(
+	name: str,
+	rawText: str,
+	text: str,
+	lineNumber: int,
+	inliner: Inliner,
+	options: Nullable[dict[str, Any]] = None,
+	content: Nullable[list[str]] = None
+) -> tuple[list[nodes.Node], list[nodes.system_message]]:
+	r"""
+	Render a snippet as inline literal with a button, which copies it into the clipboard.
+
+	Backslashes stay in the snippet, like in an inline literal, e.g. the ones of a path. Only HTML has the button.
+
+	:param name:       Name the role was invoked by; unused.
+	:param rawText:    The role's text including its markup.
+	:param text:       The role's text with the markup removed: the snippet.
+	:param lineNumber: Line the role was used on; unused.
+	:param inliner:    The inliner that called this role; unused.
+	:param options:    Optional, options given to the role; unused. Default: ``None``.
+	:param content:    Optional, content given to the role; unused. Default: ``None``.
+	:returns:          A 2-tuple consisting of:
+
+	                   * A list of the literal and its button.
+	                   * An empty list, as the role has no messages.
+	"""
+	snippet = unescape(text, restore_backslashes=True)
+
+	return [nodes.literal(rawText, snippet), CopyButton("", copy=snippet, label="Copy to clipboard")], []
 
 
 @export

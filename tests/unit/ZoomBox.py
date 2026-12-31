@@ -39,7 +39,8 @@ from unittest.mock             import MagicMock
 from pyTooling.Common          import getResourceFile
 from pyTooling.Testing         import Testcase, testsuite, testcase
 
-from pyTooling.Sphinx          import Resources, SAVE_DRAWING_SCRIPT, SCRIPT, STYLESHEET, ZOOM_BOX_SCRIPT, setup
+from pyTooling.Sphinx          import Resources, COPY_CODE_SCRIPT, SAVE_DRAWING_SCRIPT, SCRIPT, STYLESHEET, \
+                                      ZOOM_BOX_SCRIPT, setup
 from pyTooling.Sphinx.Node     import ZoomContainer
 from pyTooling.Sphinx.ZoomBox  import Movement, ZoomBox, cssLength, stickyCount
 
@@ -164,7 +165,7 @@ class Rendering(Project):
 		self._build("Index\n#####\n")
 
 		static = self._path / "build" / "html" / "_static"
-		for resource in (STYLESHEET, SCRIPT, ZOOM_BOX_SCRIPT, SAVE_DRAWING_SCRIPT):
+		for resource in (STYLESHEET, SCRIPT, ZOOM_BOX_SCRIPT, SAVE_DRAWING_SCRIPT, COPY_CODE_SCRIPT):
 			with self.subTest(resource=resource):
 				content = getResourceFile(Resources, resource).read_text(encoding="utf-8")
 				name =    Path(resource)
