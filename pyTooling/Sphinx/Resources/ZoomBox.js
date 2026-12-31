@@ -322,6 +322,7 @@
       this.content =   this.view.querySelector(":scope > .pytooling-zoom-content");
       this.isLimited = element.dataset.movement === "limited";
       this.isAutomatic = "automatic" in element.dataset;  /* The box is left out, while the content fits. */
+      this.legend =      element.matches(".report-table-with-legend > *") ? element.nextElementSibling : null;
 
       this.width =         0;      /* Size of the content at scale 1; 0 until it's measured. */
       this.height =        0;
@@ -341,6 +342,13 @@
 
       /* A box in a closed tab or dropdown has no size: it's measured when it gets one. */
       new ResizeObserver(() => this.resize()).observe(element);
+
+      /* The last row of the table is above the legend, which has more lines in a narrow window. */
+      if (this.legend !== null) {
+        new ResizeObserver(() => {
+          element.style.setProperty("--pyTooling-zoom-legend-height", `${this.legend.offsetHeight}px`);
+        }).observe(this.legend);
+      }
     }
 
     /* Measure the content, and add the buttons and the overview. */
@@ -358,6 +366,7 @@
 
       this.hasHeight = this.element.style.getPropertyValue("--pyTooling-zoom-height") !== "";
       this.isWhole =   this.isLimited && this.isAutomatic && !this.hasHeight;  /* The box isn't moved up and down. */
+      this.element.classList.toggle("is-whole", this.isWhole);
       this.setHeight();
 
       this.tables = [...this.content.querySelectorAll("table")].map((table) => new StickyParts(table, this.content));
@@ -866,7 +875,8 @@
 
       const {top} = this.view.getBoundingClientRect();
       const first = limit(this.tools.getBoundingClientRect().bottom - top, 0, this.viewHeight);
-      return [first, limit(window.innerHeight - top, first, this.viewHeight)];
+      const bottom = window.innerHeight - (this.legend?.offsetHeight ?? 0);
+      return [first, limit(bottom - top, first, this.viewHeight)];
     }
 
     show() {

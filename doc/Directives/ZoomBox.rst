@@ -243,7 +243,8 @@ box:
   :rst:dir:`report:doc-coverage` |rarr| in a box, if it's wider than the page's text. The box is as high as the table,
   so the page scrolls as usual. The first column is sticky, and the overview is hidden at first.
 
-  With and without a box, the header rows and the last row stay in the window, while the page scrolls.
+  With and without a box, the header rows, the last row and a legend below the table stay in the window, while the
+  page scrolls.
 * The diagram of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph`, and the box of
   :rst:dir:`class-diagram` |rarr| in a box, if it's wider than the page's text or higher than the window.
 

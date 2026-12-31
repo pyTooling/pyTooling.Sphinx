@@ -794,7 +794,7 @@ class UnittestSummaryBase(BaseDirective):
 		Read the configured report and return it as a table, on landscape pages in LaTeX.
 
 		The legend of the status symbols is drawn below the table, or above it, as option ``:legend:`` chooses.
-		``:legend: none`` draws no legend.
+		``:legend: none`` draws no legend. In HTML, a legend below the table stays in the window with the table's last row.
 
 		A report with pages adds a hidden table of contents of its top-level testsuites, so the pages are below this
 		document in the navigation.
@@ -833,7 +833,11 @@ class UnittestSummaryBase(BaseDirective):
 		if self._legend is LegendPosition.Top:
 			container.insert(0, self._CreateLegend())
 		elif self._legend is LegendPosition.Bottom:
-			container += self._CreateLegend()
+			# a common element, in which HTML keeps the legend in the window, as long as the table is
+			tableWithLegend = nodes.container("", *container.children, classes=["report-table-with-legend"])
+			tableWithLegend += self._CreateLegend()
+			container.children.clear()
+			container += tableWithLegend
 
 		if (pages := self._Pages()) is None:
 			return [container]
