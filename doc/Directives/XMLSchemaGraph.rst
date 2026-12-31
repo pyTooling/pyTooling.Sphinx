@@ -176,7 +176,7 @@ Directive Reference
    .. rst:directive:option:: height: <length>
 
       The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the drawing, e.g. ``800px`` or ``70vh``. Default:
-      as high as the drawing in the width of the page, but at most 480 pixels.
+      as high as the drawing in the width of the page.
 
    .. rst:directive:option:: no-zoom-box
 

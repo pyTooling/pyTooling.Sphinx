@@ -12,7 +12,7 @@ pytooling:zoom-box
       HTML page zooms and moves: a drawing, a graph, an image or a table, which is larger than the page.
 
       The box has buttons for full size, zoom, sliding in four directions, an overview of the whole content, and for
-      restoring the start. The mouse, the keyboard and a touch screen do the same.
+      restoring the start. The mouse, the keyboard and a touch screen do the same. Button ``?`` lists how.
 
       The **options** add a caption and a target, set the box' height and the width of its content, and say how far the
       content is moved.
@@ -24,7 +24,6 @@ pytooling:zoom-box
 
          .. pytooling:zoom-box::
             :caption: The numbers from 1 to 1000 in a spiral. The prime numbers are filled.
-            :height:  400px
 
             .. pytooling:canvas::
 
@@ -53,7 +52,6 @@ This is how the example renders. Enlarge the box, or zoom into it, to read the n
 
 .. pytooling:zoom-box::
    :caption: The numbers from 1 to 1000 in a spiral. The prime numbers are filled.
-   :height:  400px
 
    .. pytooling:canvas::
 
@@ -119,8 +117,13 @@ Zooming and Moving
      - round arrow
      -
      - :kbd:`0`
+   * - Show this list in the box
+     - ``?``
+     -
+     - :kbd:`?`, back: :kbd:`Esc`
 
 * The keys work, while the box has the focus: after a click into it, or by :kbd:`Tab`.
+* If the box is higher than the window, the buttons stay in the window, while the page scrolls.
 * On a page, the wheel and a single finger scroll the page, also above a box.
 * The overview is shown, while a part of the content is outside of the box, until the reader hides it. Its button is
   highlighted, while the overview is shown.
@@ -286,8 +289,11 @@ Options
 
    .. rst:directive:option:: height: <length>
 
-      The height of the box, e.g. ``400px`` or ``50vh``; a number without a unit is in pixels. Default: as high as the
-      content, but from 200 to 480 pixels.
+      The height of the box, e.g. ``400px`` or ``50vh``; a number without a unit is in pixels. Default: at least
+      200 pixels, and
+
+      * for a diagram as high as it is in the width of the page, so it's shown completely and as large as possible;
+      * for a table as high as the table, but at most 480 pixels.
 
    .. rst:directive:option:: width: <length>
 
