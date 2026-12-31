@@ -120,13 +120,14 @@ def stickyCount(option: Nullable[str]) -> int:
 @export
 def boxTable(table: nodes.table, height: Nullable[str] = None) -> ZoomContainer:
 	"""
-	Put a report's summary table into a zoom box, which is left out, while the page has enough room for the table.
+	Put a report's summary table into a zoom box, which is left out, unless the table is wider than the page's text.
 
-	The first column, which names the rows, and the last row, which sums them up, stay in view. The overview is hidden at
-	first, as it would cover a part of the numbers.
+	The first column, which names the rows, and the last row, which sums them up, stay in view. Without the box, the
+	header and the last row do. The overview is hidden at first, as it would cover a part of the numbers.
 
 	:param table:  The table.
-	:param height: Optional, height of the box as a length in CSS. Default: ``None``, as high as the table within limits.
+	:param height: Optional, height of the box as a length in CSS. A higher table has a box, too. Default: ``None``, as
+	               high as the table.
 	:returns:      The box.
 	"""
 	table["classes"] += ["sticky-columns", "sticky-footer"]

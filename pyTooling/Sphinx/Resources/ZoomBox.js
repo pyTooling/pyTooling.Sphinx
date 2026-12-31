@@ -27,7 +27,8 @@
   const FULL_SIZE_SCALE = 4;
 
   /* Height of a box without option ':height:' in pixels: as high as its content in the width of the page, but not
-     smaller than the first value. The box of a limited content isn't higher than the second one. */
+     smaller than the first value. The box of a limited content isn't higher than the second one, unless the box is
+     automatic: then it's only shown for a wide content, and is as high as the content. */
   const MINIMUM_HEIGHT = 200;
   const MAXIMUM_HEIGHT = 480;
 
@@ -344,16 +345,19 @@
 
     /* Measure the content, and add the buttons and the overview. */
     initialize() {
+      this.element.classList.remove("is-fitting");
       this.element.classList.add("is-active");
       this.width =  this.content.offsetWidth;
       this.height = this.content.offsetHeight;
       if (this.isAutomatic && this.isFitting()) {
         this.element.classList.remove("is-active");
+        this.element.classList.add("is-fitting");
         this.width = 0;
         return;
       }
 
       this.hasHeight = this.element.style.getPropertyValue("--pyTooling-zoom-height") !== "";
+      this.isWhole =   this.isLimited && this.isAutomatic && !this.hasHeight;  /* The box isn't moved up and down. */
       this.setHeight();
 
       this.tables = [...this.content.querySelectorAll("table")].map((table) => new StickyParts(table, this.content));
@@ -371,16 +375,23 @@
         return;
       }
 
+      if (this.isWhole) {
+        const wholeHeight = Math.ceil(this.height * Math.min(1, this.scale));
+        this.element.style.setProperty("--pyTooling-zoom-height", `${wholeHeight}px`);
+        return;
+      }
+
       const scale =   this.isLimited ? 1 : Math.min(1, this.view.clientWidth / this.width);
       const maximum = this.isLimited ? MAXIMUM_HEIGHT : Infinity;
       const height =  limit(Math.ceil(this.height * scale), MINIMUM_HEIGHT, maximum);
       this.element.style.setProperty("--pyTooling-zoom-height", `${height}px`);
     }
 
-    /* The page has enough room for the content: without a height, a table has a limit, and a drawing the window. */
+    /* The page has enough room for the content: without a height, a table can be as high as it is, and a drawing as the
+       window. */
     isFitting() {
       const hasHeight = this.element.style.getPropertyValue("--pyTooling-zoom-height") !== "";
-      const maximum =   this.isLimited ? MAXIMUM_HEIGHT : window.innerHeight;
+      const maximum =   this.isLimited ? Infinity : window.innerHeight;
       const height =    hasHeight ? this.view.clientHeight : maximum;
       return this.width <= this.view.clientWidth && this.height <= height;
     }
@@ -561,6 +572,12 @@
       });
 
       this.element.addEventListener("fullscreenchange", () => this.showFullSize());
+
+      /* The sticky rows of a whole table stay at the edges of the window. */
+      if (this.isWhole) {
+        window.addEventListener("scroll", () => this.show(), {passive: true});
+        window.addEventListener("resize", () => this.show());
+      }
 
       this.map.addEventListener("pointerdown", (event) => {
         this.map.setPointerCapture(event.pointerId);
@@ -841,14 +858,31 @@
       return this.width * this.scale > this.viewWidth + 1 || this.height * this.scale > this.viewHeight + 1;
     }
 
+    /* The first and the last visible pixel row of the view: a whole table can be higher than the window. */
+    visibleRows() {
+      if (!this.isWhole || this.isFullSize()) {
+        return [0, this.viewHeight];
+      }
+
+      const {top} = this.view.getBoundingClientRect();
+      const first = limit(this.tools.getBoundingClientRect().bottom - top, 0, this.viewHeight);
+      return [first, limit(window.innerHeight - top, first, this.viewHeight)];
+    }
+
     show() {
+      if (this.isWhole && !this.isFullSize()) {
+        this.setHeight();
+        this.viewHeight = this.view.clientHeight;
+      }
+
       this.x = this.limitPosition(this.x, this.width * this.scale, this.viewWidth);
       this.y = this.limitPosition(this.y, this.height * this.scale, this.viewHeight);
       this.content.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.scale})`;
       this.scaleLabel.textContent =  `${Math.round(this.scale * 100)} %`;
+      const [first, last] = this.visibleRows();
       for (const table of this.tables) {
         table.show(
-          -this.x / this.scale, -this.y / this.scale, this.viewWidth / this.scale, this.viewHeight / this.scale
+          -this.x / this.scale, (first - this.y) / this.scale, this.viewWidth / this.scale, (last - first) / this.scale
         );
       }
 

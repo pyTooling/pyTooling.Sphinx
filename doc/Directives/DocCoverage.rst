@@ -274,8 +274,8 @@ Options
 
    .. rst:directive:option:: height: <length>
 
-      The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the table, e.g. ``800px`` or ``70vh``. Default:
-      as high as the table, but at most 480 pixels.
+      The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the table, e.g. ``800px`` or ``70vh``. A higher
+      table has a box, too. Default: as high as the table, and only a table wider than the page's text has a box.
 
    .. rst:directive:option:: no-zoom-box
 
