@@ -118,7 +118,7 @@ Zooming and Moving
      -
      - :kbd:`0`
    * - :ref:`Save the drawing <STYLE/SaveButtons>`
-     - ``SVG``, ``PNG``
+     - arrow down to a line
      -
      -
    * - Show this list in the box

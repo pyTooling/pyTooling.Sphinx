@@ -34,7 +34,7 @@ Resources shipped for :mod:`pyTooling.Sphinx`.
 .. rubric:: Stylesheets
 
 * :file:`pyTooling.css` - the styles the roles in :mod:`~pyTooling.Sphinx.Roles`, the dependency tables, the
-  trees, the Unicode tables, the zoom boxes, the buttons of a drawing, the report tables of domain ``report`` and the
+  trees, the Unicode tables, the zoom boxes, the button of a drawing, the report tables of domain ``report`` and the
   icons behind external links need.
 * :file:`ReadTheDocs.css` - the common look of documentations using the Read the Docs theme, which the configuration
   value ``pyTooling_ReadTheDocsStyle`` switches on.
@@ -46,7 +46,7 @@ Resources shipped for :mod:`pyTooling.Sphinx`.
   switches it off.
 * :file:`ZoomBox.js` - zooms and moves the content of a zoom box (:mod:`~pyTooling.Sphinx.ZoomBox`).
 * :file:`SaveDrawing.js` - saves a drawing (:class:`~pyTooling.Sphinx.Node.Drawing`) as SVG or PNG image, when a reader
-  clicks one of its buttons.
+  clicks its button.
 
 .. rubric:: LaTeX Packages
 

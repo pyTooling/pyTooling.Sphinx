@@ -230,9 +230,9 @@ Options
 
       Keeps a wide drawing on the page, scaled down to the line width. ``landscape`` wins over it.
 
-   .. rst:directive:option:: no-save-buttons
+   .. rst:directive:option:: no-save-button
 
-      Leaves out the buttons, by which a reader :ref:`saves the drawing <STYLE/SaveButtons>`.
+      Leaves out the button, by which a reader :ref:`saves the drawing <STYLE/SaveButtons>`.
 
    .. rst:directive:option:: show-code
 

@@ -843,7 +843,7 @@ def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 
 	The element has the CSS class ``pytooling-drawing``. A drawing wider than the page's content scrolls horizontally
 	instead of overflowing it. If the reader can save the drawing, attribute ``data-save`` is the name of the file without
-	its suffix (see :func:`createFileName`), and the script :file:`SaveDrawing.js` adds the buttons.
+	its suffix (see :func:`createFileName`), and the script :file:`SaveDrawing.js` adds the button.
 
 	:param translator: The HTML translator writing the page.
 	:param node:       The drawing.
