@@ -248,6 +248,7 @@ License
 
    Links/External
    Style/ReadTheDocs
+   Style/SaveButtons
 
 .. raw:: latex
 

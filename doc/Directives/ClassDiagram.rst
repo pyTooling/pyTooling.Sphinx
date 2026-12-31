@@ -273,8 +273,8 @@ An option of a directive replaces the default.
      "exclude-members": "_abc_*"
    }
 
-Each option can have a default except ``:module:``, ``:caption:``, ``:alt:`` and ``:no-zoom-box:``. An unknown option or
-a wrong value ends the build.
+Each option can have a default except ``:module:``, ``:caption:``, ``:alt:``, ``:no-zoom-box:`` and
+``:no-save-buttons:``. An unknown option or a wrong value ends the build.
 
 
 .. _DIR/ClassDiagram/Reference:
@@ -368,3 +368,7 @@ Directive Reference
    .. rst:directive:option:: no-zoom-box
 
       Writes the diagram without a zoom box, however large it is.
+
+   .. rst:directive:option:: no-save-buttons
+
+      Leaves out the buttons, by which a reader :ref:`saves the drawing <STYLE/SaveButtons>`.

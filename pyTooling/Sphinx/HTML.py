@@ -34,6 +34,7 @@ Visitors writing pyTooling.Sphinx's nodes in HTML.
 Each node has a ``visit_*`` and a ``depart_*`` function and a ``translate*`` pair of both, which
 :data:`~pyTooling.Sphinx.NODES` registers.
 """
+from re                    import sub as re_sub
 from typing                import Iterable
 
 from docutils              import nodes
@@ -813,22 +814,42 @@ translateFoldedSummary: tuple[visitFunc, departFunc] = (
 
 
 @export
+def createFileName(title: str) -> str:
+	"""
+	Create the name of a file from a title.
+
+	:param title: The title, e.g. the alternative text of a drawing.
+	:returns:     The title without characters, which an operating system doesn't allow in the name of a file, and with at
+	              most 100 characters; or ``Drawing``, if nothing is left.
+	"""
+	name = re_sub(r'[\\/:*?"<>|\x00-\x1f\s]+', " ", title)[:100].strip(" .")
+
+	return "Drawing" if name == "" else name
+
+
+@export
 def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 	"""
 	Write a finished drawing in HTML, completely: a ``<div>`` element holding the inline SVG image, or an ``<img>``
 	element showing the PNG image.
 
 	The element has the CSS class ``pytooling-drawing``. A drawing wider than the page's content scrolls horizontally
-	instead of overflowing it.
+	instead of overflowing it. If the reader can save the drawing, attribute ``data-save`` is the name of the file without
+	its suffix (see :func:`createFileName`), and the script :file:`SaveDrawing.js` adds the buttons.
 
 	:param translator: The HTML translator writing the page.
 	:param node:       The drawing.
 	:raises SkipNode:  Always, so the node's children aren't visited.
 	"""
 	# pyTooling.Sphinx.Drawing imports this module
+	from pyTooling.Sphinx         import SAVE_BUTTONS_CONFIG
 	from pyTooling.Sphinx.Drawing import writeRasterImage
 
-	translator.body.append(translator.starttag(node, "div", "", CLASS="pytooling-drawing", style="overflow-x: auto;"))
+	attributes = {"style": "overflow-x: auto;"}
+	if node.get("save", True) and translator.config[SAVE_BUTTONS_CONFIG]:
+		attributes["data-save"] = createFileName(node["alt"])
+
+	translator.body.append(translator.starttag(node, "div", "", CLASS="pytooling-drawing", **attributes))
 	if (source := writeRasterImage(translator.builder, node)) is None:
 		translator.body.append(node["svg"])
 	else:

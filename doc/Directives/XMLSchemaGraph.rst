@@ -182,6 +182,10 @@ Directive Reference
 
       Writes the drawing without a zoom box, however large it is.
 
+   .. rst:directive:option:: no-save-buttons
+
+      Leaves out the buttons, by which a reader :ref:`saves the drawing <STYLE/SaveButtons>`.
+
 `pyTooling's schema pages <https://pyTooling.github.io/pyTooling/Schemas/index.html>`__ show the graphs of the schemas
 pyTooling ships.
 

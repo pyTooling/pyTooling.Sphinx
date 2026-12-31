@@ -23,6 +23,9 @@ Version 1.x (2026)
      The content names the classes. Option ``:depth:`` adds the classes these refer to, and ``:exclude:`` names classes
      not to add (:ref:`DIR/ClassDiagram/Several`).
    * Button ``?`` of a zoom box lists what the mouse, the keyboard and a touch screen do (:ref:`DIR/ZoomBox/Usage`).
+   * Buttons save a drawing as SVG or PNG image, e.g. a diagram of :rst:dir:`class-diagram` or
+     :rst:dir:`xmlschema-graph` (:ref:`STYLE/SaveButtons`). ``pyTooling_SaveButtons = False`` in :file:`conf.py` or
+     option ``:no-save-buttons:`` leaves them out.
 
    .. rubric:: Changes
 

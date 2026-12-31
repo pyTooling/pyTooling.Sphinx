@@ -45,6 +45,7 @@ from pyTooling.Graph.Layout        import LayoutDirection
 from pyTooling.Testing             import Testcase, testsuite, testcase
 
 from pyTooling.Sphinx.Drawing      import DiagramDirection, DrawingFormat, LegendPosition, legendAboveOrBelow
+from pyTooling.Sphinx.HTML         import createFileName
 from pyTooling.Sphinx.Node         import Drawing
 from pyTooling.Sphinx.Shields      import ShieldFormat
 from pyTooling.Sphinx.Tree         import LegendPosition as TreeLegendPosition
@@ -307,7 +308,7 @@ class HTML(DrawingProject):
 				html = self._draw(options=f"   :format: {drawingFormat}\n")
 
 				self.assertEqual([], self._warningLines())
-				self.assertIn('<div class="test pytooling-drawing" style="overflow-x: auto;">', html)
+				self.assertIn('<div class="test pytooling-drawing" data-save="A rectangle" style="overflow-x: auto;">', html)
 				self.assertIn("<title>A &lt;rectangle&gt;.</title>", html)
 				self.assertEqual([], self._images())
 
@@ -401,7 +402,42 @@ class HTML(DrawingProject):
 
 		Builds a named drawing and checks its 'id'.
 		"""
-		self.assertIn('<div class="test pytooling-drawing" id="box" style=', self._draw(options="   :name: box\n"))
+		self.assertRegex(
+			self._draw(options="   :name: box\n"), r'<div class="test pytooling-drawing" [^>]*id="box"'
+		)
+
+	@testcase("Save buttons")
+	def SaveButtons(self) -> None:
+		"""
+		A drawing names the file it's saved as, unless the configuration leaves out the buttons.
+
+		Builds a drawing with and without buttons, and checks the script and the attribute.
+		"""
+		for conf, count in (
+			("",                                1),
+			("pyTooling_SaveButtons = True\n",  1),
+			("pyTooling_SaveButtons = False\n", 0)
+		):
+			with self.subTest(conf=conf):
+				html = self._draw(conf=conf)
+
+				self.assertRegex(html, r'<script src="_static/SaveDrawing\.[0-9a-f]{32}\.js')
+				self.assertEqual(count, html.count('data-save="A rectangle"'))
+				self.assertEqual(count, html.count("data-save="))
+
+	@testcase("File name")
+	def FileName(self) -> None:
+		"""The name of the file has only characters, which each operating system allows."""
+		for title, name in (
+			("Diagram of class Host",        "Diagram of class Host"),
+			("a/b\\c: <d> | \"e\"?\n* f",     "a b c d e f"),
+			("Übersicht (1), Teil 2...",     "Übersicht (1), Teil 2"),
+			("../..",                        "Drawing"),
+			("",                             "Drawing"),
+			("x" * 99 + " yz",               "x" * 99)
+		):
+			with self.subTest(title=title):
+				self.assertEqual(name, createFileName(title))
 
 
 @testsuite("Drawing in LaTeX")
