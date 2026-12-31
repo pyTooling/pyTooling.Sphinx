@@ -56,8 +56,8 @@ whole project:
 .. code-block:: python
 
    pyTooling_ClassDiagram = {
-     "fields":  "public, friend",
-     "exclude": "__repr__, _abc_*"
+     "fields":          "public, friend",
+     "exclude-members": "__repr__, _abc_*"
    }
 
 .. seealso::
@@ -139,12 +139,13 @@ class ClassDiagram(BaseDirective):
 
 	The argument is the name of a class with its module, and the content names further classes, one per line. ``:module:``
 	is a common beginning of these names. ``:depth:`` adds the classes, which the drawn fields and properties refer to,
-	and ``:direction:`` is the :class:`~pyTooling.Sphinx.Drawing.DiagramDirection` of the edges.
+	except the ones named by ``:exclude:``. ``:direction:`` is the :class:`~pyTooling.Sphinx.Drawing.DiagramDirection` of
+	the edges.
 
 	``:fields:``, ``:class-variables:``, ``:properties:`` and ``:methods:`` state the
 	:class:`~pyTooling.Sphinx.ClassModel.Visibility` of the members shown, and ``:method-kinds:`` the kinds of methods.
-	``:inherited:`` adds the members of the base classes. ``:include:`` and ``:exclude:`` name members shown in any case,
-	and never. ``:width:`` is the largest number of characters of a signature in one row.
+	``:inherited:`` adds the members of the base classes. ``:include-members:`` and ``:exclude-members:`` name members
+	shown in any case, and never. ``:width:`` is the largest number of characters of a signature in one row.
 
 	``:caption:`` writes a caption below the drawing, ``:alt:`` is its alternative text, and ``:format:`` its
 	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`. A drawing larger than the page is in a zoom box, whose height
@@ -166,7 +167,8 @@ class ClassDiagram(BaseDirective):
 		"methods":         parseVisibility,
 		"method-kinds":    parseMethodKinds,
 		"inherited":       parseBoolean,
-		"include":         parseNames,
+		"include-members": parseNames,
+		"exclude-members": parseNames,
 		"exclude":         parseNames,
 		"depth":           directives.nonnegative_int,
 		"direction":       DiagramDirection.Parse,
@@ -192,8 +194,8 @@ class ClassDiagram(BaseDirective):
 		"properties":      "properties",
 		"methods":         "methods",
 		"method-kinds":    "methodKinds",
-		"include":         "include",
-		"exclude":         "exclude"
+		"include-members": "include",
+		"exclude-members": "exclude"
 	}
 
 	def run(self) -> list[nodes.Node]:
@@ -217,7 +219,7 @@ class ClassDiagram(BaseDirective):
 
 		reader = ClassGraphReader(selection, options.get("inherited", False))
 		try:
-			classes = reader.Read(names, options.get("depth", 0))
+			classes = reader.Read(names, options.get("depth", 0), options.get("exclude", None))
 		except (OSError, SyntaxError, ValueError) as cause:
 			return [self.state.document.reporter.error(f"{self.directiveName}: {cause}", line=self.lineno)]
 		finally:

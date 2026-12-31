@@ -62,9 +62,9 @@ from pyTooling.Cartesian2D.Drawing              import Fill, Font, FontStyle, RG
 from pyTooling.Common                           import getFullyQualifiedName
 from pyTooling.Decorators                       import export, readonly
 from pyTooling.Graph                            import Graph
-from pyTooling.Sphinx.ClassModel                import BaseMember, ClassInterface, ClassKind, MemberSelection, \
-                                                       MethodKind, MethodMember, PropertyMember, ReferenceMixin, \
-                                                       Variable
+from pyTooling.Sphinx.ClassModel                import BaseMember, ClassInterface, ClassKind, FieldMember, \
+                                                       MemberSelection, MethodKind, MethodMember, PropertyMember, \
+                                                       ReferenceMixin, Variable
 from pyTooling.Sphinx.SchemaDrawing             import SCHEMA_FONT
 from pyTooling.Sphinx.StructureGraph            import ReferenceBox, ReferenceRow, createStructureGraph
 
@@ -75,7 +75,8 @@ class ClassBox(ReferenceBox[ClassInterface]):
 	The box of a class: a header with its name and kind, its base classes, and a compartment per kind of member.
 
 	The columns are a member's name, its type or signature, and how it can be used, e.g. ``read-only``. The parameters of
-	a method with a long signature are nested rows. The row of a field or property refers to the classes of its type.
+	a method with a long signature are nested rows. The row of a field or property refers to the classes of its type. If
+	the box shows a field and its property, e.g. ``_rows`` and ``Rows``, only the field refers to a class both name.
 	"""
 
 	_MUTED:         ClassVar[TextStyle] = TextStyle(fill=Fill(RGBAColor(118, 118, 118)))  #: Texts of less importance.
@@ -93,8 +94,9 @@ class ClassBox(ReferenceBox[ClassInterface]):
 	}  #: Color of a box' header, by the kind of the class.
 	_MAXIMUM_VALUE: ClassVar[int] = 40  #: Largest number of characters of a value.
 
-	_selection: MemberSelection  #: Which members are drawn.
-	_width:     int              #: Largest number of characters of a signature in one row.
+	_selection:       MemberSelection                         #: Which members are drawn.
+	_width:           int                                     #: Largest number of characters of a signature in one row.
+	_fieldReferences: dict[str, tuple[ClassInterface, ...]]  #: Classes the drawn fields refer to, by normalized names.
 
 	def __init__(
 		self,
@@ -160,7 +162,15 @@ class ClassBox(ReferenceBox[ClassInterface]):
 		self._selection = selection = MemberSelection() if selection is None else selection
 		self._width =     width
 
-		selects =       selection.Selects
+		selects =   selection.Selects
+		inherited = classInterface.InheritedMembers()
+
+		self._fieldReferences = {
+			self._NormalizeName(field.Name): field.References
+			for members in (*inherited.values(), classInterface.Fields)
+			for field in members if isinstance(field, FieldMember) and selects(field)
+		}
+
 		isEnumeration = classInterface.Kind is ClassKind.Enumeration
 		for headline, rows in (
 			(None,                                             self._CreateBases(classInterface.Bases)),
@@ -178,7 +188,7 @@ class ClassBox(ReferenceBox[ClassInterface]):
 			]),
 			*(
 				(f"inherited from {ancestor.Name}", [self._CreateMember(member) for member in members if selects(member)])
-				for ancestor, members in classInterface.InheritedMembers().items()
+				for ancestor, members in inherited.items()
 			)
 		):
 			if len(rows) > 0:
@@ -192,6 +202,16 @@ class ClassBox(ReferenceBox[ClassInterface]):
 		:returns: The selection.
 		"""
 		return self._selection
+
+	@staticmethod
+	def _NormalizeName(name: str) -> str:
+		"""
+		Return the part of a name, which a field and its property have in common.
+
+		:param name: Name of a field or property.
+		:returns:    The name in lower case without underscores.
+		"""
+		return name.replace("_", "").lower()
 
 	def _CreateRow(
 		self,
@@ -236,7 +256,9 @@ class ClassBox(ReferenceBox[ClassInterface]):
 			return self._CreateMethod(member)
 		elif isinstance(member, PropertyMember):
 			usage = "read-only" if member.IsReadOnly else "read/write"
-			return self._CreateRow(member.Name, member.TypeName, usage, types=member.References)
+			known = self._fieldReferences.get(self._NormalizeName(member.Name), ())
+			types = (referred for referred in member.References if referred not in known)
+			return self._CreateRow(member.Name, member.TypeName, usage, types=types)
 
 		return self._CreateVariables((member, ))[0]
 

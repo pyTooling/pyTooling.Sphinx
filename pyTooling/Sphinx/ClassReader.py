@@ -60,6 +60,7 @@ import builtins
 from ast                         import AST, AnnAssign, Assign, AsyncFunctionDef, Attribute, Call, ClassDef, \
                                         Constant, FunctionDef, Import, ImportFrom, Module, Name, Subscript, Tuple, \
                                         iter_child_nodes, parse, unparse, walk
+from fnmatch                     import fnmatchcase
 from importlib.util              import find_spec, resolve_name
 from pathlib                     import Path
 from re                          import sub as re_sub
@@ -806,7 +807,12 @@ class ClassGraphReader(metaclass=ExtendedType, slots=True):
 		"""
 		return tuple(dict.fromkeys(self._problems))
 
-	def Read(self, dottedNames: Iterable[str], depth: int = 0) -> tuple[ClassInterface, ...]:
+	def Read(
+		self,
+		dottedNames: Iterable[str],
+		depth:       int = 0,
+		exclude:     Nullable[Iterable[str]] = None
+	) -> tuple[ClassInterface, ...]:
 		"""
 		Read classes, and the classes they refer to.
 
@@ -815,6 +821,9 @@ class ClassGraphReader(metaclass=ExtendedType, slots=True):
 		:param dottedNames:  The names of the classes with their modules.
 		:param depth:        Optional, the number of references followed from a named class to further classes. Default:
 		                     ``0``, only the named classes are read.
+		:param exclude:      Optional, the classes not read as further ones: their names, or their names with their modules,
+		                     with the wildcards ``*`` and ``?``. A named class is read in any case. Default: ``None``, no
+		                     classes.
 		:returns:            A tuple containing the named classes, followed by the further ones, the closest ones first.
 		:raises ValueError:  If parameter 'dottedNames' is None.
 		:raises TypeError:   If parameter 'dottedNames' is a :class:`str`, not an iterable of names.
@@ -822,6 +831,8 @@ class ClassGraphReader(metaclass=ExtendedType, slots=True):
 		:raises ValueError:  If parameter 'depth' is None.
 		:raises TypeError:   If parameter 'depth' is not of type :class:`int`.
 		:raises ValueError:  If parameter 'depth' is negative.
+		:raises TypeError:   If parameter 'exclude' is a :class:`str`, not an iterable of names.
+		:raises TypeError:   If parameter 'exclude' is not iterable.
 		:raises ValueError:  If no module or class of a name is found.
 		:raises OSError:     If a module's file can't be read.
 		:raises SyntaxError: If a module's file can't be parsed.
@@ -848,6 +859,28 @@ class ClassGraphReader(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got value '{depth}'.")
 			raise ex
 
+		if exclude is not None:
+			if isinstance(exclude, str):
+				ex = TypeError("Parameter 'exclude' is a string, not an iterable of names.")
+				ex.add_note(f"Got value '{exclude}'.")
+				raise ex
+			elif not isinstance(exclude, Iterable):
+				ex = TypeError("Parameter 'exclude' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(exclude)}'.")
+				raise ex
+
+		patterns = () if exclude is None else tuple(exclude)
+
+		def isExcluded(dottedName: str) -> bool:
+			"""
+			Nested function returning whether a class isn't read as a further one.
+
+			:param dottedName: The name of the class, with or without its module.
+			:returns:          ``True``, if a pattern matches the name.
+			"""
+			names = (dottedName, dottedName.rpartition(".")[2])
+			return any(fnmatchcase(name, pattern) for name in names for pattern in patterns)
+
 		readers = {name: ClassReader(name, self._sources) for name in dottedNames}
 		level =   list(readers.values())
 		references: dict[ReferenceMixin, dict[str, ClassReader]] = {}
@@ -858,10 +891,12 @@ class ClassGraphReader(metaclass=ExtendedType, slots=True):
 				className = reader._definition.name
 				for member, (types, missing) in self._FindReferences(reader).items():
 					references[member] = types
-					reached.update((name, referred) for name, referred in types.items() if name not in readers)
+					reached.update(
+						(name, referred) for name, referred in types.items() if name not in readers and not isExcluded(name)
+					)
 					for name in missing:
 						text = f"Type '{name}' of member '{member.Name}' of class '{className}' isn't found. It has no edge."
-						problems.setdefault(text, (name.rpartition(".")[2], distance < depth))
+						problems.setdefault(text, (name.rpartition(".")[2], distance < depth and not isExcluded(name)))
 
 			if distance < depth:
 				readers.update(reached)

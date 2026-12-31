@@ -110,8 +110,8 @@ methods:
    :fields:  friend
    :methods: none
 
-``:method-kinds:`` selects methods by what they are bound to. ``:include:`` and ``:exclude:`` select single members by
-their names, whatever the other options state. ``:exclude:`` has priority.
+``:method-kinds:`` selects methods by what they are bound to. ``:include-members:`` and ``:exclude-members:`` select
+single members by their names, whatever the other options state. ``:exclude-members:`` has priority.
 
 
 .. _DIR/ClassDiagram/Several:
@@ -124,11 +124,11 @@ The content of the directive names further classes, one per line. ``:module:`` i
 .. code-block:: ReST
 
    .. class-diagram::
-      :module:    pyTooling.Table
-      :methods:   none
+      :module:          pyTooling.Table
+      :methods:         none
       :inherited:
-      :exclude:   Parent, Root, Value, *Alignment
-      :caption:   The way from a table to its cells.
+      :exclude-members: Parent, Root, Value, *Alignment
+      :caption:         The way from a table to its cells.
 
       Table
       RowGroup
@@ -136,11 +136,11 @@ The content of the directive names further classes, one per line. ``:module:`` i
       Cell
 
 .. class-diagram::
-   :module:    pyTooling.Table
-   :methods:   none
+   :module:          pyTooling.Table
+   :methods:         none
    :inherited:
-   :exclude:   Parent, Root, Value, *Alignment
-   :caption:   The way from a table to its cells.
+   :exclude-members: Parent, Root, Value, *Alignment
+   :caption:         The way from a table to its cells.
 
    Table
    RowGroup
@@ -153,13 +153,14 @@ An **edge** starts at the row of a field or property, and ends at the class, whi
   ``dict[str, Row]`` or ``Row | None``. An alias of a type, a quoted name and ``Self`` are followed, too.
 * The parameters and the result of a ``Callable`` have no edge, neither has a type variable.
 * A row referring to its own class has a loop.
-* Only a shown member has an edge. By default, the edges start at the properties. If the fields are shown, too, a field
-  and its property have an edge each.
+* Only a shown member has an edge. By default, the edges start at the properties.
+* If a field and its property are shown, only the field has the edge. A property belongs to the field with the same
+  name, regardless of underscores and case, like ``Rows`` to ``_rows``.
 * A base class has no edge. The row ``extends`` names it. Use :rst:dir:`inheritance-diagram` to draw the hierarchy.
 
 In the example, ``Cells`` is a property of the base class of ``Row``. So the edge to ``Cell`` needs option
 :ref:`:inherited: <DIR/ClassDiagram/Inherited>`. ``Parent`` and ``Root`` are references back to a row group or table.
-``:exclude:`` leaves them out, which removes their edges, too.
+``:exclude-members:`` leaves them out, which removes their edges, too.
 
 ``:direction:`` states the direction, in which the edges point. For a class storing data, the fields can replace the
 properties:
@@ -167,26 +168,26 @@ properties:
 .. code-block:: ReST
 
    .. class-diagram::
-      :module:     pyTooling.Table
-      :fields:     friend
-      :properties: none
-      :methods:    none
+      :module:          pyTooling.Table
+      :fields:          friend
+      :properties:      none
+      :methods:         none
       :inherited:
-      :exclude:    _parent, _root, _value, _dict, *Alignment
-      :direction:  left-to-right
+      :exclude-members: _parent, _root, _value, _dict, *Alignment
+      :direction:       left-to-right
 
       RowGroup
       Row
       Cell
 
 .. class-diagram::
-   :module:     pyTooling.Table
-   :fields:     friend
-   :properties: none
-   :methods:    none
+   :module:          pyTooling.Table
+   :fields:          friend
+   :properties:      none
+   :methods:         none
    :inherited:
-   :exclude:    _parent, _root, _value, _dict, *Alignment
-   :direction:  left-to-right
+   :exclude-members: _parent, _root, _value, _dict, *Alignment
+   :direction:       left-to-right
 
    RowGroup
    Row
@@ -204,19 +205,24 @@ classes refer to. ``2`` adds the classes, which these refer to, too.
 .. code-block:: ReST
 
    .. class-diagram:: pyTooling.Table.RowGroup
-      :depth:     2
-      :methods:   none
+      :depth:           2
+      :methods:         none
       :inherited:
-      :exclude:   Parent, Root, Value, *Alignment
+      :exclude-members: Parent, Root, Value, *Alignment
+      :exclude:         GroupKind
 
 .. class-diagram:: pyTooling.Table.RowGroup
-   :depth:     2
-   :methods:   none
+   :depth:           2
+   :methods:         none
    :inherited:
-   :exclude:   Parent, Root, Value, *Alignment
+   :exclude-members: Parent, Root, Value, *Alignment
+   :exclude:         GroupKind
 
-Built-in classes and the ones of Python's standard library are never added. An excluded member isn't followed. So
-``:exclude:`` keeps a diagram small, e.g. without references back to a parent.
+Built-in classes and the ones of Python's standard library are never added. Two options keep a diagram small:
+
+* ``:exclude-members:`` leaves out members in each class. They aren't followed, e.g. references back to a parent.
+* ``:exclude:`` names classes, which aren't added. The members referring to them are still shown, but have no edge,
+  like ``Kind`` in the example.
 
 A class is found through the imports of the module. If a type isn't found, and its edge or its class can be missing in
 the diagram, a warning names it. Its type is ``pyTooling.class_diagram`` for :confval:`suppress_warnings`.
@@ -262,9 +268,9 @@ An option of a directive replaces the default.
 
    # doc/conf.py
    pyTooling_ClassDiagram = {
-     "fields":  "public, friend",
-     "methods": "public, init",
-     "exclude": "_abc_*"
+     "fields":          "public, friend",
+     "methods":         "public, init",
+     "exclude-members": "_abc_*"
    }
 
 Each option can have a default except ``:module:``, ``:caption:``, ``:alt:`` and ``:no-zoom-box:``. An unknown option or
@@ -292,6 +298,12 @@ Directive Reference
 
       Adds the classes, which the shown fields and properties refer to, up to this :ref:`distance
       <DIR/ClassDiagram/Depth>`. Default: ``0``, only the named classes.
+
+   .. rst:directive:option:: exclude: <names>
+
+      Classes, which ``:depth:`` doesn't add, separated by commas: their names, e.g. ``Cell``, or their names with their
+      modules, e.g. ``pyTooling.Table.*``. ``*`` and ``?`` are wildcards. A class named by the argument or the content
+      is drawn in any case.
 
    .. rst:directive:option:: direction: top-to-bottom | bottom-to-top | left-to-right | right-to-left
 
@@ -324,11 +336,11 @@ Directive Reference
       Shows the :ref:`members of the base classes <DIR/ClassDiagram/Inherited>`. Without a value, it's ``yes``. Default:
       ``no``.
 
-   .. rst:directive:option:: include: <names>
+   .. rst:directive:option:: include-members: <names>
 
       Names of members shown in any case, separated by commas. ``*`` and ``?`` are wildcards.
 
-   .. rst:directive:option:: exclude: <names>
+   .. rst:directive:option:: exclude-members: <names>
 
       Names of members never shown, with the same wildcards.
 

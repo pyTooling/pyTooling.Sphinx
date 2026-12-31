@@ -569,6 +569,27 @@ class Model(Testcase):
 
 				self.assertListEqual(names, [classInterface.Name for classInterface in classes])
 
+	@testcase("Excluded classes")
+	def Excluded(self) -> None:
+		"""
+		An excluded class isn't added, neither are classes only it refers to. A named class is read in any case.
+
+		Reads :class:`pyTooling.Table.RowGroup` and the classes up to a distance of 2.
+		"""
+		selection = MemberSelection(exclude=("Parent", "Root", "*Alignment"))
+		for exclude, names in (
+			(None,                                    ["RowGroup", "Row", "GroupKind", "Cell"]),
+			(("GroupKind", ),                         ["RowGroup", "Row", "Cell"]),
+			(("pyTooling.Table.GroupKind", "C?ll"),   ["RowGroup", "Row"]),
+			(("Row", ),                               ["RowGroup", "GroupKind"]),
+			(("Group", "Table.Cell"),                 ["RowGroup", "Row", "GroupKind", "Cell"]),
+			(("pyTooling.Table.*", ),                 ["RowGroup"])
+		):
+			with self.subTest(exclude=exclude):
+				classes = ClassGraphReader(selection, True).Read(("pyTooling.Table.RowGroup", ), 2, exclude)
+
+				self.assertListEqual(names, [classInterface.Name for classInterface in classes])
+
 	@testcase("Missing classes")
 	def Problems(self) -> None:
 		"""
@@ -588,15 +609,16 @@ class Model(Testcase):
 			row =  "Type 'Row' of member 'b' of class 'Table' isn't found. It has no edge."
 			cell = "Type 'Table' of member 'c' of class 'Row' isn't found. It has no edge."
 			null = "Type 'Nullable' of member 'b' of class 'Table' isn't found. It has no edge."
-			for names, depth, inherited, problems in (
-				(("Tables.Table", ),            0, False, ()),
-				(("Tables.Table", ),            0, True,  (base, )),
-				(("Tables.Table", "Rows.Row"),  0, False, (row, cell)),
-				(("Tables.Table", ),            1, False, (lost, null, row))
+			for names, depth, exclude, inherited, problems in (
+				(("Tables.Table", ),            0, None,                 False, ()),
+				(("Tables.Table", ),            0, None,                 True,  (base, )),
+				(("Tables.Table", "Rows.Row"),  0, None,                 False, (row, cell)),
+				(("Tables.Table", ),            1, None,                 False, (lost, null, row)),
+				(("Tables.Table", ),            1, ("Lost", "Nullable"), False, (row, ))
 			):
-				with self.subTest(names=names, depth=depth, inherited=inherited):
+				with self.subTest(names=names, depth=depth, exclude=exclude, inherited=inherited):
 					reader = ClassGraphReader(None, inherited)
-					_ =      reader.Read([f"classDiagramExample.{name}" for name in names], depth)
+					_ =      reader.Read([f"classDiagramExample.{name}" for name in names], depth, exclude)
 
 					self.assertTupleEqual(problems, reader.Problems)
 
@@ -666,6 +688,9 @@ class Model(Testcase):
 			(lambda: ClassGraphReader().Read((), None),        ValueError, "Parameter 'depth' is None."),
 			(lambda: ClassGraphReader().Read((), "1"),         TypeError,  "Parameter 'depth' is not of type 'int'."),
 			(lambda: ClassGraphReader().Read((), -1),          ValueError, "Parameter 'depth' is negative."),
+			(lambda: ClassGraphReader().Read((), 0, "a"),      TypeError,
+			 "Parameter 'exclude' is a string, not an iterable of names."),
+			(lambda: ClassGraphReader().Read((), 0, 1),        TypeError,  "Parameter 'exclude' is not iterable."),
 			(lambda: createClassGraph(None),                   ValueError, "Parameter 'classes' is None."),
 			(lambda: createClassGraph(1),                      TypeError,  "Parameter 'classes' is not iterable."),
 			(lambda: createClassGraph((1, )),                  TypeError,
@@ -827,6 +852,40 @@ class Graphs(Testcase):
 		"""A member, which isn't shown, has no edge."""
 		self.assertEqual(0, createClassGraph(self._Classes()).EdgeCount)
 
+	@testcase("Field and property")
+	def FieldAndProperty(self) -> None:
+		"""If a field and its property are shown, a reference of both starts at the field, also if it's inherited."""
+		base =  ClassInterface("Base")
+		table = ClassInterface("Table")
+		row =   ClassInterface("Row")
+		cell =  ClassInterface("Cell")
+		for owner, member, references in (
+			(base,  FieldMember("_header_cell", "Cell"),           (cell, )),
+			(table, FieldMember("_rows", "list[Row]"),             (row, )),
+			(table, FieldMember("_parent", "Table"),               (table, )),
+			(table, PropertyMember("Rows", "tuple[Row, Cell]"),    (row, cell)),
+			(table, PropertyMember("LastRow", "Row"),              (row, )),
+			(table, PropertyMember("Parent", "Table"),             (table, )),
+			(table, PropertyMember("HeaderCell", "Cell"),          (cell, ))
+		):
+			for reference in references:
+				member.AddReference(reference)
+
+			owner.AddMember(member)
+
+		table.AddAncestor(base)
+		for fields, expected in (
+			(Visibility.Friend, [
+				("_rows", (row, )), ("_parent", (table, )), ("Rows", (cell, )), ("LastRow", (row, )), ("_header_cell", (cell, ))
+			]),
+			(Visibility.Nothing, [
+				("Rows", (row, cell)), ("LastRow", (row, )), ("Parent", (table, )), ("HeaderCell", (cell, ))
+			])
+		):
+			with self.subTest(fields=fields):
+				box = ClassBox(table, MemberSelection(fields=fields))
+				self.assertListEqual(expected, [(reference.Cells[0].Text, reference.Types) for reference in box.References])
+
 
 @testsuite("Options of the directive")
 class Options(Testcase):
@@ -979,9 +1038,12 @@ class Rendering(Project):
 	@testcase("Depth")
 	def Depth(self) -> None:
 		"""Further classes are added up to a distance."""
-		options = "   :exclude: Parent, Root, *Alignment\n   :depth:"
+		options = "   :exclude-members: Parent, Root, *Alignment\n   :depth:"
 		self.assertEqual(2, self._Build(f".. class-diagram:: pyTooling.Table.RowGroup\n{options} 1\n").count("«class»"))
 		self.assertEqual(1, self._Build(f".. class-diagram:: pyTooling.Table.RowGroup\n{options} 0\n").count("«class»"))
+
+		options += " 1\n   :exclude: Row\n"
+		self.assertEqual(1, self._Build(f".. class-diagram:: pyTooling.Table.RowGroup\n{options}").count("«class»"))
 
 	@testcase("No class")
 	def Several_None(self) -> None:
@@ -1022,7 +1084,7 @@ class Rendering(Project):
 		self.assertIn("_hostname", texts)
 		self.assertNotIn("Copy", texts)
 
-		texts = self._Texts("   :methods: public\n   :exclude: Unicode*\n", defaults)
+		texts = self._Texts("   :methods: public\n   :exclude-members: Unicode*\n", defaults)
 		self.assertIn("_hostname", texts)
 		self.assertIn("Copy", texts)
 		self.assertNotIn("__str__", texts)
