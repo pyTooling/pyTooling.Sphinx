@@ -11,8 +11,8 @@ Copying Code
       Each code block has a button, which copies its code into the clipboard. It's shown in the upper right corner,
       while the mouse is above the block. On a touch screen, it's always shown.
 
-      The extension ``sphinx_copybutton`` isn't needed. If it's loaded, its buttons are shown, and the ones described
-      here are left out.
+      The extension :ref:`sphinx_copybutton <COMPETITORS/CopyButtons>` isn't needed. If it's loaded, its buttons are
+      shown, and the ones described here are left out.
 
    .. grid-item::
       :columns: 6
