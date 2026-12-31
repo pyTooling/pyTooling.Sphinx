@@ -52,6 +52,90 @@ Source: :mod:`sphinx.ext.autodoc` and :mod:`sphinx.ext.autosummary` of Sphinx, a
 
 * Complete API documentation of modules, classes and functions, cross-referenced, not just one class' interface.
 
+.. _COMPETITORS/ClassDiagrams:
+
+Class Diagrams
+**************
+
+Source: :mod:`sphinx.ext.inheritance_diagram` of Sphinx, directive ``autoclasstree`` of :gh:`sphinxcontrib-mermaid
+<mgaitan/sphinxcontrib-mermaid>`, ``pyreverse`` of :gh:`pylint <pylint-dev/pylint>`, :gh:`py2puml <lucsorel/py2puml>`,
+and :gh:`erdantic <drivendataorg/erdantic>`, compared to ``class-diagram`` and ``class-tree``.
+
+.. rubric:: Disadvantages
+
+* :mod:`~sphinx.ext.inheritance_diagram` and ``autoclasstree`` draw names of classes and their inheritance only, without
+  fields, properties and methods. Both import the module.
+* pyreverse, py2puml and erdantic are programs, not directives. So a diagram is a file, which is created and included in
+  separate steps, and can be outdated.
+* py2puml draws attributes and relations, but no methods. erdantic draws data models, e.g. of dataclasses or pydantic.
+* Each of them needs a further program or library: Graphviz, PlantUML, or Mermaid in the reader's browser.
+
+.. rubric:: Standoff
+
+* pyreverse parses the source instead of importing it, as ``class-diagram`` does.
+
+.. rubric:: Advantages
+
+* :mod:`~sphinx.ext.inheritance_diagram` and pyreverse draw the inheritance of a whole module or package as a graph.
+  ``class-diagram`` has no edges to base classes.
+* pyreverse draws the dependencies between the modules of a package, too.
+
+.. _COMPETITORS/Trees:
+
+Trees
+*****
+
+Source: :gh:`sphinx-treeview <Altearn/Sphinx-Tree-View>`, compared to ``tree``.
+
+.. rubric:: Disadvantages
+
+* The icon is a role in front of each entry. There is no icon per kind of entry.
+* An entry has no description in a second column, and the icons have no legend.
+* It has no directive, which reads a class hierarchy.
+
+.. rubric:: Standoff
+
+* Both write a tree as a list, and an entry with children can fold and unfold on a click.
+
+.. rubric:: Advantages
+
+* A marker at an entry states, whether this entry can fold, and whether it's folded at first.
+
+.. _COMPETITORS/Icons:
+
+Icons and Emoji
+***************
+
+Source: :gh:`sphinxemoji <sphinx-contrib/emojicodes>`, compared to ``unicode-table``.
+
+.. rubric:: Disadvantages
+
+* It has no table of icons with their Unicode names and code points.
+
+.. rubric:: Advantages
+
+* An emoji is written by its name as a substitution, e.g. ``|:package:|``, in any text.
+
+.. _COMPETITORS/Abbreviations:
+
+Abbreviations
+*************
+
+Source: the role :rst:role:`abbr` and the directive :rst:dir:`glossary` of Sphinx, and :gh:`sphinx-tippy
+<sphinx-extensions2/sphinx-tippy>`, compared to ``abbreviations`` and its roles.
+
+.. rubric:: Disadvantages
+
+* The role :rst:role:`abbr` repeats the long form at each use, and there is no list of the abbreviations.
+* A :rst:dir:`glossary` has no short and long forms, and no plurals. The text of a reference is the term, or written by
+  hand.
+
+.. rubric:: Advantages
+
+* No extension is needed for the role and the glossary.
+* sphinx-tippy shows a box for each kind of link, e.g. to a section, a class or an article of Wikipedia, not only for an
+  abbreviation.
+
 .. _COMPETITORS/Dependencies:
 
 Dependency Lists
@@ -87,6 +171,74 @@ Source: :gh:`sphinx-jsonschema <lnoor/sphinx-jsonschema>`, on PyPI as
 .. rubric:: Advantages
 
 * sphinx-jsonschema shows every property with its description.
+
+.. _COMPETITORS/Drawings:
+
+Drawings
+********
+
+Source: the ``plot`` directive of :gh:`matplotlib <matplotlib/matplotlib>`, :mod:`sphinx.ext.graphviz` of Sphinx, and
+`sphinxcontrib-tikz <https://pypi.org/project/sphinxcontrib-tikz/>`__, compared to ``pytooling:canvas``.
+
+.. rubric:: Disadvantages
+
+* HTML shows matplotlib's plot as PNG image, and its fonts and colors don't follow the page.
+* Graphviz computes the places of the nodes. So it's for graphs, not for a drawing with given coordinates.
+* sphinxcontrib-tikz runs LaTeX and a converter for each drawing, also for HTML.
+
+.. rubric:: Standoff
+
+* matplotlib's plot is Python code in the document or in a file, too.
+
+.. rubric:: Advantages
+
+* matplotlib draws charts with axes, scales and legends.
+* TikZ has many libraries for special drawings.
+
+.. _COMPETITORS/ZoomBox:
+
+Zooming
+*******
+
+Source: :gh:`sphinxcontrib-images <sphinx-contrib/images>` and :gh:`sphinxcontrib-lightbox2
+<jonasehrlich/sphinxcontrib-lightbox2>`, which use the library Lightbox2, and the zoom of
+:gh:`sphinxcontrib-mermaid <mgaitan/sphinxcontrib-mermaid>`, compared to ``pytooling:zoom-box``.
+
+.. rubric:: Disadvantages
+
+* Lightbox2 shows an image larger in a layer above the page, but doesn't zoom into it. It's for images, not for tables.
+* The zoom of sphinxcontrib-mermaid is for Mermaid's diagrams only.
+* None of them has an overview, or keeps the header of a table in view.
+
+.. rubric:: Advantages
+
+* Lightbox2 groups images, so a reader steps from one to the next.
+
+.. _COMPETITORS/Reports:
+
+Reports
+*******
+
+Source: :gh:`sphinx-test-reports <useblocks/sphinx-needs>`, :mod:`sphinx.ext.coverage` of Sphinx, the HTML reports of
+:gh:`coverage.py <coveragepy/coveragepy>` and :gh:`pytest-html <pytest-dev/pytest-html>`, and the programs
+:gh:`interrogate <econchick/interrogate>` and :gh:`docstr_coverage <HunterMcGushion/docstr_coverage>`, compared to the
+directives of domain ``report``.
+
+.. rubric:: Disadvantages
+
+* Directive ``test-results`` of sphinx-test-reports writes a table per testsuite with a row per testcase, but no
+  hierarchy of testsuites with their sums. The extension needs sphinx-needs.
+* :mod:`sphinx.ext.coverage` lists the undocumented objects in a file of its own builder, not on a page.
+* The reports of coverage.py and pytest-html are websites or pages of their own, with another look, and can't be
+  referred to by a role.
+* interrogate and docstr_coverage write to the console or create a badge.
+* None of them covers unit tests, code coverage and documentation coverage together.
+
+.. rubric:: Advantages
+
+* sphinx-test-reports links test results with requirements, as it's a part of sphinx-needs.
+* coverage.py's report shows, which tests ran a line, if contexts are recorded.
+* interrogate and docstr_coverage end with an error, if the coverage is too low, so a pipeline stops.
 
 .. _COMPETITORS/Shields:
 
