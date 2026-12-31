@@ -33,9 +33,11 @@ Unit tests for the domain ``report`` of :mod:`pyTooling.Sphinx`, each built in a
 """
 from os                               import environ
 from pathlib                          import Path
+from re                               import findall
 from subprocess                       import run as subprocess_run
 from sys                              import executable
 from textwrap                         import dedent
+from typing                           import ClassVar, Optional as Nullable, Union
 from unittest.mock                    import MagicMock
 
 from pyTooling.Sphinx                 import LegendStyle, ReportDomain, ReportRole, setup
@@ -44,6 +46,7 @@ from pyTooling.Sphinx.Drawing         import PutDrawingsOnLandscapePages, Replac
 from pyTooling.Sphinx.ExternalLink    import AddDownloadSizes, MarkDownloadLinks, MarkExternalLinks, \
                                              MarkIntersphinxLinks
 from pyTooling.Sphinx.GitHubMarkdown  import RasterizeShieldsBadges
+from pyTooling.Sphinx.Node            import CoverageScale
 from pyTooling.Sphinx.Tree            import RemoveTreeLegends
 from pyTooling.Sphinx.UnicodeTable    import RemoveUnicodeGlyphs
 from pyTooling.Sphinx.Unittest        import UnittestSummary
@@ -80,12 +83,13 @@ CONFIG_VALUES = {
 class ReportProject(Project):
 	"""Base-class of the testcases: a Sphinx project with the report files of the testcases."""
 
-	def _buildReport(self, index: str, builder: str = "html") -> None:
+	def _buildReport(self, index: str, builder: str = "html", documents: Nullable[dict[str, str]] = None) -> None:
 		"""
 		Write the document and build the project, with a unit test report, a code coverage report and a package.
 
-		:param index:   Content of the document ``index``.
-		:param builder: Optional, name of the builder. Default: ``"html"``.
+		:param index:     Content of the document ``index``.
+		:param builder:   Optional, name of the builder. Default: ``"html"``.
+		:param documents: Optional, more documents, keyed by name.
 		"""
 		package = self._path / "myPackage"
 		package.mkdir()
@@ -93,7 +97,7 @@ class ReportProject(Project):
 		(package / "Module.py").write_text('def function() -> None:\n\tpass\n', encoding="utf-8")
 
 		self._build(
-			index, builder,
+			index, builder, documents,
 			pyTooling_Unittest_Testsuites={"ut": {"xml_report": str(DATA / "unittest.xml")}},
 			pyTooling_CodeCoverage_Packages={
 				"cov": {"name": "myPackage", "json_report": str(COVERAGE), "fail_below": 80, "levels": "default"}
@@ -501,6 +505,180 @@ class CoverageLegendStyle(Testcase):
 			LegendStyle.Parse("vertical_table")
 
 		self.assertEqual(["Allowed values: horizontal-table, vertical-table."], exceptionCapture.exception.__notes__)
+
+
+@testsuite("Scale of coverage levels")
+class Scale(ReportProject):
+	"""Option ':legend:' of the coverage tables: the scale of the coverage levels, and the button explaining a table."""
+
+	_SCALE: ClassVar[str] = 'class="report-coverage-scale-bottom report-coverage-scale"'
+
+	_LEVELS: ClassVar[dict[Union[int, str], dict[str, str]]] = {
+		50:      {"class": "low",   "desc": "poor"},
+		80:      {"class": "mid",   "desc": "good"},
+		90:      {"class": "high",  "desc": "good"},
+		100:     {"class": "full",  "desc": "best"},
+		"error": {"class": "error", "desc": "error"}
+	}
+
+	def _buildTables(self, options: str = "") -> tuple[str, str]:
+		"""
+		Build a page with a code coverage table and one with a documentation coverage table, without warnings.
+
+		:param options: Optional, the directives' further options. Default: none.
+		:returns:       A 2-tuple consisting of:
+
+		                * The page with the code coverage table.
+		                * The page with the documentation coverage table.
+		"""
+		self._buildReport(
+			f"Index\n#####\n\n.. report:code-coverage::\n   :reportid: cov\n{options}",
+			documents={"second": f"Second\n######\n\n.. report:doc-coverage::\n   :reportid: doc\n{options}"}
+		)
+		self.assertEqual([], self._warningLines())
+
+		return self._html("index"), self._html("second")
+
+	@testcase("Below the table")
+	def Bottom(self) -> None:
+		"""
+		Without the option, the scale is below the table, in a common element, with the levels' classes and both marks.
+
+		Builds both coverage tables and checks the scales' classes, levels, marks, and their places.
+		"""
+		for prefix, html in zip(("codecov", "doccov"), self._buildTables()):
+			with self.subTest(prefix=prefix):
+				self.assertIn('<div class="report-table-with-legend docutils container">', html)
+				self.assertEqual(1, html.count(self._SCALE))
+				self.assertIn(f'<table class="report-{prefix}-legend"><tbody><tr class="report-cov-below10">', html)
+				self.assertRegex(html, r'style="(left|right): [0-9.]+%">Overall [0-9.]+ %</div>')
+				self.assertIn(">Limit 80 %</span>", html)
+				self.assertLess(html.index(f'class="report-{prefix}-table'), html.index(self._SCALE))
+
+	@testcase("Above the table")
+	def Top(self) -> None:
+		"""
+		``:legend: top`` draws the scale above the table.
+
+		Builds both coverage tables and checks the scales' places.
+		"""
+		for prefix, html in zip(("codecov", "doccov"), self._buildTables("   :legend: top\n")):
+			with self.subTest(prefix=prefix):
+				self.assertNotIn('class="report-table-with-legend', html)
+				self.assertLess(
+					html.index('class="report-coverage-scale-top report-coverage-scale"'),
+					html.index(f'class="report-{prefix}-table')
+				)
+
+	@testcase("Without a scale")
+	def Hidden(self) -> None:
+		"""
+		``:legend: none`` draws no scale.
+
+		Builds both coverage tables and checks that the page has the table, but no scale.
+		"""
+		for prefix, html in zip(("codecov", "doccov"), self._buildTables("   :legend: none\n")):
+			with self.subTest(prefix=prefix):
+				self.assertIn(f'class="report-{prefix}-table', html)
+				self.assertNotIn("report-coverage-scale", html)
+
+	@testcase("Info button")
+	def Info(self) -> None:
+		"""
+		The table's header has a button opening a box, which explains the columns the table has.
+
+		Builds a table with and one without branches, and checks the boxes' identifiers and the explained columns.
+		"""
+		self._buildReport(dedent("""\
+			Index
+			#####
+
+			.. report:code-coverage::
+			   :reportid: cov
+
+			.. report:code-coverage::
+			   :reportid: cov
+			   :no-branch-coverage:
+		"""))
+
+		self.assertEqual([], self._warningLines())
+		html =        self._html("index")
+		identifiers = findall(r'<button type="button" class="report-info" popovertarget="([^"]+)"', html)
+		self.assertEqual(2, len(identifiers))
+		self.assertEqual(2, len(set(identifiers)))
+		for identifier in identifiers:
+			self.assertEqual(1, html.count(f'<div popover class="report-info-box" id="{identifier}">'))
+
+		self.assertEqual(1, html.count("<b>Partial</b>"))
+		self.assertEqual(2, html.count("<b>Missing</b>"))
+
+	@testcase("LaTeX")
+	def LaTeX(self) -> None:
+		"""
+		LaTeX writes the scale as a sentence, and nothing for the button.
+
+		Builds the code coverage table as LaTeX and checks the sentence.
+		"""
+		self._buildReport("Index\n#####\n\n.. report:code-coverage::\n   :reportid: cov\n", "latex")
+
+		self.assertEqual([], self._warningLines())
+		latex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+		self.assertIn("Coverage levels: below 30 \\% almost unused, below 50 \\% poorly used, ", latex)
+		self.assertNotIn("Lines that", latex)
+
+	@testcase("Levels")
+	def Levels(self) -> None:
+		"""
+		The scale has a part per level, and its text names neighboring levels with the same description once.
+
+		Creates a scale from levels, two of which share a description, and checks its parts, values and text.
+		"""
+		scale = CoverageScale.FromLevels(self._LEVELS, 0.875, 0.8, "legend")
+
+		self.assertEqual(
+			[(0, 50, "low", "poor"), (50, 80, "mid", "good"), (80, 90, "high", "good"), (90, 100, "full", "best")],
+			scale["levels"]
+		)
+		self.assertAlmostEqual(87.5, scale["coverage"])
+		self.assertAlmostEqual(80.0, scale["limit"])
+		self.assertEqual(
+			"Coverage levels: below 50 % poor, below 90 % good, else best. Overall: 87.5 %, limit: 80 %.", scale.astext()
+		)
+
+	@testcase("Single level")
+	def SingleLevel(self) -> None:
+		"""
+		A palette of one level has a text, too.
+
+		Creates a scale from one level and checks its text.
+		"""
+		scale = CoverageScale.FromLevels({100: {"class": "all", "desc": "any"}}, 0.0, 1.0, "legend")
+
+		self.assertEqual("Coverage levels: any. Overall: 0.0 %, limit: 100 %.", scale.astext())
+
+	@testcase("Wrong parameters")
+	def WrongParameters(self) -> None:
+		"""
+		A parameter which is None, of a wrong type or out of range raises an exception.
+
+		Creates scales with one wrong parameter each and checks the messages.
+		"""
+		for arguments, exception, message in (
+			((None, 0.5, 0.8, "legend"),          ValueError, "Parameter 'levels' is None."),
+			(([], 0.5, 0.8, "legend"),            TypeError,  "Parameter 'levels' is not of type 'dict'."),
+			(({"error": {}}, 0.5, 0.8, "legend"), ValueError, "Parameter 'levels' has no level above 0 percent."),
+			((self._LEVELS, None, 0.8, "legend"), ValueError, "Parameter 'coverage' is None."),
+			((self._LEVELS, "50", 0.8, "legend"), TypeError,  "Parameter 'coverage' is not of type 'float' or 'int'."),
+			((self._LEVELS, 50.0, 0.8, "legend"), ValueError, "Parameter 'coverage' is out of range 0.0..1.0."),
+			((self._LEVELS, 0.5, 80, "legend"),   ValueError, "Parameter 'limit' is out of range 0.0..1.0."),
+			((self._LEVELS, 0.5, 0.8, None),      ValueError, "Parameter 'legendClass' is None."),
+			((self._LEVELS, 0.5, 0.8, 1),         TypeError,  "Parameter 'legendClass' is not of type 'str'.")
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exception) as context:
+					CoverageScale.FromLevels(*arguments)
+
+				self.assertEqual(message, str(context.exception))
 
 
 @testsuite("Unit test summary legend")

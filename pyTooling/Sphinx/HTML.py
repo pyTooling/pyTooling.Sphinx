@@ -35,13 +35,14 @@ Each node has a ``visit_*`` and a ``depart_*`` function and a ``translate*`` pai
 :data:`~pyTooling.Sphinx.NODES` registers.
 """
 from re                    import sub as re_sub
-from typing                import Iterable
+from typing                import Any, Iterable
 
 from docutils              import nodes
 from sphinx.writers.html5  import HTML5Translator
 
 from pyTooling.Decorators  import export
-from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescription, TreeItem, TreeLabel, \
+from pyTooling.Sphinx.Node import Abbreviation, CopyButton, CoverageScale, Landscape, ReportInfo, TreeDescription, \
+                                  TreeItem, TreeLabel, \
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
                                   TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, ZoomContainer, \
@@ -51,7 +52,8 @@ from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescr
 __all__ = [
 	"translateLandscape", "translateTreeItem", "translateTreeLabel", "translateTreeSeparator", "translateTreeDescription",
 	"translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation", "translateCoverageListing",
-	"translateDocCoverageListing", "translateCopyButton", "translateEmoji", "translateTaskListCheckbox",
+	"translateDocCoverageListing", "translateReportInfo", "translateCoverageScale", "translateCopyButton",
+	"translateEmoji", "translateTaskListCheckbox",
 	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateLicenseFinding",
 	"translateZoomContainer",
 	"translateOverrideJustification", "translateDrawing", "COPY_ICONS"
@@ -591,6 +593,141 @@ def visit_DocCoverageListing(translator: HTML5Translator, node: DocCoverageListi
 	writeListing(translator, node, lines, DOCUMENTATION_STATES)
 
 	raise nodes.SkipNode
+
+
+@export
+def visit_ReportInfo(translator: HTML5Translator, node: ReportInfo) -> None:
+	"""
+	Write the button explaining a report table in HTML, completely: a ``<button>``, and the box it opens.
+
+	The box has the attribute ``popover``: the browser opens it above everything, and closes it by :kbd:`Esc` and by a
+	click elsewhere. The script :file:`pyTooling.js` only puts it below the button.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The button.
+	:raises SkipNode:  Always, as the button is written completely.
+	"""
+	encode =  translator.encode
+	entries = "".join(f"<b>{encode(name)}</b><span>{encode(description)}</span>" for name, description in node["entries"])
+	translator.body.append(
+		f'<button type="button" class="report-info" popovertarget="{node["identifier"]}" title="Explain the table" '
+		f'aria-label="Explain the table">i</button>'
+		f'<div popover class="report-info-box" id="{node["identifier"]}">'
+		f'<p>{encode(node["summary"])}</p><div class="report-info-entries">{entries}</div></div>'
+	)
+
+	raise nodes.SkipNode
+
+
+@export
+def depart_ReportInfo(translator: HTML5Translator, node: ReportInfo) -> None:
+	"""
+	Close the button explaining a report table in HTML, which writes nothing: :func:`visit_ReportInfo` wrote it all.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The button.
+	"""
+
+
+translateReportInfo: tuple[visitFunc, departFunc] = (visit_ReportInfo, depart_ReportInfo)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.ReportInfo` in HTML."""
+
+
+@export
+def visit_CoverageScale(translator: HTML5Translator, node: CoverageScale) -> None:
+	"""
+	Write a scale of coverage levels in HTML, completely: a ``<div>`` with the mark of the coverage, the bar, and the
+	limits below it.
+
+	Each level has the same width, as the upper ones are only 5 % wide. The bar is a ``<table>`` with the CSS class of the
+	legend and a row per level, which the stylesheet puts side by side. So the rules coloring the rows of a legend color
+	the bar, too, also the ones of a project's own levels. A screen reader reads the node's text.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The scale.
+	:raises SkipNode:  Always, so the node's text isn't written again.
+	"""
+	encode = translator.encode
+	levels = node["levels"]
+
+	def position(value: float) -> float:
+		"""
+		Nested function returning the place of a coverage on the bar.
+
+		:param value: The coverage in percent.
+		:returns:     The distance from the left end in percent of the bar's width.
+		"""
+		for index, (lower, upper, _, _) in enumerate(levels):
+			if value < upper or index + 1 == len(levels):
+				return (index + min(1.0, (value - lower) / (upper - lower))) / len(levels) * 100
+
+		return 100.0
+
+	coverage = position(node["coverage"])
+	limit =    position(node["limit"])
+
+	names: list[list[Any]] = []  # neighboring levels with the same description have one name
+	for _, _, _, description in levels:
+		if len(names) > 0 and names[-1][0] == description:
+			names[-1][1] += 1
+		else:
+			names.append([description, 1])
+
+	# a limit of a level, which is close to the report's limit, has no room beside it
+	labels: list[str] = []
+	for index, (_, upper, _, _) in enumerate(levels, start=1):
+		distance = abs(index / len(levels) * 100 - limit) * len(levels) / 100
+		if distance >= 0.6:
+			cssClass = "report-coverage-scale-last" if index == len(levels) else "report-coverage-scale-level"
+			if distance < 1.5:
+				cssClass += " report-coverage-scale-near"
+
+			labels.append(f'<span class="{cssClass}" style="left: {index / len(levels) * 100:.2f}%">{upper}</span>')
+
+	# the label of the coverage is on the side of its mark with more room
+	side =  "left" if coverage > 50 else "right"
+	place = f"right: {100 - coverage:.2f}%" if coverage > 50 else f"left: {coverage:.2f}%"
+	parts = [
+		f'<div class="report-coverage-scale-mark report-coverage-scale-mark-{side}" style="{place}">'
+		f'Overall {node["coverage"]:.1f} %</div>',
+		'<div class="report-coverage-scale-bar">',
+		f'<table class="{encode(node["legend"])}"><tbody>',
+		*(f'<tr class="{encode(cssClass)}"><td></td></tr>' for _, _, cssClass, _ in levels),
+		"</tbody></table>",
+		*(
+			f'<span class="report-coverage-scale-name" style="flex-grow: {count}" title="{encode(name)}">'
+			f'{encode(name)}</span>'
+			for name, count in names
+		),
+		f'<span class="report-coverage-scale-limit" style="left: {limit:.2f}%"></span>',
+		"</div>",
+		'<div class="report-coverage-scale-limits">',
+		f'<span class="report-coverage-scale-first">{levels[0][0]}</span>',
+		*labels,
+		f'<span class="report-coverage-scale-limit" style="left: clamp(2.5em, {limit:.2f}%, 100% - 2.5em)">'
+		f'Limit {node["limit"]:.0f} %</span>',
+		"</div>"
+	]
+	translator.body.append(translator.starttag(
+		node, "div", "", CLASS="report-coverage-scale", role="img", **{"aria-label": node.astext()}
+	))
+	translator.body.append(f"{''.join(parts)}</div>\n")
+
+	raise nodes.SkipNode
+
+
+@export
+def depart_CoverageScale(translator: HTML5Translator, node: CoverageScale) -> None:
+	"""
+	Close a scale of coverage levels in HTML, which writes nothing: :func:`visit_CoverageScale` wrote it all.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The scale.
+	"""
+
+
+translateCoverageScale: tuple[visitFunc, departFunc] = (visit_CoverageScale, depart_CoverageScale)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.CoverageScale` in HTML."""
 
 
 @export

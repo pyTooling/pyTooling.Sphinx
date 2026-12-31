@@ -355,12 +355,17 @@
     initialize() {
       this.element.classList.remove("is-fitting");
       this.element.classList.add("is-active");
+      this.legend?.style.removeProperty("--pyTooling-zoom-table-width");
       this.width =  this.content.offsetWidth;
       this.height = this.content.offsetHeight;
       if (this.isAutomatic && this.isFitting()) {
         this.element.classList.remove("is-active");
         this.element.classList.add("is-fitting");
         this.width = 0;
+
+        /* A scale is as wide as the table above it. */
+        const table = this.content.querySelector("table");
+        this.legend?.style.setProperty("--pyTooling-zoom-table-width", `${table?.offsetWidth ?? 0}px`);
         return;
       }
 

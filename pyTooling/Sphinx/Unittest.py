@@ -82,7 +82,7 @@ from pyTooling.Sphinx                   import BaseDirective, ReportExtensionErr
 from pyTooling.Sphinx.Node              import Landscape, ReportIndentation
 from pyTooling.Sphinx.Pages             import ReportPages
 from pyTooling.Sphinx.Drawing           import LegendPosition, legendAboveOrBelow
-from pyTooling.Sphinx.ZoomBox           import boxTable, cssLength
+from pyTooling.Sphinx.ZoomBox           import boxTable, cssLength, placeLegend
 
 if TYPE_CHECKING:  # pragma: no cover
 	# pyEDAA.Reports is an optional dependency (extra 'reports'), imported where a report is read.
@@ -830,14 +830,7 @@ class UnittestSummaryBase(BaseDirective):
 			)
 			return self._internalError(container, __name__, message, ex)
 
-		if self._legend is LegendPosition.Top:
-			container.insert(0, self._CreateLegend())
-		elif self._legend is LegendPosition.Bottom:
-			# a common element, in which HTML keeps the legend in the window, as long as the table is
-			tableWithLegend = nodes.container("", *container.children, classes=["report-table-with-legend"])
-			tableWithLegend += self._CreateLegend()
-			container.children.clear()
-			container += tableWithLegend
+		placeLegend(container, self._CreateLegend(), self._legend)
 
 		if (pages := self._Pages()) is None:
 			return [container]
