@@ -40,6 +40,15 @@ Reads a class from its source into the model of :mod:`pyTooling.Sphinx.ClassMode
    host = ClassReader("pyTooling.URI.Host").Read()
    print([member.Name for member in host.Properties])  # ['Hostname', 'UnicodeHostname', 'Port']
 
+:class:`ClassGraphReader` reads several classes, and connects their fields and properties with the classes they refer
+to:
+
+.. code-block:: python
+
+   classes = ClassGraphReader().Read(("pyTooling.Table.RowGroup", "pyTooling.Table.Row"))
+   rows =    classes[0].Properties[0]
+   print(rows.Name, rows.References[0] is classes[1])  # Rows True
+
 .. seealso::
 
    :class:`~pyTooling.Sphinx.ClassModel.ClassInterface`
@@ -48,26 +57,112 @@ Reads a class from its source into the model of :mod:`pyTooling.Sphinx.ClassMode
 from __future__                  import annotations
 
 import builtins
-from ast                         import AST, AnnAssign, Assign, AsyncFunctionDef, Call, ClassDef, Constant, \
-                                        FunctionDef, Import, ImportFrom, Module, Name, Subscript, get_source_segment, \
-                                        parse, unparse, walk
+from ast                         import AST, AnnAssign, Assign, AsyncFunctionDef, Attribute, Call, ClassDef, \
+                                        Constant, FunctionDef, Import, ImportFrom, Module, Name, Subscript, Tuple, \
+                                        iter_child_nodes, parse, unparse, walk
+from fnmatch                     import fnmatchcase
 from importlib.util              import find_spec, resolve_name
 from pathlib                     import Path
 from re                          import sub as re_sub
 from sys                         import stdlib_module_names
-from typing                      import Any, ClassVar, Optional as Nullable, Sequence, Union
+from tokenize                    import open as openSource
+from typing                      import Any, ClassVar, Generator, Iterable, Optional as Nullable, Sequence, Union
 
 from pyTooling.Common            import getFullyQualifiedName
 from pyTooling.Decorators        import export, readonly
 from pyTooling.MetaClasses       import ExtendedType
-from pyTooling.Sphinx.ClassModel import ClassInterface, ClassKind, FieldMember, MethodKind, MethodMember, \
-                                        PropertyMember, Variable
+from pyTooling.Sphinx.ClassModel import ClassInterface, ClassKind, FieldMember, MemberSelection, MethodKind, \
+                                        MethodMember, PropertyMember, ReferenceMixin, Variable
 
 
 __all__ = ["Function"]
 
 Function = Union[FunctionDef, AsyncFunctionDef]
 """Definition of a function or a method."""
+
+
+@export
+class ParsedSources(metaclass=ExtendedType, slots=True):
+	"""Python source files, of which each is read and parsed once."""
+
+	_modules: dict[Path, tuple[str, Module]]                    #: The text and the parsed module of each file.
+	_imports: dict[Path, dict[str, tuple[str, Nullable[str]]]]  #: Per file, what an imported name refers to.
+
+	def __init__(self) -> None:
+		"""Initializes an empty collection of source files."""
+		self._modules = {}
+		self._imports = {}
+
+	@readonly
+	def Files(self) -> tuple[Path, ...]:
+		"""
+		Read-only property to return the files read so far (:attr:`_modules`).
+
+		:returns: A tuple containing the files, in the order they were read.
+		"""
+		return tuple(self._modules)
+
+	def Read(self, sourceFile: Path) -> tuple[str, Module]:
+		"""
+		Read and parse a file, if it wasn't read before.
+
+		:param sourceFile:   The file.
+		:returns:            A 2-tuple consisting of:
+
+		                     * The text of the file.
+		                     * The parsed module.
+		:raises ValueError:  If parameter 'sourceFile' is None.
+		:raises TypeError:   If parameter 'sourceFile' is not of type :class:`~pathlib.Path`.
+		:raises OSError:     If the file can't be read.
+		:raises SyntaxError: If the file can't be parsed.
+		"""
+		if sourceFile is None:
+			raise ValueError("Parameter 'sourceFile' is None.")
+		elif not isinstance(sourceFile, Path):
+			ex = TypeError("Parameter 'sourceFile' is not of type 'Path'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(sourceFile)}'.")
+			raise ex
+
+		if sourceFile not in self._modules:
+			# the encoding is UTF-8, unless a byte order mark or a comment states another one
+			with openSource(sourceFile) as file:
+				text = file.read()
+
+			self._modules[sourceFile] = (text, parse(text))
+
+		return self._modules[sourceFile]
+
+	def _FindImport(self, sourceFile: Path, package: str, name: str) -> Nullable[str]:
+		"""
+		Return what an imported name of a module refers to.
+
+		:param sourceFile:   The file of the module.
+		:param package:      Name of the package, a relative import refers to.
+		:param name:         The name in the module.
+		:returns:            The dotted name of the imported module, or of the class with its module; ``None``, if the name
+		                     isn't imported.
+		:raises ImportError: If a relative import leads out of the package.
+		:raises OSError:     If the file can't be read.
+		:raises SyntaxError: If the file can't be parsed.
+		"""
+		if sourceFile not in self._imports:
+			_, module =                 self.Read(sourceFile)
+			self._imports[sourceFile] = imports = {}
+			for statement in walk(module):
+				if isinstance(statement, ImportFrom):
+					origin = f"{'.' * statement.level}{statement.module or ''}"
+					for alias in statement.names:
+						imports.setdefault(alias.asname or alias.name, (origin, alias.name))
+				elif isinstance(statement, Import):
+					for alias in statement.names:
+						firstName = alias.name.partition(".")[0]
+						imports.setdefault(alias.asname or firstName, (firstName if alias.asname is None else alias.name, None))
+
+		if (imported := self._imports[sourceFile].get(name, None)) is None:
+			return None
+
+		origin, member = imported
+		return origin if member is None else f"{resolve_name(origin, package)}.{member}"
 
 
 @export
@@ -89,19 +184,33 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 	_ENUMERATION_BASES:   ClassVar[tuple[str, ...]] = (
 		"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag", "StringEnum"
 	)  #: Base classes of an enumeration.
+	_STANDARD_MODULES:    ClassVar[frozenset[str]] =  stdlib_module_names | {
+		"typing_extensions"
+	}  #: Modules of Python's standard library, and the one with names of its later versions.
+	_SELF_TYPES:          ClassVar[tuple[str, ...]] = (
+		"typing.Self", "typing_extensions.Self"
+	)  #: Names of the type, which is the class itself.
+	_OPAQUE_TYPES:        ClassVar[tuple[str, ...]] = (
+		"Callable", "Literal"
+	)  #: Types, whose brackets name no type of a stored object.
 
-	_dottedName: str       #: Name of the class with its module.
-	_sourceFile: Path      #: File of the class.
-	_source:     str       #: Content of the file.
-	_definition: ClassDef  #: Definition of the class.
+	_dottedName: str            #: Name of the class with its module.
+	_moduleName: str            #: Name of the module.
+	_sources:    ParsedSources  #: The files read so far.
+	_sourceFile: Path           #: File of the class.
+	_source:     str            #: Content of the file.
+	_definition: ClassDef       #: Definition of the class.
 
-	def __init__(self, dottedName: str) -> None:
+	def __init__(self, dottedName: str, sources: Nullable[ParsedSources] = None) -> None:
 		"""
 		Initializes a reader by finding a class.
 
 		:param dottedName:   Name of the class with its module.
+		:param sources:      Optional, the files read before, to which each file read by this reader is added. Default:
+		                     ``None``, no files.
 		:raises ValueError:  If parameter 'dottedName' is None.
 		:raises TypeError:   If parameter 'dottedName' is not of type :class:`str`.
+		:raises TypeError:   If parameter 'sources' is not of type :class:`ParsedSources`.
 		:raises ValueError:  If no module or class of this name is found.
 		:raises OSError:     If the module's file can't be read.
 		:raises SyntaxError: If the module's file can't be parsed.
@@ -113,10 +222,17 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(dottedName)}'.")
 			raise ex
 
+		if sources is not None and not isinstance(sources, ParsedSources):
+			ex = TypeError("Parameter 'sources' is not of type 'ParsedSources'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(sources)}'.")
+			raise ex
+
 		self._sourceFile, classPath = self.SplitDottedName(dottedName)
 		self._dottedName = dottedName
-		self._source =     self._sourceFile.read_text(encoding="utf-8")
-		self._definition = self.FindClass(parse(self._source), classPath)
+		self._moduleName = dottedName.removesuffix(f".{'.'.join(classPath)}")
+		self._sources =    ParsedSources() if sources is None else sources
+		self._source, tree = self._sources.Read(self._sourceFile)
+		self._definition = self.FindClass(tree, classPath)
 
 	@readonly
 	def DottedName(self) -> str:
@@ -209,7 +325,7 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 				)
 				try:
 					base = reader._FindBase(name)
-				except (OSError, SyntaxError, ValueError):
+				except (ImportError, OSError, SyntaxError, ValueError):
 					missing.append(name)
 					continue
 
@@ -230,63 +346,189 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 
 	def _FindBase(self, name: str) -> Nullable[ClassReader]:
 		"""
-		Find a base class by following the imports from the module of the class to the module defining the base class.
+		Find a base class.
 
 		:param name:         Name of the base class, as it's written in the source.
 		:returns:            The reader of the base class, or ``None``, if it's a built-in class or one of Python's standard
 		                     library.
 		:raises ValueError:  If the class isn't found.
+		:raises ImportError: If a relative import leads out of the package.
 		:raises OSError:     If a module's file can't be read.
 		:raises SyntaxError: If a module's file can't be parsed.
 		"""
-		_, classPath = self.SplitDottedName(self._dottedName)
-		dottedName = f"{self._dottedName.removesuffix('.'.join(classPath))}{name}"
-		visited =    set()
+		# a class can have the name of its imported base class
+		dottedName, definition = self._FindDefinition(f"{self._moduleName}.{name}", self._definition)
+		if definition is None:
+			return None
+		elif not isinstance(definition, ClassDef):
+			raise ValueError(f"'{name}' is no class.")
+
+		return ClassReader(dottedName, self._sources)
+
+	def FindTypes(self, typeName: str) -> tuple[tuple[ClassReader, ...], tuple[str, ...]]:
+		"""
+		Find the classes a type refers to, through the imports of the modules, and through aliases.
+
+		These are the class itself, the classes in brackets like in ``dict[str, Row]``, and the alternatives of a union. A
+		quoted type is read, too, and ``Self`` is this class. The built-in classes and the ones of Python's standard library
+		are left out. A ``Callable``, a ``Literal`` and a type variable refer to no class.
+
+		:param typeName:     The type, as it's written in the source of this class.
+		:returns:            A 2-tuple consisting of:
+
+		                     * A tuple containing a reader per class, in the order they are named.
+		                     * A tuple containing the names, which weren't found.
+		:raises ValueError:  If parameter 'typeName' is None.
+		:raises TypeError:   If parameter 'typeName' is not of type :class:`str`.
+		:raises SyntaxError: If parameter 'typeName' is no expression.
+		"""
+		if typeName is None:
+			raise ValueError("Parameter 'typeName' is None.")
+		elif not isinstance(typeName, str):
+			ex = TypeError("Parameter 'typeName' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(typeName)}'.")
+			raise ex
+
+		definition = self._definition
+		variables =  {parameter.name for parameter in getattr(definition, "type_params", ())}
+		nested =     {statement.name for statement in definition.body if isinstance(statement, ClassDef)}
+		classes:     dict[str, ClassReader] = {}
+		missing:     list[str] =              []
+		aliases:     set[str] =               set()
+
+		def collect(expression: AST, moduleName: str) -> None:
+			"""
+			Nested function for recursion.
+
+			:param expression: The type.
+			:param moduleName: Name of the module, in which the type is written.
+			"""
+			for name in self._IterateNames(expression):
+				firstName = name.partition(".")[0]
+				if firstName in variables:
+					continue
+
+				try:
+					dottedName, found = self._FindDefinition(
+						f"{self._dottedName if firstName in nested else moduleName}.{name}"
+					)
+					if isinstance(found, ClassDef):
+						classes[dottedName] = ClassReader(dottedName, self._sources)
+				except (ImportError, OSError, SyntaxError, ValueError):
+					missing.append(name)
+					continue
+
+				if found is None:
+					if dottedName in self._SELF_TYPES:
+						classes[self._dottedName] = self
+				elif not isinstance(found, ClassDef) and dottedName not in aliases:
+					aliases.add(dottedName)
+					collect(found, dottedName.rpartition(".")[0])
+
+		collect(parse(typeName, mode="eval").body, self._moduleName)
+
+		return tuple(classes.values()), tuple(dict.fromkeys(missing))
+
+	@classmethod
+	def _IterateNames(cls, expression: AST) -> Generator[str, None, None]:
+		"""
+		Iterate the names, a type consists of.
+
+		:param expression: The type.
+		:returns:          A generator to iterate the names, which can be dotted names.
+		"""
+		if isinstance(expression, (Name, Attribute)):
+			yield unparse(expression)
+		elif isinstance(expression, Constant):
+			if isinstance(expression.value, str):
+				try:
+					quoted = parse(expression.value.strip(), mode="eval").body
+				except SyntaxError:
+					yield expression.value
+				else:
+					yield from cls._IterateNames(quoted)
+		elif isinstance(expression, Subscript):
+			name = cls.DecoratorName(expression)
+			if name not in cls._OPAQUE_TYPES:
+				yield from cls._IterateNames(expression.value)
+				isAnnotated = name == "Annotated" and isinstance(expression.slice, Tuple)
+				yield from cls._IterateNames(expression.slice.elts[0] if isAnnotated else expression.slice)
+		elif not isinstance(expression, Call):
+			for child in iter_child_nodes(expression):
+				yield from cls._IterateNames(child)
+
+	def _FindDefinition(self, dottedName: str, ignored: Nullable[ClassDef] = None) -> tuple[str, Nullable[AST]]:
+		"""
+		Find what a name in a module refers to, by following the imports to the module defining it.
+
+		:param dottedName:   The name behind the name of the module.
+		:param ignored:      Optional, a class, which the name doesn't refer to. Default: ``None``, no class.
+		:returns:            A 2-tuple consisting of:
+
+		                     * The name behind the name of the module defining it.
+		                     * The definition of the class, or the outermost one of a nested class, or the value assigned to
+		                       the name; ``None`` for a built-in name, and for one of Python's standard library or of a
+		                       compiled module.
+		:raises ValueError:  If the name isn't found.
+		:raises ImportError: If a relative import leads out of the package.
+		:raises OSError:     If a module's file can't be read.
+		:raises SyntaxError: If a module's file can't be parsed.
+		"""
+		name =    dottedName
+		visited = set()
 		while dottedName not in visited:
 			visited.add(dottedName)
-			if dottedName.partition(".")[0] in stdlib_module_names:
-				return None
+			if dottedName.partition(".")[0] in self._STANDARD_MODULES:
+				return dottedName, None
 
 			sourceFile, classPath = self.SplitDottedName(dottedName)
-			tree = parse(sourceFile.read_text(encoding="utf-8"))
-			if any(isinstance(statement, ClassDef) and statement.name == classPath[0] for statement in tree.body):
-				return ClassReader(dottedName)
+			_, tree =               self._sources.Read(sourceFile)
+			moduleName =            dottedName.removesuffix(f".{'.'.join(classPath)}")
+			for statement in tree.body:
+				if isinstance(statement, ClassDef):
+					if statement.name == classPath[0] and statement is not ignored:
+						return dottedName, statement
+				elif len(classPath) == 1 and (value := self._AssignedValue(statement, classPath[0])) is not None:
+					return dottedName, value
 
-			package = dottedName.removesuffix(f".{'.'.join(classPath)}")
-			if sourceFile.name != "__init__.py":
-				package = package.rpartition(".")[0]
-
-			if (origin := self._FindImport(tree, package, classPath[0])) is not None:
+			isPackage = sourceFile.name == "__init__.py"
+			package =   moduleName if isPackage else moduleName.rpartition(".")[0]
+			if (origin := self._sources._FindImport(sourceFile, package, classPath[0])) is not None:
 				dottedName = ".".join((origin, *classPath[1:]))
-			elif hasattr(builtins, classPath[0]):
-				return None
+			elif hasattr(builtins, classPath[0]) or (isPackage and self._IsModule(f"{package}.{classPath[0]}")):
+				return dottedName, None
 
-		raise ValueError(f"Base class '{name}' isn't found.")
+		raise ValueError(f"'{name}' isn't found.")
 
 	@staticmethod
-	def _FindImport(tree: Module, package: str, name: str) -> Nullable[str]:
+	def _IsModule(name: str) -> bool:
 		"""
-		Return what an imported name of a module refers to.
+		Return whether a name is a module of a package. If it has no source file, it's a compiled one.
 
-		:param tree:    The parsed module.
-		:param package: Name of the package, a relative import refers to.
-		:param name:    The name in the module.
-		:returns:       The dotted name of the imported module, or of the class with its module; ``None``, if the name isn't
-		                imported.
+		:param name: Name of the module with its package.
+		:returns:    ``True``, if there is such a module.
 		"""
-		for statement in walk(tree):
-			if isinstance(statement, ImportFrom):
-				for alias in statement.names:
-					if name == (alias.asname or alias.name):
-						return f"{resolve_name('.' * statement.level + (statement.module or ''), package)}.{alias.name}"
-			elif isinstance(statement, Import):
-				for alias in statement.names:
-					if name == alias.asname:
-						return alias.name
-					elif alias.asname is None and name == alias.name.partition(".")[0]:
-						return name
+		try:
+			return find_spec(name) is not None
+		except (ImportError, ValueError):
+			return False
 
-		return None
+	@staticmethod
+	def _AssignedValue(statement: AST, name: str) -> Nullable[AST]:
+		"""
+		Return the value a statement assigns to a name, which can be an alias of a type.
+
+		:param statement: A statement of a module.
+		:param name:      The name.
+		:returns:         The value, or ``None``, if the statement doesn't assign a value to this name.
+		"""
+		if isinstance(statement, Assign):
+			names = [target.id for target in statement.targets if isinstance(target, Name)]
+		else:
+			# an annotated name, or a 'type' statement of Python 3.12 or later
+			names = [getattr(getattr(statement, "target", None) or getattr(statement, "name", None), "id", None)]
+
+		return getattr(statement, "value", None) if name in names else None
 
 	def _FindKind(self, decorators: Sequence[str]) -> ClassKind:
 		"""
@@ -490,8 +732,237 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 
 		:param node:   The expression to render.
 		:param source: The source text the expression was parsed from.
-		:returns:      The expression as it is written, or :func:`ast.unparse`'s spelling if the segment can't be read.
+		:returns:      The expression as it is written, or :func:`ast.unparse`'s spelling for a node without a position.
 		"""
-		segment = get_source_segment(source, node)
+		if getattr(node, "end_lineno", None) is None:
+			return unparse(node)
 
-		return unparse(node) if segment is None else re_sub(r"\s*\n\s*", " ", segment).strip()
+		# faster than ast.get_source_segment, which splits the source character by character; columns are counted in bytes
+		lines =     source.split("\n")[node.lineno - 1:node.end_lineno]
+		lines[-1] = lines[-1].encode("utf-8")[:node.end_col_offset].decode("utf-8")
+		lines[0] =  lines[0].encode("utf-8")[node.col_offset:].decode("utf-8")
+
+		return re_sub(r"\s*\n\s*", " ", "\n".join(lines)).strip()
+
+
+@export
+class ClassGraphReader(metaclass=ExtendedType, slots=True):
+	"""
+	Reads classes, and connects their fields and properties with the classes they refer to.
+
+	A class is read once, also if it's named, referred to and a base class of another one.
+	"""
+
+	_selection: Nullable[MemberSelection]  #: The members, whose types are read, or ``None`` for each member.
+	_inherited: bool                       #: ``True``, if the base classes are read, too.
+	_sources:   ParsedSources              #: The files read so far.
+	_classes:   dict[str, ClassInterface]  #: The classes read so far by their names with their modules.
+	_problems:  list[str]                  #: A message per base class or type, which isn't found.
+
+	def __init__(self, selection: Nullable[MemberSelection] = None, inherited: bool = False) -> None:
+		"""
+		Initializes a reader.
+
+		:param selection:   Optional, the fields and properties, whose types are read. Default: ``None``, each of them.
+		:param inherited:   Optional, ``True``, if the base classes are read, too, so the members inherited from them are
+		                    known. Default: ``False``.
+		:raises TypeError:  If parameter 'selection' is not of type :class:`~pyTooling.Sphinx.ClassModel.MemberSelection`.
+		:raises ValueError: If parameter 'inherited' is None.
+		:raises TypeError:  If parameter 'inherited' is not of type :class:`bool`.
+		"""
+		if selection is not None and not isinstance(selection, MemberSelection):
+			ex = TypeError("Parameter 'selection' is not of type 'MemberSelection'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(selection)}'.")
+			raise ex
+
+		if inherited is None:
+			raise ValueError("Parameter 'inherited' is None.")
+		elif not isinstance(inherited, bool):
+			ex = TypeError("Parameter 'inherited' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(inherited)}'.")
+			raise ex
+
+		self._selection = selection
+		self._inherited = inherited
+		self._sources =   ParsedSources()
+		self._classes =   {}
+		self._problems =  []
+
+	@readonly
+	def SourceFiles(self) -> tuple[Path, ...]:
+		"""
+		Read-only property to access the files read so far (:attr:`_sources`).
+
+		:returns: A tuple containing the files of the classes, and the ones of modules, which import a class.
+		"""
+		return self._sources.Files
+
+	@readonly
+	def Problems(self) -> tuple[str, ...]:
+		"""
+		Read-only property to return what's missing in the classes read so far (:attr:`_problems`).
+
+		:returns: A tuple containing a message per base class, which isn't found, and per type, which isn't found and can
+		          lack an edge.
+		"""
+		return tuple(dict.fromkeys(self._problems))
+
+	def Read(
+		self,
+		dottedNames: Iterable[str],
+		depth:       int = 0,
+		exclude:     Nullable[Iterable[str]] = None
+	) -> tuple[ClassInterface, ...]:
+		"""
+		Read classes, and the classes they refer to.
+
+		A field or property refers to a returned class, if its type names this class.
+
+		:param dottedNames:  The names of the classes with their modules.
+		:param depth:        Optional, the number of references followed from a named class to further classes. Default:
+		                     ``0``, only the named classes are read.
+		:param exclude:      Optional, the classes not read as further ones: their names, or their names with their modules,
+		                     with the wildcards ``*`` and ``?``. A named class is read in any case. Default: ``None``, no
+		                     classes.
+		:returns:            A tuple containing the named classes, followed by the further ones, the closest ones first.
+		:raises ValueError:  If parameter 'dottedNames' is None.
+		:raises TypeError:   If parameter 'dottedNames' is a :class:`str`, not an iterable of names.
+		:raises TypeError:   If parameter 'dottedNames' is not iterable.
+		:raises ValueError:  If parameter 'depth' is None.
+		:raises TypeError:   If parameter 'depth' is not of type :class:`int`.
+		:raises ValueError:  If parameter 'depth' is negative.
+		:raises TypeError:   If parameter 'exclude' is a :class:`str`, not an iterable of names.
+		:raises TypeError:   If parameter 'exclude' is not iterable.
+		:raises ValueError:  If no module or class of a name is found.
+		:raises OSError:     If a module's file can't be read.
+		:raises SyntaxError: If a module's file can't be parsed.
+		"""
+		if dottedNames is None:
+			raise ValueError("Parameter 'dottedNames' is None.")
+		elif isinstance(dottedNames, str):
+			ex = TypeError("Parameter 'dottedNames' is a string, not an iterable of names.")
+			ex.add_note(f"Got value '{dottedNames}'.")
+			raise ex
+		elif not isinstance(dottedNames, Iterable):
+			ex = TypeError("Parameter 'dottedNames' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(dottedNames)}'.")
+			raise ex
+
+		if depth is None:
+			raise ValueError("Parameter 'depth' is None.")
+		elif not isinstance(depth, int):
+			ex = TypeError("Parameter 'depth' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(depth)}'.")
+			raise ex
+		elif depth < 0:
+			ex = ValueError("Parameter 'depth' is negative.")
+			ex.add_note(f"Got value '{depth}'.")
+			raise ex
+
+		if exclude is not None:
+			if isinstance(exclude, str):
+				ex = TypeError("Parameter 'exclude' is a string, not an iterable of names.")
+				ex.add_note(f"Got value '{exclude}'.")
+				raise ex
+			elif not isinstance(exclude, Iterable):
+				ex = TypeError("Parameter 'exclude' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(exclude)}'.")
+				raise ex
+
+		patterns = () if exclude is None else tuple(exclude)
+
+		def isExcluded(dottedName: str) -> bool:
+			"""
+			Nested function returning whether a class isn't read as a further one.
+
+			:param dottedName: The name of the class, with or without its module.
+			:returns:          ``True``, if a pattern matches the name.
+			"""
+			names = (dottedName, dottedName.rpartition(".")[2])
+			return any(fnmatchcase(name, pattern) for name in names for pattern in patterns)
+
+		readers = {name: ClassReader(name, self._sources) for name in dottedNames}
+		level =   list(readers.values())
+		references: dict[ReferenceMixin, dict[str, ClassReader]] = {}
+		problems:   dict[str, tuple[str, bool]] =                  {}
+		for distance in range(depth + 1):
+			reached: dict[str, ClassReader] = {}
+			for reader in level:
+				className = reader._definition.name
+				for member, (types, missing) in self._FindReferences(reader).items():
+					references[member] = types
+					reached.update(
+						(name, referred) for name, referred in types.items() if name not in readers and not isExcluded(name)
+					)
+					for name in missing:
+						text = f"Type '{name}' of member '{member.Name}' of class '{className}' isn't found. It has no edge."
+						problems.setdefault(text, (name.rpartition(".")[2], distance < depth and not isExcluded(name)))
+
+			if distance < depth:
+				readers.update(reached)
+				level = list(reached.values())
+
+		for member, types in references.items():
+			for name in types:
+				if name in readers:
+					member.AddReference(self._classes[name])
+
+		# only a type, which can be one of the classes, or which leads to a further one, lacks an edge
+		classNames = {self._classes[name].Name for name in readers}
+		self._problems.extend(
+			problem for problem, (name, isFollowed) in problems.items() if isFollowed or name in classNames
+		)
+
+		return tuple(self._classes[name] for name in readers)
+
+	def _FindReferences(
+		self,
+		reader: ClassReader
+	) -> dict[ReferenceMixin, tuple[dict[str, ClassReader], tuple[str, ...]]]:
+		"""
+		Read a class, and find the classes its selected members refer to.
+
+		:param reader: The reader of the class.
+		:returns:      A dictionary of the fields and properties. Its values are 2-tuples consisting of:
+
+		               * A dictionary of the classes: their names with their modules, and their readers.
+		               * A tuple containing the names of the types, which weren't found.
+		"""
+		classInterface = self._ReadClass(reader)
+		members =        [(member, reader) for member in (*classInterface.Fields, *classInterface.Properties)]
+		if self._inherited:
+			ancestors, missing = reader.FindAncestors()
+			known =              classInterface.Ancestors
+			for ancestor in ancestors:
+				if (ancestorInterface := self._ReadClass(ancestor)) not in known:
+					classInterface.AddAncestor(ancestorInterface)
+
+			className = classInterface.Name
+			self._problems.extend(
+				f"Base class '{name}' of class '{className}' isn't found. Its members are missing." for name in missing
+			)
+			for ancestor, inherited in zip(ancestors, classInterface.InheritedMembers().values()):
+				members.extend((member, ancestor) for member in inherited if isinstance(member, ReferenceMixin))
+
+		references = {}
+		for member, source in members:
+			if member.TypeName is None or (self._selection is not None and not self._selection.Selects(member)):
+				continue
+
+			types, missing =     source.FindTypes(member.TypeName)
+			references[member] = ({referred.DottedName: referred for referred in types}, missing)
+
+		return references
+
+	def _ReadClass(self, reader: ClassReader) -> ClassInterface:
+		"""
+		Read a class, if it wasn't read before.
+
+		:param reader: The reader of the class.
+		:returns:      The model of the class.
+		"""
+		name = reader.DottedName
+		if name not in self._classes:
+			self._classes[name] = reader.Read()
+
+		return self._classes[name]

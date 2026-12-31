@@ -29,41 +29,54 @@
 # ==================================================================================================================== #
 #
 """
-The drawing of a class: a box as in UML, with the class' name, its base classes, and a compartment per kind of member.
+The drawing of classes: a box per class as in UML, and an edge from a field or property to the class it refers to.
+
+A :class:`ClassBox` shows the class' name, its base classes, and a compartment per kind of member.
+:func:`createClassGraph` creates the graph of such boxes, and
+:class:`~pyTooling.Sphinx.StructureGraph.StructureGraphBuilder` draws it.
 
 .. code-block:: python
 
-   box =    ClassBox(ClassInterface("Host", bases=("RootMixin", )))
-   canvas = Canvas2D(YAxisDirection.Down)
-   canvas.AddChild(box.Draw())
+   host =  ClassInterface("Host", bases=("RootMixin", ))
+   url =   ClassInterface("URL")
+   field = FieldMember("_host", "Nullable[Host]")
+   field.AddReference(host)
+   url.AddMember(field)
+
+   graph =  createClassGraph((url, host), MemberSelection(fields=Visibility.Friend))
+   canvas = StructureGraphBuilder().Draw(graph)
 
 .. seealso::
 
    :mod:`pyTooling.Sphinx.ClassModel`
       |rarr| The model of a class.
-   :class:`~pyTooling.Cartesian2D.Components.Structure.StructureBox`
-      |rarr| The box, from which the box of a class is derived.
+   :mod:`pyTooling.Sphinx.StructureGraph`
+      |rarr| The graph and the drawing, which class and schema diagrams have in common.
 """
 from textwrap                                   import shorten
 from typing                                     import ClassVar, Iterable, Optional as Nullable
 
-from pyTooling.Cartesian2D.Components.Structure import Compartment, Row, StructureBox, TextCell
+from pyTooling.Cartesian2D.Components.Structure import Compartment, Row, TextCell
 from pyTooling.Cartesian2D.Components.Style     import StructureStyle, TextStyle
 from pyTooling.Cartesian2D.Drawing              import Fill, Font, FontStyle, RGBAColor, TextAlignment
 from pyTooling.Common                           import getFullyQualifiedName
 from pyTooling.Decorators                       import export, readonly
-from pyTooling.Sphinx.ClassModel                import BaseMember, ClassInterface, ClassKind, MemberSelection, \
-                                                       MethodKind, MethodMember, PropertyMember, Variable
+from pyTooling.Graph                            import Graph
+from pyTooling.Sphinx.ClassModel                import BaseMember, ClassInterface, ClassKind, FieldMember, \
+                                                       MemberSelection, MethodKind, MethodMember, PropertyMember, \
+                                                       ReferenceMixin, Variable
 from pyTooling.Sphinx.SchemaDrawing             import SCHEMA_FONT
+from pyTooling.Sphinx.StructureGraph            import ReferenceBox, ReferenceRow, createStructureGraph
 
 
 @export
-class ClassBox(StructureBox):
+class ClassBox(ReferenceBox[ClassInterface]):
 	"""
 	The box of a class: a header with its name and kind, its base classes, and a compartment per kind of member.
 
 	The columns are a member's name, its type or signature, and how it can be used, e.g. ``read-only``. The parameters of
-	a method with a long signature are nested rows.
+	a method with a long signature are nested rows. The row of a field or property refers to the classes of its type. If
+	the box shows a field and its property, e.g. ``_rows`` and ``Rows``, only the field refers to a class both name.
 	"""
 
 	_MUTED:         ClassVar[TextStyle] = TextStyle(fill=Fill(RGBAColor(118, 118, 118)))  #: Texts of less importance.
@@ -81,9 +94,9 @@ class ClassBox(StructureBox):
 	}  #: Color of a box' header, by the kind of the class.
 	_MAXIMUM_VALUE: ClassVar[int] = 40  #: Largest number of characters of a value.
 
-	_class:     ClassInterface   #: The drawn class.
-	_selection: MemberSelection  #: Which members are drawn.
-	_width:     int              #: Largest number of characters of a signature in one row.
+	_selection:       MemberSelection                         #: Which members are drawn.
+	_width:           int                                     #: Largest number of characters of a signature in one row.
+	_fieldReferences: dict[str, tuple[ClassInterface, ...]]  #: Classes the drawn fields refer to, by normalized names.
 
 	def __init__(
 		self,
@@ -132,6 +145,7 @@ class ClassBox(StructureBox):
 
 		isAbstract = classInterface.IsAbstract
 		super().__init__(
+			classInterface,
 			classInterface.Name,
 			f"«{'abstract ' if isAbstract else ''}{classInterface.Kind.value}»",
 			style=StructureStyle(
@@ -140,15 +154,23 @@ class ClassBox(StructureBox):
 					SCHEMA_FONT.Family, SCHEMA_FONT.Size, bold=True,
 					fontStyle=FontStyle.Italic if isAbstract else FontStyle.Upright
 				),
-				headerFill=self._HEADER_FILLS[classInterface.Kind]
+				headerFill=self._HEADER_FILLS[classInterface.Kind],
+				outline=None
 			)
 		)
 
-		self._class =     classInterface
 		self._selection = selection = MemberSelection() if selection is None else selection
 		self._width =     width
 
-		selects =       selection.Selects
+		selects =   selection.Selects
+		inherited = classInterface.InheritedMembers()
+
+		self._fieldReferences = {
+			self._NormalizeName(field.Name): field.References
+			for members in (*inherited.values(), classInterface.Fields)
+			for field in members if isinstance(field, FieldMember) and selects(field)
+		}
+
 		isEnumeration = classInterface.Kind is ClassKind.Enumeration
 		for headline, rows in (
 			(None,                                             self._CreateBases(classInterface.Bases)),
@@ -166,20 +188,11 @@ class ClassBox(StructureBox):
 			]),
 			*(
 				(f"inherited from {ancestor.Name}", [self._CreateMember(member) for member in members if selects(member)])
-				for ancestor, members in classInterface.InheritedMembers().items()
+				for ancestor, members in inherited.items()
 			)
 		):
 			if len(rows) > 0:
 				Compartment(headline, rows=rows, parent=self)
-
-	@readonly
-	def Class(self) -> ClassInterface:
-		"""
-		Read-only property to access the drawn class (:attr:`_class`).
-
-		:returns: The class.
-		"""
-		return self._class
 
 	@readonly
 	def Selection(self) -> MemberSelection:
@@ -190,31 +203,47 @@ class ClassBox(StructureBox):
 		"""
 		return self._selection
 
+	@staticmethod
+	def _NormalizeName(name: str) -> str:
+		"""
+		Return the part of a name, which a field and its property have in common.
+
+		:param name: Name of a field or property.
+		:returns:    The name in lower case without underscores.
+		"""
+		return name.replace("_", "").lower()
+
 	def _CreateRow(
 		self,
 		name:     str,
 		typeName: Nullable[str],
 		usage:    str = "",
 		*,
+		types:    Nullable[Iterable[ClassInterface]] = None,
 		rows:     Nullable[Iterable[Row]] = None
 	) -> Row:
 		"""
-		Create the row of a member.
+		Create the row of a member, which has an ID and is one of the :attr:`References`, if it refers to classes.
 
 		:param name:     Text of the first column.
 		:param typeName: Text of the second column, or ``None`` for an empty cell.
 		:param usage:    Optional, text of the third column. Default: ``""``, an empty cell.
+		:param types:    Optional, the classes the row refers to. Default: ``None``, no classes.
 		:param rows:     Optional, the nested rows. Default: ``None``, no rows.
 		:returns:        The row.
 		"""
-		return Row(
-			(
-				TextCell(name),
-				None if typeName is None else TextCell(typeName),
-				None if usage == "" else TextCell(usage, self._MUTED, alignment=TextAlignment.Right)
-			),
-			rows=rows
+		cells = (
+			TextCell(name),
+			None if typeName is None else TextCell(typeName),
+			None if usage == "" else TextCell(usage, self._MUTED, alignment=TextAlignment.Right)
 		)
+		if types is None or len(references := tuple(types)) == 0:
+			return Row(cells, rows=rows)
+
+		row = ReferenceRow(cells, references, rowID=len(self._references), rows=rows)
+		self._references.append(row)
+
+		return row
 
 	def _CreateMember(self, member: BaseMember) -> Row:
 		"""
@@ -226,7 +255,10 @@ class ClassBox(StructureBox):
 		if isinstance(member, MethodMember):
 			return self._CreateMethod(member)
 		elif isinstance(member, PropertyMember):
-			return self._CreateRow(member.Name, member.TypeName, "read-only" if member.IsReadOnly else "read/write")
+			usage = "read-only" if member.IsReadOnly else "read/write"
+			known = self._fieldReferences.get(self._NormalizeName(member.Name), ())
+			types = (referred for referred in member.References if referred not in known)
+			return self._CreateRow(member.Name, member.TypeName, usage, types=types)
 
 		return self._CreateVariables((member, ))[0]
 
@@ -256,7 +288,8 @@ class ClassBox(StructureBox):
 				value = shorten(value, self._MAXIMUM_VALUE, placeholder=" …") if len(value) > self._MAXIMUM_VALUE else value
 				text =  f"= {value}" if text is None else f"{text} = {value}"
 
-			rows.append(self._CreateRow(variable.Name, text))
+			types = variable.References if isinstance(variable, ReferenceMixin) else None
+			rows.append(self._CreateRow(variable.Name, text, types=types))
 
 		return rows
 
@@ -282,3 +315,41 @@ class ClassBox(StructureBox):
 		return self._CreateRow(
 			method.Name, f"(…){result}", " ".join(usages), rows=self._CreateVariables(method.Parameters)
 		)
+
+
+@export
+def createClassGraph(
+	classes:   Iterable[ClassInterface],
+	selection: Nullable[MemberSelection] = None,
+	width:     int = 60
+) -> Graph:
+	"""
+	Create the graph of classes: a vertex per class, and an edge from a field or property to each class it refers to.
+
+	A vertex' ID is the class, and its value the :class:`ClassBox`. An edge's value is the ID of the row it starts at. A
+	member, which isn't drawn, has no edge, neither has a reference of a class to itself.
+
+	:param classes:     The classes. A class given again has one vertex.
+	:param selection:   Optional, which members are drawn. Default: ``None``, those of ``MemberSelection()``.
+	:param width:       Optional, largest number of characters of a signature in one row. Default: ``60``.
+	:returns:           The graph.
+	:raises ValueError: If parameter 'classes' is None.
+	:raises TypeError:  If parameter 'classes' is not iterable.
+	:raises ValueError: If an element of parameter 'classes' is None.
+	:raises TypeError:  If an element of parameter 'classes' is not of type
+	                    :class:`~pyTooling.Sphinx.ClassModel.ClassInterface`.
+	:raises TypeError:  If parameter 'selection' is not of type :class:`~pyTooling.Sphinx.ClassModel.MemberSelection`.
+	:raises ValueError: If parameter 'width' is None.
+	:raises TypeError:  If parameter 'width' is not of type :class:`int`.
+	:raises ValueError: If parameter 'width' isn't positive.
+	"""
+	if classes is None:
+		raise ValueError("Parameter 'classes' is None.")
+	elif not isinstance(classes, Iterable):
+		ex = TypeError("Parameter 'classes' is not iterable.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(classes)}'.")
+		raise ex
+
+	return createStructureGraph({
+		classInterface: ClassBox(classInterface, selection, width) for classInterface in classes
+	})

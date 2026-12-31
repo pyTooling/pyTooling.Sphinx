@@ -29,16 +29,26 @@
 # ==================================================================================================================== #
 #
 """
-A Sphinx directive drawing a class as a box like in UML.
+A Sphinx directive drawing classes as boxes like in UML.
 
 .. code-block:: rest
 
    .. class-diagram:: pyTooling.URI.Host
       :caption: The interface of a host.
 
-:mod:`pyTooling.Sphinx.ClassReader` reads the class from its source, without importing it, and
-:mod:`pyTooling.Sphinx.ClassDrawing` draws it. The file is registered as a dependency of the page, so editing the class
-rebuilds the page.
+A diagram of several classes has an edge from a field or property to the class, which is its type:
+
+.. code-block:: rest
+
+   .. class-diagram::
+      :module: pyTooling.Table
+
+      RowGroup
+      Row
+
+:mod:`pyTooling.Sphinx.ClassReader` reads the classes from their source, without importing them, and
+:mod:`pyTooling.Sphinx.ClassDrawing` draws them. Each file read is registered as a dependency of the page, so editing a
+class rebuilds the page.
 
 The options select the members shown. Configuration value ``pyTooling_ClassDiagram`` sets the options' defaults for a
 whole project:
@@ -46,8 +56,8 @@ whole project:
 .. code-block:: python
 
    pyTooling_ClassDiagram = {
-     "fields":  "public, friend",
-     "exclude": "__repr__, _abc_*"
+     "fields":          "public, friend",
+     "exclude-members": "__repr__, _abc_*"
    }
 
 .. seealso::
@@ -55,25 +65,25 @@ whole project:
    :ref:`DIR/ClassDiagram`
       |rarr| The directive's options, with rendered examples.
 """
-from pathlib                       import Path
-from typing                        import Any, ClassVar, Optional as Nullable
+from pathlib                         import Path
+from typing                          import Any, ClassVar, Optional as Nullable
 
-from docutils                      import nodes
-from docutils.parsers.rst          import directives
-from sphinx.application            import Sphinx
-from sphinx.config                 import Config
-from sphinx.ext.graphviz           import figure_wrapper
-from sphinx.util.logging           import getLogger
+from docutils                        import nodes
+from docutils.parsers.rst            import directives
+from sphinx.application              import Sphinx
+from sphinx.config                   import Config
+from sphinx.ext.graphviz             import figure_wrapper
+from sphinx.util.logging             import getLogger
 
-from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
-from pyTooling.Decorators          import export
-from pyTooling.Sphinx              import BaseDirective, SphinxExtensionError, parseBoolean, strip
-from pyTooling.Sphinx.ClassDrawing import ClassBox
-from pyTooling.Sphinx.ClassModel   import MemberSelection, MethodKind, Visibility
-from pyTooling.Sphinx.ClassReader  import ClassReader
-from pyTooling.Sphinx.Drawing      import DrawingFormat
-from pyTooling.Sphinx.Node         import Drawing
-from pyTooling.Sphinx.ZoomBox      import boxDrawing, cssLength
+from pyTooling.Decorators            import export
+from pyTooling.Sphinx                import BaseDirective, SphinxExtensionError, parseBoolean, strip
+from pyTooling.Sphinx.ClassDrawing   import ClassBox, createClassGraph
+from pyTooling.Sphinx.ClassModel     import MemberSelection, MethodKind, Visibility
+from pyTooling.Sphinx.ClassReader    import ClassGraphReader
+from pyTooling.Sphinx.Drawing        import DiagramDirection, DrawingFormat
+from pyTooling.Sphinx.Node           import Drawing
+from pyTooling.Sphinx.StructureGraph import StructureGraphBuilder
+from pyTooling.Sphinx.ZoomBox        import boxDrawing, cssLength
 
 
 __all__ = ["CLASS_DIAGRAM_CONFIG"]
@@ -125,15 +135,17 @@ def parseNames(option: Nullable[str]) -> list[str]:
 @export
 class ClassDiagram(BaseDirective):
 	"""
-	The ``class-diagram`` directive: a class, drawn as a box.
+	The ``class-diagram`` directive: classes, drawn as boxes, with an edge from a field or property to its class.
 
-	The argument is the name of the class with its module.
+	The argument is the name of a class with its module, and the content names further classes, one per line. ``:module:``
+	is a common beginning of these names. ``:depth:`` adds the classes, which the drawn fields and properties refer to,
+	except the ones named by ``:exclude:``. ``:direction:`` is the :class:`~pyTooling.Sphinx.Drawing.DiagramDirection` of
+	the edges.
 
 	``:fields:``, ``:class-variables:``, ``:properties:`` and ``:methods:`` state the
 	:class:`~pyTooling.Sphinx.ClassModel.Visibility` of the members shown, and ``:method-kinds:`` the kinds of methods.
-	``:inherited:`` adds the members of the base classes. ``:include:`` and ``:exclude:`` name members shown in any case,
-	and never. ``:width:`` is the largest number of
-	characters of a signature in one row.
+	``:inherited:`` adds the members of the base classes. ``:include-members:`` and ``:exclude-members:`` name members
+	shown in any case, and never. ``:width:`` is the largest number of characters of a signature in one row.
 
 	``:caption:`` writes a caption below the drawing, ``:alt:`` is its alternative text, and ``:format:`` its
 	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`. A drawing larger than the page is in a zoom box, whose height
@@ -142,9 +154,9 @@ class ClassDiagram(BaseDirective):
 
 	directiveName: str = "class-diagram"  #: Name the directive is invoked by.
 
-	has_content =               False  #: A boolean; ``True`` if content is allowed.
-	required_arguments =        1      #: Number of required directive arguments: the name of the class.
-	optional_arguments =        0      #: Number of optional arguments after the required ones.
+	has_content =               True   #: A boolean; ``True`` if content is allowed.
+	required_arguments =        0      #: Number of required directive arguments.
+	optional_arguments =        1      #: Number of optional arguments after the required ones: the name of a class.
 	final_argument_whitespace = False  #: A boolean; ``True`` if the last argument may contain spaces.
 
 	#: Options having a default in the configuration, with their validator functions.
@@ -155,8 +167,11 @@ class ClassDiagram(BaseDirective):
 		"methods":         parseVisibility,
 		"method-kinds":    parseMethodKinds,
 		"inherited":       parseBoolean,
-		"include":         parseNames,
+		"include-members": parseNames,
+		"exclude-members": parseNames,
 		"exclude":         parseNames,
+		"depth":           directives.nonnegative_int,
+		"direction":       DiagramDirection.Parse,
 		"width":           directives.positive_int,
 		"format":          DrawingFormat.Parse,
 		"height":          cssLength
@@ -166,6 +181,7 @@ class ClassDiagram(BaseDirective):
 	#: Mapping of option names to validator functions.
 	option_spec: dict[str, Any] = {  # type: ignore[misc]
 		**configurableOptions,
+		"module":      strip,
 		"caption":     strip,
 		"alt":         strip,
 		"no-zoom-box": directives.flag
@@ -178,51 +194,53 @@ class ClassDiagram(BaseDirective):
 		"properties":      "properties",
 		"methods":         "methods",
 		"method-kinds":    "methodKinds",
-		"include":         "include",
-		"exclude":         "exclude"
+		"include-members": "include",
+		"exclude-members": "exclude"
 	}
 
 	def run(self) -> list[nodes.Node]:
 		"""
-		Read the class and draw it.
+		Read the classes and draw them.
 
 		:returns: The drawing, in a zoom box unless ``:no-zoom-box:`` is given, and in a figure when a caption was given;
-		          or the message of whatever went wrong while reading the class.
+		          or the message of whatever went wrong while reading the classes.
 		"""
-		options = self._Options()
-		try:
-			reader = ClassReader(self.arguments[0].strip())
-		except (OSError, SyntaxError, ValueError) as cause:
-			return [self.state.document.reporter.error(f"{self.directiveName}: {cause}", line=self.lineno)]
-
-		self.env.note_dependency(str(reader.SourceFile))
-		classInterface = reader.Read()
-		if options.get("inherited", False):
-			ancestors, missing = reader.FindAncestors()
-			for ancestor in ancestors:
-				self.env.note_dependency(str(ancestor.SourceFile))
-				classInterface.AddAncestor(ancestor.Read())
-
-			for name in missing:
-				getLogger(__name__).warning(
-					f"{self.directiveName}: Base class '{name}' isn't found. Its members are missing.",
-					location=self.get_location()
-				)
-
+		options =   self._Options()
 		selection = MemberSelection(**{
 			parameter: options[option] for option, parameter in self._SELECTION.items() if option in options
 		})
-		box =       ClassBox(classInterface, selection, options.get("width", 60))
-		canvas =    Canvas2D(YAxisDirection.Down)
-		canvas.AddChild(box.Draw())
+		module =    options.get("module", None)
+		names =     [
+			name if module is None else f"{module}.{name}"
+			for line in (*self.arguments, *self.content) if (name := line.strip()) != ""
+		]
+		if len(names) == 0:
+			return [self.state.document.reporter.error(f"{self.directiveName}: No class is named.", line=self.lineno)]
+
+		reader = ClassGraphReader(selection, options.get("inherited", False))
+		try:
+			classes = reader.Read(names, options.get("depth", 0), options.get("exclude", None))
+		except (OSError, SyntaxError, ValueError) as cause:
+			return [self.state.document.reporter.error(f"{self.directiveName}: {cause}", line=self.lineno)]
+		finally:
+			for sourceFile in reader.SourceFiles:
+				self.env.note_dependency(str(sourceFile))
+
+		for problem in reader.Problems:
+			getLogger(__name__).warning(
+				f"{self.directiveName}: {problem}", location=self.get_location(), type="pyTooling", subtype="class_diagram"
+			)
+
+		graph =     createClassGraph(classes, selection, options.get("width", 60))
+		direction = options.get("direction", DiagramDirection.DEFAULT).ToLayoutDirection()
+		named =     [name.rpartition(".")[2] for name in dict.fromkeys(names)]
 		drawing =   Drawing.FromCanvas(
-			canvas,
+			StructureGraphBuilder(direction).Draw(graph),
 			options.get("format", DrawingFormat.DEFAULT),
-			options.get("alt", f"Diagram of class {box.Name}"),
-			margin=1,
+			options.get("alt", f"Diagram of {'class' if len(named) == 1 else 'classes'} {', '.join(named)}"),
 			location=self.get_location(),
 			cacheDirectory=Path(self.env.doctreedir),
-			text=self._Text(box)
+			text="\n".join(self._Text(vertex.Value) for vertex in graph.IterateVertices())
 		)
 
 		node = drawing if "no-zoom-box" in options else boxDrawing(drawing, options.get("height", None))

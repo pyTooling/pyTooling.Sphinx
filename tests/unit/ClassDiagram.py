@@ -32,22 +32,23 @@
 Unit tests for :mod:`pyTooling.Sphinx.ClassDiagram`: the model of a class, reading it, its box, and the directive.
 """
 from ast                             import parse
+from contextlib                      import contextmanager
 from importlib                       import import_module, invalidate_caches
 from pathlib                         import Path
 from re                              import findall
-from sys                             import path as sys_path
+from sys                             import modules, path as sys_path
 from tempfile                        import TemporaryDirectory
 from textwrap                        import dedent
-from typing                          import Any, Optional as Nullable
+from typing                          import Any, Generator, Optional as Nullable, get_args, get_origin, get_type_hints
 
 from pyTooling.Testing               import Testcase, testsuite, testcase
 
 from pyTooling.Sphinx                import SphinxExtensionError, parseBoolean
 from pyTooling.Sphinx.ClassDiagram   import parseMethodKinds, parseNames, parseVisibility
-from pyTooling.Sphinx.ClassDrawing   import ClassBox
+from pyTooling.Sphinx.ClassDrawing   import ClassBox, createClassGraph
 from pyTooling.Sphinx.ClassModel     import BaseMember, ClassInterface, ClassKind, FieldMember, MemberSelection, \
                                             MethodKind, MethodMember, PropertyMember, Variable, Visibility
-from pyTooling.Sphinx.ClassReader    import ClassReader
+from pyTooling.Sphinx.ClassReader    import ClassGraphReader, ClassReader, ParsedSources
 
 from tests.unit.Extension            import Project
 
@@ -93,10 +94,36 @@ def readClass(source: str) -> ClassInterface:
 	"""
 	reader =             object.__new__(ClassReader)
 	reader._dottedName = "pyTooling.Common.Example"
+	reader._moduleName = "pyTooling.Common"
+	reader._sources =    ParsedSources()
 	reader._source =     source
 	reader._definition = next(statement for statement in parse(source).body if hasattr(statement, "bases"))
 
 	return reader.Read()
+
+
+@contextmanager
+def writePackage(files: dict[str, str]) -> Generator[Path, None, None]:
+	"""
+	Write a package 'classDiagramExample', which can be imported in the context.
+
+	:param files: The content of the package's files by their names.
+	:returns:     A context manager returning the directory of the package.
+	"""
+	with TemporaryDirectory() as directory:
+		package = Path(directory) / "classDiagramExample"
+		package.mkdir()
+		for fileName, source in files.items():
+			(package / fileName).write_text(source, encoding="utf-8")
+
+		sys_path.insert(0, directory)
+		invalidate_caches()
+		try:
+			yield package
+		finally:
+			sys_path.remove(directory)
+			for name in [name for name in modules if name.partition(".")[0] == "classDiagramExample"]:
+				del modules[name]
 
 
 @testsuite("Model of a class")
@@ -286,49 +313,160 @@ class Model(Testcase):
 
 		Writes a package, whose classes import their base classes in different ways.
 		"""
-		with TemporaryDirectory() as directory:
-			package = Path(directory) / "classDiagramExample"
-			package.mkdir()
-			for fileName, source in (
-				("__init__.py", "from .Base import Root as Base\n"),
-				("Base.py",     "class Root:\n\tclass Inner: ...\n"),
-				("Derived.py",  dedent("""\
-					import classDiagramExample
-					import classDiagramExample.Base as module
-					from classDiagramExample import Base as Renamed
-					from . import Base
-					from .Unknown import Lost
+		with writePackage({
+			"__init__.py": "from .Base import Root as Base\n",
+			"Base.py":     "class Root:\n\tclass Inner: ...\n",
+			"Derived.py":  dedent("""\
+				import classDiagramExample
+				import classDiagramExample.Base as module
+				from classDiagramExample import Base as Renamed
+				from . import Base
+				from .Base import Root
+				from .Unknown import Lost
 
-					class A(Renamed): ...
-					class B(module.Root): ...
-					class C(classDiagramExample.Base.Root): ...
-					class D(Base.Root.Inner, dict): ...
-					class E(Lost, create(), A): ...
-					class F(F): ...
-				"""))
+				class A(Renamed): ...
+				class B(module.Root): ...
+				class C(classDiagramExample.Base.Root): ...
+				class D(Base.Root.Inner, dict): ...
+				class E(Lost, create(), A): ...
+				class F(F): ...
+				class Root(Root): ...
+			""")
+		}):
+			for name, ancestors, missing in (
+				("A",    ["Base.Root"],              ()),
+				("B",    ["Base.Root"],              ()),
+				("C",    ["Base.Root"],              ()),
+				("D",    ["Base.Root.Inner"],        ()),
+				("E",    ["Derived.A", "Base.Root"], ("Lost", "create()")),
+				("F",    [],                         ("F", )),
+				("Root", ["Base.Root"],              ())
 			):
-				(package / fileName).write_text(source, encoding="utf-8")
+				with self.subTest(name=name):
+					readers, names = ClassReader(f"classDiagramExample.Derived.{name}").FindAncestors()
 
-			sys_path.insert(0, directory)
-			invalidate_caches()
-			try:
-				for name, ancestors, missing in (
-					("A", ["Base.Root"],              ()),
-					("B", ["Base.Root"],              ()),
-					("C", ["Base.Root"],              ()),
-					("D", ["Base.Root.Inner"],        ()),
-					("E", ["Derived.A", "Base.Root"], ("Lost", "create()")),
-					("F", [],                         ("F", ))
-				):
-					with self.subTest(name=name):
-						readers, names = ClassReader(f"classDiagramExample.Derived.{name}").FindAncestors()
+					self.assertListEqual(
+						ancestors, [reader.DottedName.removeprefix("classDiagramExample.") for reader in readers]
+					)
+					self.assertTupleEqual(missing, names)
 
-						self.assertListEqual(
-							ancestors, [reader.DottedName.removeprefix("classDiagramExample.") for reader in readers]
-						)
-						self.assertTupleEqual(missing, names)
-			finally:
-				sys_path.remove(directory)
+	@testcase("Classes a type refers to")
+	def Types(self) -> None:
+		"""
+		The classes are found in each form of a type, through imports and aliases.
+
+		Writes a package, and finds the classes in types written in one of its modules.
+		"""
+		with writePackage({
+			"__init__.py": "from .Cells import Cell as Exported\n",
+			"Cells.py":    "from typing import Union\nclass Cell: ...\nclass Column: ...\nAny = Union['Cell', Column]\n",
+			"Rows.py":     dedent("""\
+				import enum
+				from typing import Annotated, Any as Anything, Callable, Literal, Optional as Nullable, Self, TypeVar, Union
+				from pathlib import Path
+				from classDiagramExample import Cells, Exported
+				from .Cells import Any, Cell
+				from .Unknown import Lost
+
+				T = TypeVar("T", bound="Cell")
+				_Row: type = Nullable["Row"]
+				Recursive = Union[Cell, list["Recursive"]]
+
+				class Row:
+					class Kind: ...
+				class Table(Generic[T]): ...
+			""")
+		}):
+			reader = ClassReader("classDiagramExample.Rows.Row")
+			for typeName, classes, missing in (
+				("int",                                  [],                            ()),
+				("Path",                                 [],                            ()),
+				("Nullable[enum.Enum]",                  [],                            ()),
+				("Cell",                                 ["Cells.Cell"],                ()),
+				("'Cell'",                               ["Cells.Cell"],                ()),
+				("Nullable['Cells.Cell']",               ["Cells.Cell"],                ()),
+				("Exported | None",                      ["Cells.Cell"],                ()),
+				("tuple[Cell, ...]",                     ["Cells.Cell"],                ()),
+				("dict[str, list[Cell]]",                ["Cells.Cell"],                ()),
+				("Table[Cell]",                          ["Rows.Table", "Cells.Cell"],  ()),
+				("Union[Table, Cells.Cell, Cell]",       ["Rows.Table", "Cells.Cell"],  ()),
+				("Any",                                  ["Cells.Cell", "Cells.Column"], ()),
+				("Recursive",                            ["Cells.Cell"],                ()),
+				("_Row",                                 ["Rows.Row"],                  ()),
+				("list[Self]",                           ["Rows.Row"],                  ()),
+				("Kind",                                 ["Rows.Row.Kind"],             ()),
+				("Row.Kind",                             ["Rows.Row.Kind"],             ()),
+				("T",                                    [],                            ()),
+				("Literal['Cell']",                      [],                            ()),
+				("Callable[[Cell], Table]",              [],                            ()),
+				("Annotated[Cell, 'Lost']",              ["Cells.Cell"],                ()),
+				("Union[Lost, 'a b', Row.Other, Cell]",  ["Cells.Cell"],                ("Lost", "a b", "Row.Other"))
+			):
+				with self.subTest(typeName=typeName):
+					readers, names = reader.FindTypes(typeName)
+
+					self.assertListEqual(
+						classes, [found.DottedName.removeprefix("classDiagramExample.") for found in readers]
+					)
+					self.assertTupleEqual(missing, names)
+
+	@testcase("Types as Python evaluates them")
+	def Types_Python(self) -> None:
+		"""
+		The classes found in an annotation are those Python's own evaluation returns.
+
+		Compares the types of the properties of each class in two modules of pyTooling with ``typing.get_type_hints``.
+		"""
+		def collect(annotation: Any) -> set[str]:
+			"""
+			Nested function for recursion.
+
+			:param annotation: The evaluated type.
+			:returns:          The names of pyTooling's classes in this type.
+			"""
+			names = set().union(*(collect(argument) for argument in get_args(annotation)))
+			cls =   get_origin(annotation) or annotation
+			if isinstance(cls, type) and cls.__module__.startswith("pyTooling."):
+				names.add(f"{cls.__module__}.{cls.__qualname__}")
+
+			return names
+
+		sources = ParsedSources()
+		count =   0
+		for moduleName in ("pyTooling.Table", "pyTooling.Graph"):
+			module = import_module(moduleName)
+			for className, cls in vars(module).items():
+				if not isinstance(cls, type) or cls.__module__ != moduleName or cls.__name__ != className:
+					continue
+
+				reader = ClassReader(f"{moduleName}.{className}", sources)
+				for member in reader.Read().Properties:
+					with self.subTest(className=className, member=member.Name):
+						getter =   getattr(cls, member.Name).fget
+						expected = collect(get_type_hints(getter)["return"])
+						readers, missing = reader.FindTypes(member.TypeName)
+
+						self.assertSetEqual(expected, {found.DottedName for found in readers})
+						self.assertTupleEqual((), missing)
+						count += len(expected)
+
+		self.assertGreaterEqual(count, 40)
+
+	@testcase("Files of the source")
+	def Sources(self) -> None:
+		"""
+		A file is read once, in the encoding it states.
+
+		Reads a class from a file with a byte order mark, and another class of the same file.
+		"""
+		with writePackage({"__init__.py": "\ufeff_TEXT = 'ä'\nclass A:\n\tx: 'ä'\nclass B: ...\n"}) as package:
+			sources = ParsedSources()
+			field =   ClassReader("classDiagramExample.A", sources).Read().Fields[0]
+			(package / "__init__.py").write_text("", encoding="utf-8")
+			_ =       ClassReader("classDiagramExample.B", sources)
+
+			self.assertEqual("'ä'", field.TypeName)
+			self.assertTupleEqual((package / "__init__.py", ), sources.Files)
 
 	@testcase("Inherited members")
 	def Inherited(self) -> None:
@@ -378,6 +516,124 @@ class Model(Testcase):
 				self.assertIs(kind, classInterface.Kind)
 				self.assertEqual(isAbstract, classInterface.IsAbstract)
 
+	def _References(self, classes: tuple[ClassInterface, ...]) -> list[tuple[str, str, list[str]]]:
+		"""
+		Return the references of classes.
+
+		:param classes: The classes.
+		:returns:       Per field and property referring to a class: the names of its class, of itself, and of the classes.
+		"""
+		return [
+			(classInterface.Name, member.Name, [referred.Name for referred in member.References])
+			for classInterface in classes
+			for member in (*classInterface.Fields, *classInterface.Properties) if len(member.References) > 0
+		]
+
+	@testcase("Several classes")
+	def Several(self) -> None:
+		"""
+		A field or property refers to a class, which was read, too, and to no other one.
+
+		Reads classes of :mod:`pyTooling.Table`, and compares their references.
+		"""
+		reader =  ClassGraphReader()
+		classes = reader.Read(("pyTooling.Table.RowGroup", "pyTooling.Table.Row", "pyTooling.Table.RowGroup"))
+
+		self.assertListEqual(["RowGroup", "Row"], [classInterface.Name for classInterface in classes])
+		self.assertListEqual([
+			("RowGroup", "_rows",   ["Row"]),
+			("RowGroup", "Rows",    ["Row"]),
+			("Row",      "_parent", ["RowGroup"]),
+			("Row",      "Parent",  ["RowGroup"])
+		], self._References(classes))
+		self.assertTupleEqual((), reader.Problems)
+		self.assertListEqual(["Table"], [file.parent.name for file in reader.SourceFiles])
+
+	@testcase("Classes up to a distance")
+	def Depth(self) -> None:
+		"""
+		The classes are read, which are referred to up to the given distance.
+
+		Reads :class:`pyTooling.Table.Table` with an increasing distance, with and without inherited members.
+		"""
+		selection = MemberSelection(exclude=("Parent", "Root", "Column*", "*Alignment", "Kind"))
+		for depth, inherited, names in (
+			(0, True,  ["Table"]),
+			(1, True,  ["Table", "RowGroup", "Row"]),
+			(2, True,  ["Table", "RowGroup", "Row", "Cell"]),
+			(9, True,  ["Table", "RowGroup", "Row", "Cell"]),
+			(9, False, ["Table", "RowGroup", "Row"])
+		):
+			with self.subTest(depth=depth, inherited=inherited):
+				classes = ClassGraphReader(selection, inherited).Read(("pyTooling.Table.Table", ), depth)
+
+				self.assertListEqual(names, [classInterface.Name for classInterface in classes])
+
+	@testcase("Excluded classes")
+	def Excluded(self) -> None:
+		"""
+		An excluded class isn't added, neither are classes only it refers to. A named class is read in any case.
+
+		Reads :class:`pyTooling.Table.RowGroup` and the classes up to a distance of 2.
+		"""
+		selection = MemberSelection(exclude=("Parent", "Root", "*Alignment"))
+		for exclude, names in (
+			(None,                                    ["RowGroup", "Row", "GroupKind", "Cell"]),
+			(("GroupKind", ),                         ["RowGroup", "Row", "Cell"]),
+			(("pyTooling.Table.GroupKind", "C?ll"),   ["RowGroup", "Row"]),
+			(("Row", ),                               ["RowGroup", "GroupKind"]),
+			(("Group", "Table.Cell"),                 ["RowGroup", "Row", "GroupKind", "Cell"]),
+			(("pyTooling.Table.*", ),                 ["RowGroup"])
+		):
+			with self.subTest(exclude=exclude):
+				classes = ClassGraphReader(selection, True).Read(("pyTooling.Table.RowGroup", ), 2, exclude)
+
+				self.assertListEqual(names, [classInterface.Name for classInterface in classes])
+
+	@testcase("Missing classes")
+	def Problems(self) -> None:
+		"""
+		A type, which isn't found, is named, if it can be one of the classes, or if it leads to a further class.
+
+		Reads a class with types and a base class, whose modules don't exist.
+		"""
+		with writePackage({"__init__.py": "", "Tables.py": dedent("""\
+			from .Unknown import Lost, Row as Other, Root
+
+			class Table(Root):
+				a: Lost
+				b: Nullable["Row"]
+		"""), "Rows.py": "class Row:\n\tc: Table\n"}):
+			base = "Base class 'Root' of class 'Table' isn't found. Its members are missing."
+			lost = "Type 'Lost' of member 'a' of class 'Table' isn't found. It has no edge."
+			row =  "Type 'Row' of member 'b' of class 'Table' isn't found. It has no edge."
+			cell = "Type 'Table' of member 'c' of class 'Row' isn't found. It has no edge."
+			null = "Type 'Nullable' of member 'b' of class 'Table' isn't found. It has no edge."
+			for names, depth, exclude, inherited, problems in (
+				(("Tables.Table", ),            0, None,                 False, ()),
+				(("Tables.Table", ),            0, None,                 True,  (base, )),
+				(("Tables.Table", "Rows.Row"),  0, None,                 False, (row, cell)),
+				(("Tables.Table", ),            1, None,                 False, (lost, null, row)),
+				(("Tables.Table", ),            1, ("Lost", "Nullable"), False, (row, ))
+			):
+				with self.subTest(names=names, depth=depth, exclude=exclude, inherited=inherited):
+					reader = ClassGraphReader(None, inherited)
+					_ =      reader.Read([f"classDiagramExample.{name}" for name in names], depth, exclude)
+
+					self.assertTupleEqual(problems, reader.Problems)
+
+	@testcase("Reading again")
+	def Again(self) -> None:
+		"""A reader returns the same classes again, and neither references nor base classes are doubled."""
+		reader =  ClassGraphReader(None, True)
+		classes = reader.Read(("pyTooling.Table.RowGroup", ), 1)
+
+		self.assertTupleEqual(classes, reader.Read(("pyTooling.Table.RowGroup", ), 1))
+		self.assertTupleEqual((classes[1], ), classes[0].Fields[0].References)
+		self.assertListEqual(
+			["BaseGroup", "Base", "KeyValuePairsMixin"], [ancestor.Name for ancestor in classes[0].Ancestors]
+		)
+
 	@testcase("Parameter checks")
 	def Checks(self) -> None:
 		"""A wrong parameter raises an exception naming it."""
@@ -412,6 +668,33 @@ class Model(Testcase):
 			(lambda: ClassInterface("a").AddAncestor(None),    ValueError, "Parameter 'ancestor' is None."),
 			(lambda: ClassInterface("a").AddAncestor("a"),     TypeError,
 			 "Parameter 'ancestor' is not of type 'ClassInterface'."),
+			(lambda: FieldMember("a").AddReference(None),      ValueError, "Parameter 'referredClass' is None."),
+			(lambda: PropertyMember("a").AddReference("b"),    TypeError,
+			 "Parameter 'referredClass' is not of type 'ClassInterface'."),
+			(lambda: ClassReader("pyTooling.URI.Host", 1),     TypeError,
+			 "Parameter 'sources' is not of type 'ParsedSources'."),
+			(lambda: ClassReader("pyTooling.URI.Host").FindTypes(None), ValueError, "Parameter 'typeName' is None."),
+			(lambda: ClassReader("pyTooling.URI.Host").FindTypes(1), TypeError, "Parameter 'typeName' is not of type 'str'."),
+			(lambda: ParsedSources().Read(None),               ValueError, "Parameter 'sourceFile' is None."),
+			(lambda: ParsedSources().Read("a.py"),             TypeError,  "Parameter 'sourceFile' is not of type 'Path'."),
+			(lambda: ClassGraphReader(1),                      TypeError,
+			 "Parameter 'selection' is not of type 'MemberSelection'."),
+			(lambda: ClassGraphReader(None, None),             ValueError, "Parameter 'inherited' is None."),
+			(lambda: ClassGraphReader(None, 1),                TypeError,  "Parameter 'inherited' is not of type 'bool'."),
+			(lambda: ClassGraphReader().Read(None),            ValueError, "Parameter 'dottedNames' is None."),
+			(lambda: ClassGraphReader().Read("a"),             TypeError,
+			 "Parameter 'dottedNames' is a string, not an iterable of names."),
+			(lambda: ClassGraphReader().Read(1),               TypeError,  "Parameter 'dottedNames' is not iterable."),
+			(lambda: ClassGraphReader().Read((), None),        ValueError, "Parameter 'depth' is None."),
+			(lambda: ClassGraphReader().Read((), "1"),         TypeError,  "Parameter 'depth' is not of type 'int'."),
+			(lambda: ClassGraphReader().Read((), -1),          ValueError, "Parameter 'depth' is negative."),
+			(lambda: ClassGraphReader().Read((), 0, "a"),      TypeError,
+			 "Parameter 'exclude' is a string, not an iterable of names."),
+			(lambda: ClassGraphReader().Read((), 0, 1),        TypeError,  "Parameter 'exclude' is not iterable."),
+			(lambda: createClassGraph(None),                   ValueError, "Parameter 'classes' is None."),
+			(lambda: createClassGraph(1),                      TypeError,  "Parameter 'classes' is not iterable."),
+			(lambda: createClassGraph((1, )),                  TypeError,
+			 "Parameter 'classInterface' is not of type 'ClassInterface'."),
 			(lambda: MemberSelection(fields=None),             ValueError, "Parameter 'fields' is None."),
 			(lambda: MemberSelection(variables=1),             TypeError,
 			 "Parameter 'variables' is not of type 'Visibility'."),
@@ -474,7 +757,7 @@ class Box(Testcase):
 		selection = MemberSelection(fields=Visibility.Friend)
 		box =       ClassBox(host, selection, 30)
 
-		self.assertIs(host, box.Class)
+		self.assertIs(host, box.Type)
 		self.assertIs(selection, box.Selection)
 		self.assertEqual("Host", box.Name)
 		self.assertEqual("«abstract class»", box.Kind)
@@ -520,6 +803,88 @@ class Box(Testcase):
 		self.assertTrue(self._Texts(box)[1][1].endswith(" …"))
 		self.assertLess(len(self._Texts(box)[1][1]), 50)
 		self.assertTupleEqual((), ClassBox(ClassInterface("Empty")).Compartments)
+
+
+@testsuite("Graph of classes")
+class Graphs(Testcase):
+	"""The graph of several classes, filled without reading Python code."""
+
+	@staticmethod
+	def _Classes() -> tuple[ClassInterface, ClassInterface]:
+		"""
+		Return two records: a node with a color and a link to the next node, and the color.
+
+		:returns: A 2-tuple consisting of:
+
+		          * The record of the node.
+		          * The record of the color.
+		"""
+		node =  ClassInterface("node")
+		color = ClassInterface("color")
+		link =  FieldMember("following", "node_pointer")
+		paint = FieldMember("colors", "color_vector(0 to 3)")
+		link.AddReference(node)
+		paint.AddReference(color)
+		paint.AddReference(color)
+		node.AddMember(link)
+		node.AddMember(paint)
+		color.AddMember(FieldMember("red", "natural"))
+
+		return node, color
+
+	@testcase("Vertices and edges")
+	def Graph(self) -> None:
+		"""A shown field has an edge to the class it refers to; a reference to its own class has none."""
+		node, color = self._Classes()
+		graph =       createClassGraph((node, color, node), MemberSelection(fields=Visibility.Public))
+
+		self.assertTupleEqual((color, ), node.Fields[1].References)
+		self.assertListEqual([node, color], [vertex.ID for vertex in graph.IterateVertices()])
+		self.assertListEqual(
+			[(node, 1, color)], [(edge.Source.ID, edge.Value, edge.Destination.ID) for edge in graph.IterateEdges()]
+		)
+		box = graph.GetVertexByID(node).Value
+		self.assertListEqual([(node, ), (color, )], [row.Types for row in box.References])
+		self.assertListEqual(["following", "colors"], [row.Cells[0].Text for row in box.References])
+
+	@testcase("Hidden members")
+	def Hidden(self) -> None:
+		"""A member, which isn't shown, has no edge."""
+		self.assertEqual(0, createClassGraph(self._Classes()).EdgeCount)
+
+	@testcase("Field and property")
+	def FieldAndProperty(self) -> None:
+		"""If a field and its property are shown, a reference of both starts at the field, also if it's inherited."""
+		base =  ClassInterface("Base")
+		table = ClassInterface("Table")
+		row =   ClassInterface("Row")
+		cell =  ClassInterface("Cell")
+		for owner, member, references in (
+			(base,  FieldMember("_header_cell", "Cell"),           (cell, )),
+			(table, FieldMember("_rows", "list[Row]"),             (row, )),
+			(table, FieldMember("_parent", "Table"),               (table, )),
+			(table, PropertyMember("Rows", "tuple[Row, Cell]"),    (row, cell)),
+			(table, PropertyMember("LastRow", "Row"),              (row, )),
+			(table, PropertyMember("Parent", "Table"),             (table, )),
+			(table, PropertyMember("HeaderCell", "Cell"),          (cell, ))
+		):
+			for reference in references:
+				member.AddReference(reference)
+
+			owner.AddMember(member)
+
+		table.AddAncestor(base)
+		for fields, expected in (
+			(Visibility.Friend, [
+				("_rows", (row, )), ("_parent", (table, )), ("Rows", (cell, )), ("LastRow", (row, )), ("_header_cell", (cell, ))
+			]),
+			(Visibility.Nothing, [
+				("Rows", (row, cell)), ("LastRow", (row, )), ("Parent", (table, )), ("HeaderCell", (cell, ))
+			])
+		):
+			with self.subTest(fields=fields):
+				box = ClassBox(table, MemberSelection(fields=fields))
+				self.assertListEqual(expected, [(reference.Cells[0].Text, reference.Types) for reference in box.References])
 
 
 @testsuite("Options of the directive")
@@ -608,6 +973,109 @@ class Rendering(Project):
 		self.assertIn("<figure", html)
 		self.assertNotIn('class="pytooling-zoom', html)
 
+	def _Build(self, directive: str) -> list[str]:
+		"""
+		Build a page with a directive, and return the texts of its drawing.
+
+		:param directive: The directive with its options and content.
+		:returns:         The texts.
+		"""
+		self._build(f"Index\n#####\n\n{directive}")
+
+		return findall(r"<text[^>]*>([^<]*)</text>", self._html("index"))
+
+	@testcase("Several classes")
+	def Several(self) -> None:
+		"""
+		The classes are named by the argument, the content, or both, and the page depends on the source files.
+
+		Builds a page per way to name two classes, and compares the names of the drawn classes.
+		"""
+		for directive in (
+			".. class-diagram::\n\n   pyTooling.Table.RowGroup\n   pyTooling.Table.Row\n",
+			".. class-diagram::\n   :module: pyTooling.Table\n\n   RowGroup\n\n   Row\n",
+			".. class-diagram:: RowGroup\n   :module: pyTooling.Table\n\n   Row\n",
+			".. class-diagram:: Table.RowGroup\n   :module: pyTooling\n   :direction: left-to-right\n\n   Table.Row\n"
+		):
+			with self.subTest(directive=directive):
+				texts = self._Build(directive)
+
+				self.assertListEqual([], self._warningLines())
+				self.assertIn("RowGroup", texts)
+				self.assertIn("BaseWithCells", texts)
+				self.assertEqual(2, texts.count("«class»"))
+				self.assertIn("Diagram of classes RowGroup, Row", self._html("index"))
+
+	@testcase("Direction")
+	def Direction(self) -> None:
+		"""The classes are below each other by default, and beside each other by option or configuration."""
+		def size() -> tuple[float, float]:
+			"""
+			Nested function reading the size of the drawing.
+
+			:returns: A 2-tuple consisting of:
+
+			          * The width.
+			          * The height.
+			"""
+			sizes = findall(r'<svg[^>]*viewBox="0 0 ([\d.]+) ([\d.]+)"', self._html("index"))
+			return tuple(float(value) for value in sizes[0])
+
+		directive = ".. class-diagram::\n   :module: pyTooling.Table\n{0}\n   RowGroup\n   Row\n"
+		self._Build(directive.format(""))
+		width, height = size()
+		self._Build(directive.format("   :direction: left-to-right\n"))
+		wide, low =     size()
+
+		self.assertGreater(wide, width)
+		self.assertLess(low, height)
+
+		self._build(
+			f"Index\n#####\n\n{directive.format('')}", pyTooling_ClassDiagram={"direction": "left-to-right"}
+		)
+		self.assertTupleEqual((wide, low), size())
+
+	@testcase("Depth")
+	def Depth(self) -> None:
+		"""Further classes are added up to a distance."""
+		options = "   :exclude-members: Parent, Root, *Alignment\n   :depth:"
+		self.assertEqual(2, self._Build(f".. class-diagram:: pyTooling.Table.RowGroup\n{options} 1\n").count("«class»"))
+		self.assertEqual(1, self._Build(f".. class-diagram:: pyTooling.Table.RowGroup\n{options} 0\n").count("«class»"))
+
+		options += " 1\n   :exclude: Row\n"
+		self.assertEqual(1, self._Build(f".. class-diagram:: pyTooling.Table.RowGroup\n{options}").count("«class»"))
+
+	@testcase("No class")
+	def Several_None(self) -> None:
+		"""A directive naming no class is an error at its line."""
+		self._build("Index\n#####\n\n.. class-diagram::\n   :depth: 1\n")
+
+		self.assertIn("index.rst:4: ERROR: class-diagram: No class is named.", self._warnings.getvalue())
+
+	@testcase("Missing type")
+	def Problems(self) -> None:
+		"""
+		A type, which can't be followed, is a warning at the directive's line, and the source files are dependencies.
+
+		Draws a class of a package, one of whose modules doesn't exist.
+		"""
+		with writePackage({
+			"__init__.py": "from .Rows import Row\n",
+			"Tables.py":   "from . import Row\nfrom .Lost import Lost\nclass Table:\n\trow: Row\n\tlost: Lost\n",
+			"Rows.py":     "class Row: ...\n"
+		}):
+			app = self._build(
+				"Index\n#####\n\n.. class-diagram:: classDiagramExample.Tables.Table\n   :fields:\n   :depth: 1\n"
+			)
+
+			self.assertIn(
+				"index.rst:4: WARNING: class-diagram: Type 'Lost' of member 'lost' of class 'Table' isn't found. It has "
+				"no edge.",
+				self._warnings.getvalue()
+			)
+			dependencies = {name for file in app.env.dependencies["index"] if (name := Path(file).name).endswith(".py")}
+			self.assertSetEqual({"__init__.py", "Tables.py", "Rows.py"}, dependencies)
+
 	@testcase("Defaults in the configuration")
 	def Configuration(self) -> None:
 		"""The configuration sets the defaults of the options, and an option of the directive has priority."""
@@ -616,7 +1084,7 @@ class Rendering(Project):
 		self.assertIn("_hostname", texts)
 		self.assertNotIn("Copy", texts)
 
-		texts = self._Texts("   :methods: public\n   :exclude: Unicode*\n", defaults)
+		texts = self._Texts("   :methods: public\n   :exclude-members: Unicode*\n", defaults)
 		self.assertIn("_hostname", texts)
 		self.assertIn("Copy", texts)
 		self.assertNotIn("__str__", texts)

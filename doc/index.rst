@@ -96,7 +96,7 @@ Roles and Directives
 :ref:`condensed-class <DIR/CondensedClass>`
   |rarr| A class' public interface as one code block, parsed from its source. Deprecated by ``class-diagram``.
 :ref:`class-diagram <DIR/ClassDiagram>`
-  |rarr| A class as a box like in UML, parsed from its source.
+  |rarr| Classes as boxes like in UML, and the references between them, parsed from their source.
 :ref:`dependency-table <DIR/DependencyTable>`
   |rarr| A project's dependencies with versions and licenses, from its requirements files and the package index.
 :ref:`jsonschema-graph <DIR/JSONSchemaGraph>`
