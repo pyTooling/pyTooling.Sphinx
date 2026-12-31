@@ -180,15 +180,21 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 			for keyword in definition.keywords
 		)
 		if "dataclass" in decorators:
-			return ClassKind.DataType
+			return ClassKind.DataClass
 		elif isMixin or definition.name.endswith("Mixin"):
 			return ClassKind.Mixin
 		elif any(base in cls._ENUMERATION_BASES for base in bases):
 			return ClassKind.Enumeration
-		elif any(base.endswith(("Error", "Exception", "Warning")) for base in bases):
-			return ClassKind.Exception
+		elif not any(base.endswith(("Error", "Exception", "Warning")) for base in bases):
+			return ClassKind.Class
 
-		return ClassKind.Class
+		names = (definition.name, *bases)
+		if any(name.endswith("CriticalWarning") for name in names):
+			return ClassKind.CriticalWarning
+		elif any(name.endswith("Warning") for name in names):
+			return ClassKind.Warning
+
+		return ClassKind.Exception
 
 	def _ReadVariable(self, statement: AST, isDataClass: bool) -> Nullable[Variable]:
 		"""

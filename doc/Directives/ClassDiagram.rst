@@ -37,14 +37,17 @@ This is how the example renders:
 Reading a Box
 *************
 
-* The **header** shows the name, and what the class is: ``class``, ``dataType``, ``mixin``, ``enumeration`` or
-  ``exception``. A ``dataclass`` is a ``dataType``. The name of an abstract class is in italics.
+* The **header** shows the name, and what the class is: ``class``, ``dataclass``, ``mixin``, ``enumeration``,
+  ``exception``, ``warning`` or ``critical warning``, each with a color. The name of an abstract class is in italics.
 * The row ``extends`` names the **base classes**. Class keywords and decorators aren't drawn.
 * A **field** and a **class variable** have their type and value. An enumeration has values instead of class variables.
 * A **property** is ``read-only``, or ``read/write``, if it has a setter.
 * A **method** has its signature without ``self`` or ``cls``. If a signature has more characters than option ``:width:``
   allows, it's written as ``(…)``, and each parameter has a row of its own. At the right side, a method is marked as
   ``classmethod``, ``staticmethod`` or ``abstract``.
+
+An exception or warning is recognized by the names of the class and its base classes, which end with ``Error``,
+``Exception``, ``Warning`` or ``CriticalWarning``. The latter two are the base classes of :mod:`pyTooling.Warning`.
 
 A field is an annotated name without a value in the body of the class. In a ``dataclass``, it can have a value. A field,
 which is only assigned in a method, isn't found.

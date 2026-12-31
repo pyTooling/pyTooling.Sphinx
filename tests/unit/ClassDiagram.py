@@ -156,7 +156,7 @@ class Model(Testcase):
 		"""In a dataclass, an annotated name with a value is a field, but no class variable."""
 		point = readClass("@dataclass(frozen=True)\nclass Point:\n\tx: int\n\ty: int = 0\n\tCOUNT: ClassVar[int] = 2\n")
 
-		self.assertIs(ClassKind.DataType, point.Kind)
+		self.assertIs(ClassKind.DataClass, point.Kind)
 		self.assertListEqual([("x", None), ("y", "0")], [(field.Name, field.Value) for field in point.Fields])
 		self.assertListEqual(["COUNT"], [variable.Name for variable in point.Variables])
 
@@ -244,19 +244,25 @@ class Model(Testcase):
 
 	@testcase("Kinds of classes")
 	def Kinds(self) -> None:
-		"""A class is a mixin, an enumeration or an exception by its keyword, its name and its base classes."""
+		"""The kind of a class follows from its decorator, its keyword, its name and its base classes."""
 		for source, kind, isAbstract in (
-			("class A: ...",                                ClassKind.Class,       False),
-			("@abstractclass\nclass A: ...",                ClassKind.Class,       True),
-			("class A(B, mixin=True): ...",                 ClassKind.Mixin,       False),
-			("class A(B, mixin=False): ...",                ClassKind.Class,       False),
-			("class NameMixin: ...",                        ClassKind.Mixin,       False),
-			("class A(Enum): ...",                          ClassKind.Enumeration, False),
-			("class A(enum.IntFlag): ...",                  ClassKind.Enumeration, False),
-			("class A(ToolingException, KeyError): ...",    ClassKind.Exception,   False),
-			("class A(CriticalWarning): ...",               ClassKind.Exception,   False),
-			("@dataclass\nclass A(B): ...",                 ClassKind.DataType,    False),
-			("@dataclass(slots=True)\nclass A: ...",        ClassKind.DataType,    False)
+			("class A: ...",                                 ClassKind.Class,           False),
+			("@abstractclass\nclass A: ...",                 ClassKind.Class,           True),
+			("class A(B, mixin=True): ...",                  ClassKind.Mixin,           False),
+			("class A(B, mixin=False): ...",                 ClassKind.Class,           False),
+			("class NameMixin: ...",                         ClassKind.Mixin,           False),
+			("class A(Enum): ...",                           ClassKind.Enumeration,     False),
+			("class A(enum.IntFlag): ...",                   ClassKind.Enumeration,     False),
+			("class A(ToolingException, KeyError): ...",     ClassKind.Exception,       False),
+			("class AError(BWarningError): ...",             ClassKind.Exception,       False),
+			("class A(Warning): ...",                        ClassKind.Warning,         False),
+			("class AWarning(B, ModelWarning): ...",         ClassKind.Warning,         False),
+			("class Warning(BaseException): ...",            ClassKind.Warning,         False),
+			("class A(CriticalWarning): ...",                ClassKind.CriticalWarning, False),
+			("class AWarning(B, ModelCriticalWarning): ...", ClassKind.CriticalWarning, False),
+			("class EarlyWarning(System): ...",              ClassKind.Class,           False),
+			("@dataclass\nclass A(B): ...",                  ClassKind.DataClass,       False),
+			("@dataclass(slots=True)\nclass A: ...",         ClassKind.DataClass,       False)
 		):
 			with self.subTest(source=source):
 				classInterface = readClass(source)

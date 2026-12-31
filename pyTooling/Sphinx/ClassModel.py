@@ -64,11 +64,13 @@ from pyTooling.MetaClasses import ExtendedType
 class ClassKind(StringEnum):
 	"""What a class is. A member's value is the name in the header of a box."""
 
-	Class =       "class"        #: Any other class.
-	DataType =    "dataType"     #: A class storing data, like a structure or record.
-	Mixin =       "mixin"        #: A class, which adds a feature to other classes.
-	Enumeration = "enumeration"  #: A class listing its values.
-	Exception =   "exception"    #: An exception or a warning.
+	Class =           "class"             #: Any other class.
+	DataClass =       "dataclass"         #: A class storing data.
+	Mixin =           "mixin"             #: A class, which adds a feature to other classes.
+	Enumeration =     "enumeration"       #: A class listing its values.
+	Exception =       "exception"         #: An exception, which is raised for an error.
+	Warning =         "warning"           #: A warning, which can be ignored.
+	CriticalWarning = "critical warning"  #: A warning, which must be handled.
 
 
 @export

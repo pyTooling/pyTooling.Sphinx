@@ -71,11 +71,13 @@ class ClassBox(StructureBox):
 		Font(SCHEMA_FONT.Family, SCHEMA_FONT.Size, fontStyle=FontStyle.Italic), Fill(RGBAColor(118, 118, 118))
 	)  #: The word in front of the base classes.
 	_HEADER_FILLS:  ClassVar[dict[ClassKind, Fill]] = {
-		ClassKind.Class:       Fill(RGBAColor(0, 114, 178, 0.25)),
-		ClassKind.DataType:    Fill(RGBAColor(0, 158, 115, 0.25)),
-		ClassKind.Mixin:       Fill(RGBAColor(204, 121, 167, 0.35)),
-		ClassKind.Enumeration: Fill(RGBAColor(86, 180, 233, 0.35)),
-		ClassKind.Exception:   Fill(RGBAColor(230, 159, 0, 0.35))
+		ClassKind.Class:           Fill(RGBAColor(0, 114, 178, 0.25)),
+		ClassKind.DataClass:       Fill(RGBAColor(0, 158, 115, 0.25)),
+		ClassKind.Mixin:           Fill(RGBAColor(204, 121, 167, 0.35)),
+		ClassKind.Enumeration:     Fill(RGBAColor(86, 180, 233, 0.35)),
+		ClassKind.Exception:       Fill(RGBAColor(213, 94, 0, 0.35)),
+		ClassKind.Warning:         Fill(RGBAColor(240, 228, 66, 0.35)),
+		ClassKind.CriticalWarning: Fill(RGBAColor(230, 159, 0, 0.35))
 	}  #: Color of a box' header, by the kind of the class.
 	_MAXIMUM_VALUE: ClassVar[int] = 40  #: Largest number of characters of a value.
 
