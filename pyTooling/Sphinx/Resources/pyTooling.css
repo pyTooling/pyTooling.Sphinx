@@ -91,6 +91,7 @@
   --pyTooling-zoom-border:              1px solid #c8ccd4;
   --pyTooling-zoom-background:          #fff;
   --pyTooling-zoom-bar-background:      #f0f2f6;
+  --pyTooling-zoom-legend-background:   #fcfcfc;
   --pyTooling-zoom-sticky-background:   #e8edf7;
   --pyTooling-zoom-button-size:         28px;
   --pyTooling-zoom-button-color:        #404040;
@@ -1401,7 +1402,19 @@ div.pytooling-zoom.is-fitting table:not(.no-sticky-header) > thead > tr > * {
 div.pytooling-zoom.is-fitting table.sticky-footer > tbody:last-child > tr:last-child {
   position: sticky;
   z-index: 1;
+  bottom: var(--pyTooling-zoom-legend-height, 0px);
+}
+/* So does the legend below the table, as long as the table is in the window. */
+div.report-table-with-legend > div.pytooling-zoom.is-fitting + p,
+div.report-table-with-legend > div.pytooling-zoom.is-whole:not(.is-full-size) + p {
+  position: sticky;
+  z-index: 1;
   bottom: 0;
+  padding: 4px 0;
+  background: var(--pyTooling-zoom-legend-background);
+}
+div.report-table-with-legend > div.pytooling-zoom.is-whole {
+  margin-bottom: 0;
 }
 div.pytooling-zoom[data-automatic][data-movement="limited"].is-active > div.pytooling-zoom-view
 > div.pytooling-zoom-content {

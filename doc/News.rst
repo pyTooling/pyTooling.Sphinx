@@ -37,7 +37,8 @@ Version 1.x (2026)
      another height.
    * The summary tables of :rst:dir:`report:unittest-summary`, :rst:dir:`report:code-coverage` and
      :rst:dir:`report:doc-coverage` have a zoom box only, if they are wider than the page. The box is as high as the
-     table. With and without a box, header and sum stay in the window, while the page scrolls.
+     table. With and without a box, header, sum and the legend below the table stay in the window, while the page
+     scrolls.
    * The button for full size is in the upper right corner of a zoom box, the scale beside the buttons.
    * Options with a boolean value accept ``on`` and ``off``, too, e.g. ``:ordered:`` of :rst:dir:`abbreviations`.
    * Directive :rst:dir:`condensed-class` is deprecated: :rst:dir:`class-diagram` replaces it. It will be removed in

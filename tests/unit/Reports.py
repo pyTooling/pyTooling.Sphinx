@@ -523,6 +523,11 @@ class UnittestLegend(ReportProject):
 		self.assertIn('<span class="report-unittest-legend-item">❓ unknown</span></p>', html)
 		self.assertEqual(len(UnittestSummary._LEGEND), html.count('class="report-unittest-legend-item"'))
 		self.assertLess(html.index('class="report-unittest-table'), html.index('class="report-unittest-legend'))
+		self.assertRegex(
+			html,
+			r'(?s)<div class="report-table-with-legend docutils container">\s*<div class="pytooling-zoom".*'
+			r'</div>\s*<p class="report-unittest-legend report-unittest-legend-bottom">.*?</p>\s*</div>'
+		)
 
 	@testcase("Above the table")
 	def Top(self) -> None:

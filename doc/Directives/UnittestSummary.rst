@@ -234,6 +234,9 @@ A status is shown by a symbol, the same for a testsuite and a testcase. The lege
 with its status; option :rst:dir:`report:unittest-summary:legend` draws it above the table instead, or leaves it out,
 e.g. when the page explains the symbols once for several tables.
 
+In HTML, the legend below a long table stays at the lower edge of the window together with the table's last row, while
+the page scrolls through the table.
+
 .. list-table::
    :header-rows: 1
    :widths: 10 90
