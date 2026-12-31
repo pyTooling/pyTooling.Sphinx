@@ -31,6 +31,8 @@ Version 1.x (2026)
    * A row of :rst:dir:`shields`, which is wider than the page, is continued in the next line in LaTeX, too. Its last
      badges were cut off.
    * Sphinx' search finds the names in the diagrams of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph`.
+   * A source file of more than about 1000 lines in a coverage report doesn't stop LaTeX anymore: its listing is
+     divided into blocks, which share a frame.
 
 .. topic:: :gh:`v1.5.0 - 30.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.5.0>`
 

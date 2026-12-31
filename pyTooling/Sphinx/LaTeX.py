@@ -50,7 +50,7 @@ from pyTooling.Sphinx.Node     import COVERAGE_STATES, DOCUMENTATION_STATES, Cov
 __all__ = [
 	"translateLandscape", "translateCoverageListing", "translateDocCoverageListing",
 	"translateTaskListCheckbox", "translateLineBreak", "translateDrawing", "COVERAGE_MARKERS",
-	"DOCUMENTATION_MARKERS", "TAB_WIDTH"
+	"DOCUMENTATION_MARKERS", "TAB_WIDTH", "LISTING_BLOCK_SIZE"
 ]
 
 COVERAGE_MARKERS = {
@@ -73,6 +73,9 @@ DOCUMENTATION_MARKERS = {
 
 TAB_WIDTH = 4
 """Number of columns a tab advances to, as LaTeX doesn't expand tabs in a listing."""
+
+LISTING_BLOCK_SIZE = 200
+"""Number of lines written into one block of a listing, as LaTeX limits the height of a block."""
 
 
 @export
@@ -144,6 +147,9 @@ def writeListing(
 	Write a listing in LaTeX: a line with the file's path and a legend of the markers, then a ``sphinxVerbatim``
 	environment of the lines.
 
+	More than :data:`LISTING_BLOCK_SIZE` lines are divided into blocks, as Sphinx does with a long code block: Sphinx'
+	environments ``sphinxLongVerbatimFirst``, ``sphinxLongVerbatimMiddle`` and ``sphinxLongVerbatimLast`` share a frame.
+
 	:param translator: The LaTeX translator writing the document.
 	:param node:       The listing, whose attribute ``path`` holds the file's path.
 	:param lines:      The lines, each written as LaTeX.
@@ -157,9 +163,20 @@ def writeListing(
 	translator.body.append(
 		f"\n\\par\\noindent\\sphinxcode{{{translator.encode(node['path'])}}}\\hfill{{}}{{\\small{{}}{legend}}}\\par\n"
 	)
-	translator.body.append("\n\\begin{sphinxVerbatim}[commandchars=\\\\\\{\\}]\n")
-	translator.body.append("\n".join(lines))
-	translator.body.append("\n\\end{sphinxVerbatim}\n")
+
+	blocks = [lines[first:first + LISTING_BLOCK_SIZE] for first in range(0, len(lines), LISTING_BLOCK_SIZE)]
+	if len(blocks) > 1:
+		middle =       ["sphinxLongVerbatimMiddle"] * (len(blocks) - 2)
+		environments = ["sphinxLongVerbatimFirst", *middle, "sphinxLongVerbatimLast"]
+		translator.body.append("\n\\def\\sphinxverbatimfirstnumber{1}%")
+	else:
+		blocks =       [lines]
+		environments = ["sphinxVerbatim"]
+
+	for environment, block in zip(environments, blocks):
+		translator.body.append(f"\n\\begin{{{environment}}}[commandchars=\\\\\\{{\\}}]\n")
+		translator.body.append("\n".join(block))
+		translator.body.append(f"\n\\end{{{environment}}}\n")
 
 
 @export
