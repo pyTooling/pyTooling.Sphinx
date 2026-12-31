@@ -1417,12 +1417,18 @@ div.pytooling-zoom-tools > * {
   flex: none;
   margin-top: 8px;
 }
+div.pytooling-zoom-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
 div.pytooling-zoom-buttons {
   display: grid;
   grid-template-columns: repeat(3, var(--pyTooling-zoom-button-size));
   gap: 3px;
 }
-div.pytooling-zoom-tools > button,
+div.pytooling-zoom-side > button,
 div.pytooling-zoom-buttons > button {
   box-sizing: border-box;
   width: var(--pyTooling-zoom-button-size);
@@ -1434,7 +1440,7 @@ div.pytooling-zoom-buttons > button {
   color: var(--pyTooling-zoom-button-color);
   cursor: pointer;
 }
-div.pytooling-zoom-tools > button > svg,
+div.pytooling-zoom-side > button > svg,
 div.pytooling-zoom-buttons > button > svg {
   display: block;
   width: 100%;
@@ -1444,7 +1450,7 @@ div.pytooling-zoom-tools button[aria-expanded="true"],
 div.pytooling-zoom-buttons > button[aria-pressed="true"] {
   background: var(--pyTooling-zoom-pressed-background);
 }
-div.pytooling-zoom-tools > button:hover,
+div.pytooling-zoom-side > button:hover,
 div.pytooling-zoom-buttons > button:hover {
   background: var(--pyTooling-zoom-hover-background);
 }
@@ -1494,14 +1500,13 @@ div.pytooling-zoom-help > p {
 }
 
 div.pytooling-zoom-scale {
-  position: absolute;
-  z-index: 1;
-  right: 8px;
-  bottom: 4px;
   padding: 0 4px;
+  border-radius: 4px;
   background: var(--pyTooling-zoom-button-background);
   color: var(--pyTooling-zoom-button-color);
   font-size: 80%;
+  line-height: var(--pyTooling-zoom-button-size);
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -1533,7 +1538,6 @@ div.pytooling-zoom[data-movement="limited"] div.pytooling-zoom-buttons {
   background: var(--pyTooling-zoom-bar-background);
 }
 div.pytooling-zoom[data-movement="limited"] div.pytooling-zoom-buttons > div.pytooling-zoom-scale {
-  position: static;
   order: -1;
   margin-right: auto;
   background: none;
@@ -1610,17 +1614,26 @@ div.pytooling-zoom[data-movement="limited"] div.pytooling-zoom-buttons > div.pyt
   background-color: inherit !important;
 }
 
-div.pytooling-zoom-overview {
+/* The overview is at the lower edge of the box, or of the window, while the reader scrolls through a high box. It never
+   leaves the layer, which covers the box. */
+div.pytooling-zoom-layer {
   position: absolute;
   z-index: 2;
-  right: 8px;
-  bottom: 28px;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+div.pytooling-zoom-overview {
+  position: sticky;
+  bottom: 8px;
+  margin: 8px;
+  pointer-events: auto;
   border: var(--pyTooling-zoom-button-border);
   background: var(--pyTooling-zoom-background);
   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
-}
-div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-overview {
-  bottom: 8px;
 }
 div.pytooling-zoom-overview[hidden] {
   display: none;
@@ -1689,7 +1702,6 @@ div.pytooling-zoom.is-full-size > div.pytooling-zoom-view {
 /* On paper, the content is written as without the script. */
 @media print {
   div.pytooling-zoom-tools,
-  div.pytooling-zoom-scale,
   div.pytooling-zoom-overview {
     display: none !important;
   }

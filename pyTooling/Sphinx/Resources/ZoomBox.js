@@ -50,10 +50,8 @@
   const OVERVIEW_MINIMUM_WIDTH = 80;
   const OVERVIEW_PART =          0.6;
 
-  /* Distance of the overview from the view's edges in pixels, as in the stylesheet. The scale of a free content is
-     below the overview. */
+  /* Distance of the overview from the view's edges in pixels, as in the stylesheet. */
   const OVERVIEW_MARGIN = 8;
-  const OVERVIEW_BOTTOM = 28;
 
   /* The paths of the buttons' icons, in a box of 24 by 24. */
   const ICONS = {
@@ -334,6 +332,7 @@
       this.overviewWidth = null;   /* Width of the overview set by the reader. */
       this.overviewX =     0;      /* Offset of the overview from the bottom right corner, set by the reader. */
       this.overviewY =     0;
+      this.shownOverviewY = 0;     /* The vertical offset, which the overview has on the page. */
       this.fitted =        null;   /* 'columns' or 'rows', while the content is fitted to the view. */
       this.pointers =      new Map();
       this.dragged =       0;
@@ -410,13 +409,16 @@
         this.buttons[name] = button;
       }
 
-      /* The help button of a free content is beside the block of the other buttons. */
+      /* The help button and the scale of a free content are beside the block of the other buttons. */
+      let side = this.bar;
       if (!this.isLimited) {
-        this.bar.before(this.buttons.help);
+        side = createElement("div", "pytooling-zoom-side", this.tools);
+        side.append(this.buttons.help);
+        this.bar.before(side);
       }
 
       this.buttons.help.setAttribute("aria-expanded", false);
-      this.scaleLabel = createElement("div", "pytooling-zoom-scale", this.isLimited ? this.bar : this.element);
+      this.scaleLabel = createElement("div", "pytooling-zoom-scale", side);
     }
 
     addHelp() {
@@ -438,7 +440,8 @@
     }
 
     addOverview() {
-      this.overview = createElement("div", "pytooling-zoom-overview", this.element);
+      const layer = createElement("div", "pytooling-zoom-layer", this.element);
+      this.overview = createElement("div", "pytooling-zoom-overview", layer);
       this.overview.setAttribute("aria-hidden", "true");
       this.title =             createElement("div", "pytooling-zoom-overview-title", this.overview);
       this.title.textContent = "Overview";
@@ -858,8 +861,7 @@
     showOverview() {
       const ratio =   this.height / this.width;
       const above =   this.isLimited ? 0 : 2 * OVERVIEW_MARGIN + this.bar.offsetHeight;  /* Buttons above the view. */
-      const below =   this.isLimited ? OVERVIEW_MARGIN : OVERVIEW_BOTTOM;
-      const room =    this.viewHeight - above - below - this.title.offsetHeight;
+      const room =    this.viewHeight - above - OVERVIEW_MARGIN - this.title.offsetHeight;
       const largest = Math.min(this.viewWidth * OVERVIEW_PART, this.viewHeight * OVERVIEW_PART / ratio, room / ratio);
       const wished =  this.overviewWidth ?? Math.min(OVERVIEW_WIDTH, OVERVIEW_HEIGHT / ratio);
       const width =   Math.min(Math.max(wished, OVERVIEW_MINIMUM_WIDTH), largest);
@@ -869,12 +871,17 @@
       this.map.style.height =     `${width * ratio}px`;
       this.copy.style.transform = `scale(${this.mapScale})`;
 
-      /* The overview stays in the view. */
+      /* While the lower edge of the box is below the window, the overview is at the window's edge. */
+      const lowerEdge = this.element.getBoundingClientRect().bottom - OVERVIEW_MARGIN;
+      const raised =    Math.max(0, lowerEdge - this.overview.getBoundingClientRect().bottom + this.shownOverviewY);
+
+      /* It stays in the view, when the reader moves it. */
       const highestX = this.viewWidth - this.overview.offsetWidth - 2 * OVERVIEW_MARGIN;
-      const highestY = this.viewHeight - this.overview.offsetHeight - OVERVIEW_MARGIN - below;
+      const highestY = this.viewHeight - this.overview.offsetHeight - 2 * OVERVIEW_MARGIN - raised;
       this.overviewX = limit(this.overviewX, -Math.max(highestX, 0), 0);
       this.overviewY = limit(this.overviewY, -Math.max(highestY, 0), 0);
       this.overview.style.transform = `translate(${this.overviewX}px, ${this.overviewY}px)`;
+      this.shownOverviewY = this.overviewY;
 
       const frameScale = this.mapScale / this.scale;
       this.frame.style.left =   `${-this.x * frameScale}px`;

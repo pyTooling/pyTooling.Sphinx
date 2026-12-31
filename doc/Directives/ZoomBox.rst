@@ -123,7 +123,7 @@ Zooming and Moving
      - :kbd:`?`, back: :kbd:`Esc`
 
 * The keys work, while the box has the focus: after a click into it, or by :kbd:`Tab`.
-* If the box is higher than the window, the buttons stay in the window, while the page scrolls.
+* If the box is higher than the window, the buttons and the overview stay in the window, while the page scrolls.
 * On a page, the wheel and a single finger scroll the page, also above a box.
 * The overview is shown, while a part of the content is outside of the box, until the reader hides it. Its button is
   highlighted, while the overview is shown.

@@ -27,8 +27,9 @@ Version 1.x (2026)
    .. rubric:: Changes
 
    * The zoom box of a diagram is as high as the diagram in the width of the page. It was at most 480 pixels high. The
-     buttons stay in the window, while the page scrolls through a high box. Option ``:height:`` sets another height.
-   * The button for full size is in the upper right corner of a zoom box, the scale in the lower right one.
+     buttons and the overview stay in the window, while the page scrolls through a high box. Option ``:height:`` sets
+     another height.
+   * The button for full size is in the upper right corner of a zoom box, the scale beside the buttons.
    * Options with a boolean value accept ``on`` and ``off``, too, e.g. ``:ordered:`` of :rst:dir:`abbreviations`.
    * Directive :rst:dir:`condensed-class` is deprecated: :rst:dir:`class-diagram` replaces it. It will be removed in
      v2.0.0.
