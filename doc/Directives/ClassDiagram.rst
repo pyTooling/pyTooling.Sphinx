@@ -9,7 +9,8 @@ class-diagram
       :columns: 6
 
       The ``class-diagram`` directive draws a class as a box like in UML: its base classes, fields, class variables,
-      properties and methods.
+      properties and methods. Several classes are :ref:`one diagram <DIR/ClassDiagram/Several>`, in which edges connect
+      a field or property with the class it refers to.
 
       **The source is parsed, not imported.** Annotations appear as they are written - ``Nullable[str]``, not the
       ``Optional[str]`` an import resolves it to - and members appear in the order of the file. The file becomes a
@@ -113,6 +114,114 @@ methods:
 their names, whatever the other options state. ``:exclude:`` has priority.
 
 
+.. _DIR/ClassDiagram/Several:
+
+Several Classes
+***************
+
+The content of the directive names further classes, one per line. ``:module:`` is a common beginning of the names.
+
+.. code-block:: ReST
+
+   .. class-diagram::
+      :module:    pyTooling.Table
+      :methods:   none
+      :inherited:
+      :exclude:   Parent, Root, Value, *Alignment
+      :caption:   The way from a table to its cells.
+
+      Table
+      RowGroup
+      Row
+      Cell
+
+.. class-diagram::
+   :module:    pyTooling.Table
+   :methods:   none
+   :inherited:
+   :exclude:   Parent, Root, Value, *Alignment
+   :caption:   The way from a table to its cells.
+
+   Table
+   RowGroup
+   Row
+   Cell
+
+An **edge** starts at the row of a field or property, and ends at the class, which is its type. These rules apply:
+
+* Each class named in the type has an edge, if the diagram shows it: ``Row`` in ``Nullable[Row]``, ``tuple[Row, ...]``,
+  ``dict[str, Row]`` or ``Row | None``. An alias of a type, a quoted name and ``Self`` are followed, too.
+* The parameters and the result of a ``Callable`` have no edge, neither has a type variable.
+* A row referring to its own class has a loop.
+* Only a shown member has an edge. By default, the edges start at the properties. If the fields are shown, too, a field
+  and its property have an edge each.
+* A base class has no edge. The row ``extends`` names it. Use :rst:dir:`inheritance-diagram` to draw the hierarchy.
+
+In the example, ``Cells`` is a property of the base class of ``Row``. So the edge to ``Cell`` needs option
+:ref:`:inherited: <DIR/ClassDiagram/Inherited>`. ``Parent`` and ``Root`` are references back to a row group or table.
+``:exclude:`` leaves them out, which removes their edges, too.
+
+``:direction:`` states the direction, in which the edges point. For a class storing data, the fields can replace the
+properties:
+
+.. code-block:: ReST
+
+   .. class-diagram::
+      :module:     pyTooling.Table
+      :fields:     friend
+      :properties: none
+      :methods:    none
+      :inherited:
+      :exclude:    _parent, _root, _value, _dict, *Alignment
+      :direction:  left-to-right
+
+      RowGroup
+      Row
+      Cell
+
+.. class-diagram::
+   :module:     pyTooling.Table
+   :fields:     friend
+   :properties: none
+   :methods:    none
+   :inherited:
+   :exclude:    _parent, _root, _value, _dict, *Alignment
+   :direction:  left-to-right
+
+   RowGroup
+   Row
+   Cell
+
+
+.. _DIR/ClassDiagram/Depth:
+
+Classes up to a Distance
+========================
+
+``:depth:`` adds the classes, which the shown fields and properties refer to. ``1`` adds the classes, which the named
+classes refer to. ``2`` adds the classes, which these refer to, too.
+
+.. code-block:: ReST
+
+   .. class-diagram:: pyTooling.Table.RowGroup
+      :depth:     2
+      :methods:   none
+      :inherited:
+      :exclude:   Parent, Root, Value, *Alignment
+
+.. class-diagram:: pyTooling.Table.RowGroup
+   :depth:     2
+   :methods:   none
+   :inherited:
+   :exclude:   Parent, Root, Value, *Alignment
+
+Built-in classes and the ones of Python's standard library are never added. An excluded member isn't followed. So
+``:exclude:`` keeps a diagram small, e.g. without references back to a parent.
+
+A class is found through the imports of the module. If a type isn't found, and its edge or its class can be missing in
+the diagram, a warning names it. Its type is ``pyTooling.class_diagram`` for :confval:`suppress_warnings`.
+
+
 .. _DIR/ClassDiagram/Inherited:
 
 Inherited Members
@@ -158,8 +267,8 @@ An option of a directive replaces the default.
      "exclude": "_abc_*"
    }
 
-Each option can have a default except ``:caption:``, ``:alt:`` and ``:no-zoom-box:``. An unknown option or a wrong value
-ends the build.
+Each option can have a default except ``:module:``, ``:caption:``, ``:alt:`` and ``:no-zoom-box:``. An unknown option or
+a wrong value ends the build.
 
 
 .. _DIR/ClassDiagram/Reference:
@@ -169,8 +278,24 @@ Directive Reference
 
 .. rst:directive:: .. class-diagram:: <name of a class with its module>
 
-   Draws the class. The longest prefix of the name that is a module is the module; the rest is the class, and may name a
-   class nested in a class.
+   Draws the class named by the argument, and the classes named in the content, one per line. The argument is optional,
+   if the content names a class. A class named again is drawn once.
+
+   The longest prefix of a name that is a module is the module; the rest is the class, and may name a class nested in a
+   class.
+
+   .. rst:directive:option:: module: <name>
+
+      A common beginning of all names, e.g. ``pyTooling.Table`` for ``Row`` and ``Cell``.
+
+   .. rst:directive:option:: depth: <number>
+
+      Adds the classes, which the shown fields and properties refer to, up to this :ref:`distance
+      <DIR/ClassDiagram/Depth>`. Default: ``0``, only the named classes.
+
+   .. rst:directive:option:: direction: top-to-bottom | bottom-to-top | left-to-right | right-to-left
+
+      The direction, in which the edges point. Default: ``top-to-bottom``.
 
    .. rst:directive:option:: fields: <visibilities>
 
@@ -217,7 +342,7 @@ Directive Reference
 
    .. rst:directive:option:: alt: <text>
 
-      The alternative text of the diagram. Default: ``Diagram of class`` and the class' name.
+      The alternative text of the diagram. Default: ``Diagram of class`` or ``Diagram of classes``, and the given names.
 
    .. rst:directive:option:: format: auto | vector | raster | svg | png
 

@@ -19,6 +19,9 @@ Version 1.x (2026)
      their defaults (:ref:`DIR/ClassDiagram`).
    * Option ``:inherited:`` of :rst:dir:`class-diagram` adds the members of the base classes, with a compartment per
      class (:ref:`DIR/ClassDiagram/Inherited`).
+   * :rst:dir:`class-diagram` draws several classes, with an edge from a field or property to the class it refers to.
+     The content names the classes, and option ``:depth:`` adds the classes these refer to
+     (:ref:`DIR/ClassDiagram/Several`).
 
    .. rubric:: Changes
 

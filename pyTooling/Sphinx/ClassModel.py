@@ -42,6 +42,16 @@ doesn't depend on Python, so it can be filled from a record or structure of anot
    host.AddMember(PropertyMember("Port", "Nullable[int]"))
    host.AddMember(MethodMember("Copy", returnType="Host"))
 
+A field and a property know the classes their type refers to (:class:`ReferenceMixin`), from which a diagram of several
+classes gets its edges:
+
+.. code-block:: python
+
+   url =   ClassInterface("URL")
+   field = FieldMember("_host", "Nullable[Host]")
+   field.AddReference(host)
+   url.AddMember(field)
+
 .. seealso::
 
    :mod:`pyTooling.Sphinx.ClassReader`
@@ -259,12 +269,71 @@ class Variable(BaseMember):
 
 
 @export
-class FieldMember(Variable):
-	"""A field, which each object of the class has."""
+class ReferenceMixin(metaclass=ExtendedType, mixin=True):
+	"""
+	Mixin-class for members, whose type can refer to classes.
+
+	The type is a class itself, or it contains objects of classes, like a list. A diagram has an
+	edge from the member to each of these classes, if it shows them.
+	"""
+
+	_references: list[ClassInterface]  #: The classes the member's type refers to.
+
+	def __init__(self) -> None:
+		"""Initializes a member referring to no class."""
+		self._references = []
+
+	@readonly
+	def References(self) -> tuple[ClassInterface, ...]:
+		"""
+		Read-only property to return the classes the member's type refers to (:attr:`_references`).
+
+		:returns: A tuple containing the classes, in the order they were added.
+		"""
+		return tuple(self._references)
+
+	def AddReference(self, referredClass: ClassInterface) -> None:
+		"""
+		Add a class the member's type refers to. A class added again is ignored.
+
+		:param referredClass: The class, which can be the class of the member, too.
+		:raises ValueError:   If parameter 'referredClass' is None.
+		:raises TypeError:    If parameter 'referredClass' is not of type :class:`ClassInterface`.
+		"""
+		if referredClass is None:
+			raise ValueError("Parameter 'referredClass' is None.")
+		elif not isinstance(referredClass, ClassInterface):
+			ex = TypeError("Parameter 'referredClass' is not of type 'ClassInterface'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(referredClass)}'.")
+			raise ex
+
+		if referredClass not in self._references:
+			self._references.append(referredClass)
 
 
 @export
-class PropertyMember(BaseMember):
+class FieldMember(Variable, ReferenceMixin):
+	"""A field, which each object of the class has."""
+
+	def __init__(self, name: str, typeName: Nullable[str] = None, value: Nullable[str] = None) -> None:
+		"""
+		Initializes a field.
+
+		:param name:        Name of the field.
+		:param typeName:    Optional, the field's type. Default: ``None``, no type.
+		:param value:       Optional, the field's default value. Default: ``None``, no value.
+		:raises ValueError: If parameter 'name' is None.
+		:raises TypeError:  If parameter 'name' is not of type :class:`str`.
+		:raises ValueError: If parameter 'name' is empty.
+		:raises TypeError:  If parameter 'typeName' is not of type :class:`str`.
+		:raises TypeError:  If parameter 'value' is not of type :class:`str`.
+		"""
+		super().__init__(name, typeName, value)
+		ReferenceMixin.__init__(self)
+
+
+@export
+class PropertyMember(BaseMember, ReferenceMixin):
 	"""A property of a class."""
 
 	_isReadOnly: bool  #: ``True``, if the property has no setter.
@@ -284,6 +353,7 @@ class PropertyMember(BaseMember):
 		:raises TypeError:  If parameter 'isReadOnly' is not of type :class:`bool`.
 		"""
 		super().__init__(name, typeName)
+		ReferenceMixin.__init__(self)
 
 		if isReadOnly is None:
 			raise ValueError("Parameter 'isReadOnly' is None.")

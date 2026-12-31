@@ -66,7 +66,7 @@ document of every project. This extension declares them once:
 * the **directives**:
 
   * :rst:dir:`condensed-class` - renders a class' public interface from its source;
-  * :rst:dir:`class-diagram` - draws a class as a box like in UML;
+  * :rst:dir:`class-diagram` - draws classes as boxes like in UML, and the references between them;
   * :rst:dir:`dependency-table` - renders a project's dependencies from its requirements files, which
     :file:`conf.py` declares under ``pyTooling_Dependency_Requirements``;
   * :rst:dir:`jsonschema-graph` - draws the types of a JSON schema as boxes with their members, connected by edges.
