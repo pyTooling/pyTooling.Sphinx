@@ -42,8 +42,8 @@ from typing                          import Any, Optional as Nullable
 
 from pyTooling.Testing               import Testcase, testsuite, testcase
 
-from pyTooling.Sphinx                import SphinxExtensionError
-from pyTooling.Sphinx.ClassDiagram   import parseInherited, parseMethodKinds, parseNames, parseVisibility
+from pyTooling.Sphinx                import SphinxExtensionError, parseBoolean
+from pyTooling.Sphinx.ClassDiagram   import parseMethodKinds, parseNames, parseVisibility
 from pyTooling.Sphinx.ClassDrawing   import ClassBox
 from pyTooling.Sphinx.ClassModel     import BaseMember, ClassInterface, ClassKind, FieldMember, MemberSelection, \
                                             MethodKind, MethodMember, PropertyMember, Variable, Visibility
@@ -534,20 +534,25 @@ class Options(Testcase):
 		self.assertListEqual([MethodKind.Class, MethodKind.Static], parseMethodKinds("classmethod, staticmethod"))
 		self.assertListEqual(["_*", "Name"], parseNames("_*, Name,"))
 
-		for value, inherited in (
+		for value, expected in (
 			(None,    True),
 			("Yes",   True),
 			("true",  True),
+			("on",    True),
 			("no",    False),
-			("false", False)
+			("false", False),
+			("Off",   False)
 		):
 			with self.subTest(value=value):
-				self.assertIs(inherited, parseInherited(value))
+				self.assertIs(expected, parseBoolean(value))
 
 		with self.assertRaises(ValueError) as context:
-			_ = parseInherited("maybe")
+			_ = parseBoolean("maybe")
 
-		self.assertEqual("'maybe' is not supported for a boolean value (yes/true, no/false).", str(context.exception))
+		self.assertEqual(
+			"'maybe' not supported for a boolean value (yes/true/on, no/false/off).",
+			str(context.exception)
+		)
 
 		for converter in (parseMethodKinds, parseNames):
 			with self.subTest(converter=converter.__name__):

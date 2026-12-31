@@ -22,6 +22,7 @@ Version 1.x (2026)
 
    .. rubric:: Changes
 
+   * Options with a boolean value accept ``on`` and ``off``, too, e.g. ``:ordered:`` of :rst:dir:`abbreviations`.
    * Directive :rst:dir:`condensed-class` is deprecated: :rst:dir:`class-diagram` replaces it. It will be removed in
      v2.0.0.
 

@@ -350,6 +350,23 @@ def stripAndNormalize(option: str) -> str:
 
 
 @export
+def parseBoolean(option: Nullable[str]) -> bool:
+	"""
+	Option converter reading a boolean value.
+
+	:param option:      The option's value as it was written; ``None`` if the option has no value.
+	:returns:           ``True`` for ``yes``, ``true``, ``on`` or no value; ``False`` for ``no``, ``false`` or ``off``.
+	:raises ValueError: If the option has another value.
+	"""
+	if option is None or (value := stripAndNormalize(option)) in ("", "yes", "true", "on"):
+		return True
+	elif value in ("no", "false", "off"):
+		return False
+
+	raise ValueError(f"'{option}' not supported for a boolean value (yes/true/on, no/false/off).")
+
+
+@export
 class BaseDirective(ObjectDescription[str]):
 	"""
 	Base-class for a directive, offering typed option access and table construction.
@@ -371,13 +388,13 @@ class BaseDirective(ObjectDescription[str]):
 
 	def _ParseBooleanOption(self, optionName: str, default: Nullable[bool] = None) -> bool:
 		"""
-		Read an option written as ``yes``/``true`` or ``no``/``false``.
+		Read an option written as ``yes``/``true``/``on`` or ``no``/``false``/``off``.
 
 		:param optionName:             Name of the option to read.
 		:param default:                Optional, the value to return when the option wasn't given.
 		:returns:                      The option's value.
 		:raises SphinxExtensionError:  If the option wasn't given and has no default.
-		:raises SphinxExtensionError:  If the option's value is neither of the two accepted spellings.
+		:raises SphinxExtensionError:  If the option's value is none of the accepted spellings.
 		"""
 		try:
 			option = self.options[optionName]
@@ -389,14 +406,10 @@ class BaseDirective(ObjectDescription[str]):
 				f"{self.directiveName}: Required option '{optionName}' not found for directive."
 			) from cause
 
-		if option in ("yes", "true"):
-			return True
-		elif option in ("no", "false"):
-			return False
-
-		raise SphinxExtensionError(
-			f"{self.directiveName}::{optionName}: '{option}' not supported for a boolean value (yes/true, no/false)."
-		)
+		try:
+			return parseBoolean(option)
+		except ValueError as cause:
+			raise SphinxExtensionError(f"{self.directiveName}::{optionName}: {cause}") from cause
 
 	def _ParseStringOption(self, optionName: str, default: Nullable[str] = None, regexp: str = "\\w+") -> str:
 		"""

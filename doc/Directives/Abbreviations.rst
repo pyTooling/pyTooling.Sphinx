@@ -229,7 +229,7 @@ A mistake in the list is reported on the page, where the list would be, and in t
    abbreviations: Abbreviation 'FSM' has an unknown field ':short:'.
    abbreviations: Abbreviation 'FSM' states field ':long:' twice.
    abbreviations: Field ':long:' of abbreviation 'FSM' isn't a single paragraph.
-   abbreviations::ordered: 'maybe' not supported for a boolean value (yes/true, no/false).
+   abbreviations::ordered: 'maybe' not supported for a boolean value (yes/true/on, no/false/off).
 
 A reference to an abbreviation that isn't listed, or an abbreviation listed twice, is reported as a warning:
 

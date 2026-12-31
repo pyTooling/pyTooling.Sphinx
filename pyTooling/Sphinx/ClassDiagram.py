@@ -67,7 +67,7 @@ from sphinx.util.logging           import getLogger
 
 from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
 from pyTooling.Decorators          import export
-from pyTooling.Sphinx              import BaseDirective, SphinxExtensionError, strip
+from pyTooling.Sphinx              import BaseDirective, SphinxExtensionError, parseBoolean, strip
 from pyTooling.Sphinx.ClassDrawing import ClassBox
 from pyTooling.Sphinx.ClassModel   import MemberSelection, MethodKind, Visibility
 from pyTooling.Sphinx.ClassReader  import ClassReader
@@ -123,23 +123,6 @@ def parseNames(option: Nullable[str]) -> list[str]:
 
 
 @export
-def parseInherited(option: Nullable[str]) -> bool:
-	"""
-	Option converter reading whether inherited members are shown.
-
-	:param option:      The option's value as it was written; ``None`` if the option has no value.
-	:returns:           ``True`` for ``yes``, ``true`` or no value; ``False`` for ``no`` or ``false``.
-	:raises ValueError: If the option has another value.
-	"""
-	if option is None or (value := option.strip().lower()) in ("", "yes", "true"):
-		return True
-	elif value in ("no", "false"):
-		return False
-
-	raise ValueError(f"'{option}' is not supported for a boolean value (yes/true, no/false).")
-
-
-@export
 class ClassDiagram(BaseDirective):
 	"""
 	The ``class-diagram`` directive: a class, drawn as a box.
@@ -171,7 +154,7 @@ class ClassDiagram(BaseDirective):
 		"properties":      parseVisibility,
 		"methods":         parseVisibility,
 		"method-kinds":    parseMethodKinds,
-		"inherited":       parseInherited,
+		"inherited":       parseBoolean,
 		"include":         parseNames,
 		"exclude":         parseNames,
 		"width":           directives.positive_int,
