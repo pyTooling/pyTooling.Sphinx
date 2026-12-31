@@ -32,14 +32,18 @@
 Unit tests for :mod:`pyTooling.Sphinx.ClassDiagram`: the model of a class, reading it, its box, and the directive.
 """
 from ast                             import parse
+from importlib                       import import_module, invalidate_caches
+from pathlib                         import Path
 from re                              import findall
+from sys                             import path as sys_path
+from tempfile                        import TemporaryDirectory
 from textwrap                        import dedent
 from typing                          import Any, Optional as Nullable
 
 from pyTooling.Testing               import Testcase, testsuite, testcase
 
 from pyTooling.Sphinx                import SphinxExtensionError
-from pyTooling.Sphinx.ClassDiagram   import parseMethodKinds, parseNames, parseVisibility
+from pyTooling.Sphinx.ClassDiagram   import parseInherited, parseMethodKinds, parseNames, parseVisibility
 from pyTooling.Sphinx.ClassDrawing   import ClassBox
 from pyTooling.Sphinx.ClassModel     import BaseMember, ClassInterface, ClassKind, FieldMember, MemberSelection, \
                                             MethodKind, MethodMember, PropertyMember, Variable, Visibility
@@ -242,6 +246,98 @@ class Model(Testcase):
 
 				self.assertEqual(message, str(context.exception))
 
+	@testcase("Order of the base classes")
+	def Ancestors(self) -> None:
+		"""The base classes are found in the order Python looks for a member."""
+		for moduleName, className in (
+			("pyTooling.URI",                   "Host"),
+			("pyTooling.Table",                 "Row"),
+			("pyTooling.Graph",                 "Vertex"),
+			("pyTooling.Sphinx.ClassDiagram",   "ClassDiagram"),
+			("pyTooling.Graph.Layout",          "PortSide")
+		):
+			with self.subTest(className=className):
+				ancestors, missing = ClassReader(f"{moduleName}.{className}").FindAncestors()
+				expected =           [
+					f"{base.__module__}.{base.__qualname__}"
+					for base in getattr(import_module(moduleName), className).__mro__[1:]
+					if base.__module__ not in ("builtins", "enum", "typing")
+				]
+
+				self.assertListEqual(expected, [ancestor.DottedName for ancestor in ancestors])
+				self.assertTupleEqual((), missing)
+
+	@testcase("Finding base classes")
+	def Ancestors_Imports(self) -> None:
+		"""
+		A base class is found through each form of an import, and a missing one is named.
+
+		Writes a package, whose classes import their base classes in different ways.
+		"""
+		with TemporaryDirectory() as directory:
+			package = Path(directory) / "classDiagramExample"
+			package.mkdir()
+			for fileName, source in (
+				("__init__.py", "from .Base import Root as Base\n"),
+				("Base.py",     "class Root:\n\tclass Inner: ...\n"),
+				("Derived.py",  dedent("""\
+					import classDiagramExample
+					import classDiagramExample.Base as module
+					from classDiagramExample import Base as Renamed
+					from . import Base
+					from .Unknown import Lost
+
+					class A(Renamed): ...
+					class B(module.Root): ...
+					class C(classDiagramExample.Base.Root): ...
+					class D(Base.Root.Inner, dict): ...
+					class E(Lost, create(), A): ...
+					class F(F): ...
+				"""))
+			):
+				(package / fileName).write_text(source, encoding="utf-8")
+
+			sys_path.insert(0, directory)
+			invalidate_caches()
+			try:
+				for name, ancestors, missing in (
+					("A", ["Base.Root"],              ()),
+					("B", ["Base.Root"],              ()),
+					("C", ["Base.Root"],              ()),
+					("D", ["Base.Root.Inner"],        ()),
+					("E", ["Derived.A", "Base.Root"], ("Lost", "create()")),
+					("F", [],                         ("F", ))
+				):
+					with self.subTest(name=name):
+						readers, names = ClassReader(f"classDiagramExample.Derived.{name}").FindAncestors()
+
+						self.assertListEqual(
+							ancestors, [reader.DottedName.removeprefix("classDiagramExample.") for reader in readers]
+						)
+						self.assertTupleEqual(missing, names)
+			finally:
+				sys_path.remove(directory)
+
+	@testcase("Inherited members")
+	def Inherited(self) -> None:
+		"""A member is inherited from the first class having it, if it's neither overridden nor private."""
+		derived = readClass("class A(B):\n\tx: int\n\tdef F(self): ...\n")
+		first =   readClass("class B(C):\n\ty: int\n\t__z: int\n\tdef F(self): ...\n\tdef G(self): ...\n")
+		second =  readClass("class C:\n\tx: int\n\tdef G(self): ...\n\t@property\n\tdef H(self): ...\n")
+		derived.AddAncestor(first)
+		derived.AddAncestor(second)
+
+		self.assertTupleEqual((first, second), derived.Ancestors)
+		inherited = derived.InheritedMembers()
+		self.assertListEqual(["y", "G"], [member.Name for member in inherited[first]])
+		self.assertListEqual(["H"], [member.Name for member in inherited[second]])
+
+		box = ClassBox(derived)
+		self.assertListEqual(
+			[None, "methods", "inherited from B", "inherited from C"],
+			[compartment.Headline for compartment in box.Compartments]
+		)
+
 	@testcase("Kinds of classes")
 	def Kinds(self) -> None:
 		"""The kind of a class follows from its decorator, its keyword, its name and its base classes."""
@@ -301,6 +397,9 @@ class Model(Testcase):
 			(lambda: ClassInterface("a").AddMember(None),      ValueError, "Parameter 'member' is None."),
 			(lambda: ClassInterface("a").AddMember(1),         TypeError,
 			 "Parameter 'member' is not of type 'FieldMember', 'Variable', 'PropertyMember' or 'MethodMember'."),
+			(lambda: ClassInterface("a").AddAncestor(None),    ValueError, "Parameter 'ancestor' is None."),
+			(lambda: ClassInterface("a").AddAncestor("a"),     TypeError,
+			 "Parameter 'ancestor' is not of type 'ClassInterface'."),
 			(lambda: MemberSelection(fields=None),             ValueError, "Parameter 'fields' is None."),
 			(lambda: MemberSelection(variables=1),             TypeError,
 			 "Parameter 'variables' is not of type 'Visibility'."),
@@ -423,6 +522,21 @@ class Options(Testcase):
 		self.assertListEqual([MethodKind.Class, MethodKind.Static], parseMethodKinds("classmethod, staticmethod"))
 		self.assertListEqual(["_*", "Name"], parseNames("_*, Name,"))
 
+		for value, inherited in (
+			(None,    True),
+			("Yes",   True),
+			("true",  True),
+			("no",    False),
+			("false", False)
+		):
+			with self.subTest(value=value):
+				self.assertIs(inherited, parseInherited(value))
+
+		with self.assertRaises(ValueError) as context:
+			_ = parseInherited("maybe")
+
+		self.assertEqual("'maybe' is not supported for a boolean value (yes/true, no/false).", str(context.exception))
+
 		for converter in (parseMethodKinds, parseNames):
 			with self.subTest(converter=converter.__name__):
 				with self.assertRaises(ValueError) as context:
@@ -490,6 +604,16 @@ class Rendering(Project):
 		self.assertIn("Copy", texts)
 		self.assertNotIn("__str__", texts)
 		self.assertNotIn("UnicodeHostname", texts)
+
+	@testcase("Inherited members")
+	def Inherited(self) -> None:
+		"""Inherited members are shown by the option or the configuration, and the option has priority."""
+		self.assertNotIn("inherited from Base", self._Texts())
+		self.assertIn("inherited from Base", self._Texts("   :fields: friend\n   :inherited:\n"))
+
+		defaults = {"inherited": "yes", "fields": "friend"}
+		self.assertIn("inherited from Base", self._Texts(defaults=defaults))
+		self.assertNotIn("inherited from Base", self._Texts("   :inherited: no\n", defaults))
 
 	@testcase("Wrong configuration")
 	def Configuration_Wrong(self) -> None:

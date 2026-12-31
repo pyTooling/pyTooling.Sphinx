@@ -63,6 +63,7 @@ from docutils.parsers.rst          import directives
 from sphinx.application            import Sphinx
 from sphinx.config                 import Config
 from sphinx.ext.graphviz           import figure_wrapper
+from sphinx.util.logging           import getLogger
 
 from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
 from pyTooling.Decorators          import export
@@ -122,6 +123,23 @@ def parseNames(option: Nullable[str]) -> list[str]:
 
 
 @export
+def parseInherited(option: Nullable[str]) -> bool:
+	"""
+	Option converter reading whether inherited members are shown.
+
+	:param option:      The option's value as it was written; ``None`` if the option has no value.
+	:returns:           ``True`` for ``yes``, ``true`` or no value; ``False`` for ``no`` or ``false``.
+	:raises ValueError: If the option has another value.
+	"""
+	if option is None or (value := option.strip().lower()) in ("", "yes", "true"):
+		return True
+	elif value in ("no", "false"):
+		return False
+
+	raise ValueError(f"'{option}' is not supported for a boolean value (yes/true, no/false).")
+
+
+@export
 class ClassDiagram(BaseDirective):
 	"""
 	The ``class-diagram`` directive: a class, drawn as a box.
@@ -130,7 +148,8 @@ class ClassDiagram(BaseDirective):
 
 	``:fields:``, ``:class-variables:``, ``:properties:`` and ``:methods:`` state the
 	:class:`~pyTooling.Sphinx.ClassModel.Visibility` of the members shown, and ``:method-kinds:`` the kinds of methods.
-	``:include:`` and ``:exclude:`` name members shown in any case, and never. ``:width:`` is the largest number of
+	``:inherited:`` adds the members of the base classes. ``:include:`` and ``:exclude:`` name members shown in any case,
+	and never. ``:width:`` is the largest number of
 	characters of a signature in one row.
 
 	``:caption:`` writes a caption below the drawing, ``:alt:`` is its alternative text, and ``:format:`` its
@@ -152,6 +171,7 @@ class ClassDiagram(BaseDirective):
 		"properties":      parseVisibility,
 		"methods":         parseVisibility,
 		"method-kinds":    parseMethodKinds,
+		"inherited":       parseInherited,
 		"include":         parseNames,
 		"exclude":         parseNames,
 		"width":           directives.positive_int,
@@ -193,11 +213,23 @@ class ClassDiagram(BaseDirective):
 			return [self.state.document.reporter.error(f"{self.directiveName}: {cause}", line=self.lineno)]
 
 		self.env.note_dependency(str(reader.SourceFile))
+		classInterface = reader.Read()
+		if options.get("inherited", False):
+			ancestors, missing = reader.FindAncestors()
+			for ancestor in ancestors:
+				self.env.note_dependency(str(ancestor.SourceFile))
+				classInterface.AddAncestor(ancestor.Read())
+
+			for name in missing:
+				getLogger(__name__).warning(
+					f"{self.directiveName}: Base class '{name}' isn't found. Its members are missing.",
+					location=self.get_location()
+				)
 
 		selection = MemberSelection(**{
 			parameter: options[option] for option, parameter in self._SELECTION.items() if option in options
 		})
-		box =       ClassBox(reader.Read(), selection, options.get("width", 60))
+		box =       ClassBox(classInterface, selection, options.get("width", 60))
 		canvas =    Canvas2D(YAxisDirection.Down)
 		canvas.AddChild(box.Draw())
 		drawing =   Drawing.FromCanvas(

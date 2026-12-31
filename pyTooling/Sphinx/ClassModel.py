@@ -540,6 +540,7 @@ class ClassInterface(BaseMember):
 	_variables:  list[Variable]        #: Class variables, likewise.
 	_properties: list[PropertyMember]  #: Properties, likewise.
 	_methods:    list[MethodMember]    #: Methods, likewise.
+	_ancestors:  list[ClassInterface]  #: Classes, whose members are inherited, in the order Python looks for a member.
 
 	def __init__(
 		self,
@@ -607,6 +608,7 @@ class ClassInterface(BaseMember):
 		self._variables =  []
 		self._properties = []
 		self._methods =    []
+		self._ancestors =  []
 
 	@readonly
 	def Kind(self) -> ClassKind:
@@ -671,6 +673,15 @@ class ClassInterface(BaseMember):
 		"""
 		return tuple(self._methods)
 
+	@readonly
+	def Ancestors(self) -> tuple[ClassInterface, ...]:
+		"""
+		Read-only property to return the classes, whose members are inherited (:attr:`_ancestors`).
+
+		:returns: A tuple containing the classes, in the order they were added.
+		"""
+		return tuple(self._ancestors)
+
 	def AddMember(self, member: Union[FieldMember, Variable, PropertyMember, MethodMember]) -> None:
 		"""
 		Add a field, a class variable, a property or a method.
@@ -694,3 +705,45 @@ class ClassInterface(BaseMember):
 			ex = TypeError("Parameter 'member' is not of type 'FieldMember', 'Variable', 'PropertyMember' or 'MethodMember'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(member)}'.")
 			raise ex
+
+	def AddAncestor(self, ancestor: ClassInterface) -> None:
+		"""
+		Add a class, whose members are inherited: a base class, or a base class of it.
+
+		The classes are added in the order, in which Python looks for a member.
+
+		:param ancestor:    The class.
+		:raises ValueError: If parameter 'ancestor' is None.
+		:raises TypeError:  If parameter 'ancestor' is not of type :class:`ClassInterface`.
+		"""
+		if ancestor is None:
+			raise ValueError("Parameter 'ancestor' is None.")
+		elif not isinstance(ancestor, ClassInterface):
+			ex = TypeError("Parameter 'ancestor' is not of type 'ClassInterface'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(ancestor)}'.")
+			raise ex
+
+		self._ancestors.append(ancestor)
+
+	def InheritedMembers(self) -> dict[ClassInterface, list[BaseMember]]:
+		"""
+		Return the members inherited from each ancestor.
+
+		Left out are members, which are overridden, and private ones, as Python binds their names to the class.
+
+		:returns: A dictionary of the ancestors. Its values are lists of fields, class variables, properties and methods.
+		"""
+		known =     {
+			member.Name for member in (*self._fields, *self._variables, *self._properties, *self._methods)
+		}
+		inherited = {}
+		for ancestor in self._ancestors:
+			members = [
+				member
+				for member in (*ancestor._fields, *ancestor._variables, *ancestor._properties, *ancestor._methods)
+				if member.Name not in known and member.Visibility is not Visibility.Private
+			]
+			known.update(member.Name for member in members)
+			inherited[ancestor] = members
+
+		return inherited

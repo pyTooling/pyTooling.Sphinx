@@ -17,6 +17,8 @@ Version 1.x (2026)
    * Directive :rst:dir:`class-diagram` draws a class as a box like in UML: base classes, fields, class variables,
      properties and methods. Options select the members shown, and ``pyTooling_ClassDiagram`` in :file:`conf.py` sets
      their defaults (:ref:`DIR/ClassDiagram`).
+   * Option ``:inherited:`` of :rst:dir:`class-diagram` adds the members of the base classes, with a compartment per
+     class (:ref:`DIR/ClassDiagram/Inherited`).
 
    .. rubric:: Changes
 

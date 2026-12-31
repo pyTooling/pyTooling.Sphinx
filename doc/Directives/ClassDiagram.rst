@@ -112,6 +112,34 @@ methods:
 their names, whatever the other options state. ``:exclude:`` has priority.
 
 
+.. _DIR/ClassDiagram/Inherited:
+
+Inherited Members
+*****************
+
+Option ``:inherited:`` adds the members of the base classes, and of the base classes of these. Each class has a
+compartment, in the order Python looks for a member. The options select inherited members, too.
+
+.. code-block:: ReST
+
+   .. class-diagram:: pyTooling.Table.Row
+      :methods:   none
+      :inherited:
+
+.. class-diagram:: pyTooling.Table.Row
+   :methods:   none
+   :inherited:
+
+Left out are:
+
+* overridden members,
+* private members (``__name``), as Python binds their names to the class,
+* members of built-in classes and of Python's standard library.
+
+A base class is found through the imports of the module. If it isn't found, a warning names it. The files of the base
+classes are dependencies of the page, too.
+
+
 .. _DIR/ClassDiagram/Configuration:
 
 Defaults for a Project
@@ -164,6 +192,11 @@ Directive Reference
 
       The kinds of the methods shown, separated by commas: ``instance``, ``classmethod`` or ``staticmethod``. Default:
       each kind.
+
+   .. rst:directive:option:: inherited: yes | no
+
+      Shows the :ref:`members of the base classes <DIR/ClassDiagram/Inherited>`. Without a value, it's ``yes``. Default:
+      ``no``.
 
    .. rst:directive:option:: include: <names>
 
