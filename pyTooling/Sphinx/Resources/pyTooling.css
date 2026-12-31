@@ -45,6 +45,7 @@
   --pyTooling-copy-hover-color:   #06f;
   --pyTooling-copy-success-color: #093;
   --pyTooling-copy-failure-color: #c00;
+  --pyTooling-copy-background:    #fff;
 
   --pyTooling-abbreviation-underline:  1px dotted;
   --pyTooling-abbreviation-background: #fff;
@@ -412,9 +413,50 @@ button.pytooling-copy.copy-failed {
   color: var(--pyTooling-copy-failure-color);
 }
 
-/* The status message a screen reader announces after a click: present, but not drawn. */
-span.pytooling-copy-status {
+/* The button of a snippet is close to it. */
+code + button.pytooling-copy {
+  margin-left: 0;
+}
+
+/* The button of a code block is in its upper right corner, while the block is hovered or the button has the keyboard
+   focus. */
+div.highlight:has(> button.pytooling-copy-code) {
+  position: relative;
+}
+button.pytooling-copy-code {
   position: absolute;
+  top: 0.3em;
+  right: 0.3em;
+  margin: 0;
+  padding: 0.3em;
+  border: 1px solid currentColor;
+  background: var(--pyTooling-copy-background);
+  font-size: 14px;
+  opacity: 0;
+}
+div.highlight:hover > button.pytooling-copy-code,
+button.pytooling-copy-code:focus-visible,
+button.pytooling-copy-code.copied,
+button.pytooling-copy-code.copy-failed {
+  opacity: 1;
+}
+@media (hover: none) {
+  button.pytooling-copy-code {
+    opacity: 1;
+  }
+}
+@media print {
+  button.pytooling-copy {
+    display: none;
+  }
+}
+
+/* The status message a screen reader announces after a click: present, but not drawn. So is the text, which is copied
+   on a page without HTTPS. */
+textarea.pytooling-copy-status,
+span.pytooling-copy-status {
+  position: fixed;
+  top: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;

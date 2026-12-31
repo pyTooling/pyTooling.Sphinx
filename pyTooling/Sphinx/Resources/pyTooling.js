@@ -1,9 +1,10 @@
 /* Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany
    SPDX-License-Identifier: Apache-2.0 */
 
-/* Script of pyTooling.Sphinx: the copy buttons of the 'unicode-table' directive.
+/* Script of pyTooling.Sphinx: the copy buttons of the 'copy' role, the 'unicode-table' directive and the code blocks.
 
-   A copy button is a '<button class="pytooling-copy">', whose attribute 'data-copy' holds the text it copies. A click
+   A copy button is a '<button class="pytooling-copy">', whose attribute 'data-copy' holds the text it copies. Attribute
+   'data-name' is optional: how a status message calls the text, if it's too long to be read out. A click
    copies the text into the clipboard; the button shows a check mark for a moment, or the stylesheet's failure colour,
    and a status message tells a screen reader what was copied. One listener on the document serves every button. */
 (() => {
@@ -35,22 +36,41 @@
     button.pytoolingCopyTimer = setTimeout(() => button.classList.remove(result), FEEDBACK_DURATION);
   }
 
+  /* The clipboard is available to a secure context only: a page served by HTTPS or from localhost. Elsewhere, the
+     browser copies a selected text. */
+  async function copy(text) {
+    if (navigator.clipboard !== undefined) {
+      return navigator.clipboard.writeText(text);
+    }
+
+    const active = document.activeElement;
+    const area =   document.createElement("textarea");
+    area.value =     text;
+    area.className = "pytooling-copy-status";
+    document.body.appendChild(area);
+    area.select();
+    const isCopied = document.execCommand("copy");
+    area.remove();
+    active?.focus({preventScroll: true});
+    if (!isCopied) {
+      throw new Error("The browser doesn't copy the text.");
+    }
+  }
+
   document.addEventListener("click", (event) => {
     const button = event.target.closest("button.pytooling-copy");
     if (button === null) {
       return;
     }
 
-    const text = button.dataset.copy;
-    /* The clipboard is available to a secure context only: a page served by HTTPS or from localhost. */
-    if (navigator.clipboard === undefined) {
-      showResult(button, "copy-failed", "Copying needs a page served by HTTPS.");
-      return;
-    }
+    /* A heading can be a link to the table of contents, which a click on its button doesn't follow. */
+    event.preventDefault();
 
-    navigator.clipboard.writeText(text).then(
-      () => showResult(button, "copied", `Copied ${text}`),
-      () => showResult(button, "copy-failed", `Copying ${text} failed.`)
+    const text = button.dataset.copy;
+    const name = button.dataset.name ?? text;
+    copy(text).then(
+      () => showResult(button, "copied", `Copied ${name}`),
+      () => showResult(button, "copy-failed", `Copying ${name} failed.`)
     );
   });
 })();

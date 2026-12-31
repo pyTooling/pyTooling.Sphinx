@@ -106,3 +106,30 @@ to ``shields``.
 
 * Badges of services ``shields`` doesn't know, e.g. Read the Docs, Coveralls, CodeFactor and pre-commit.
 * It is one extension of a larger collection.
+
+.. _COMPETITORS/CopyButtons:
+
+sphinx-copybutton
+*****************
+
+Source: :gh:`sphinx-copybutton <executablebooks/sphinx-copybutton>`, on PyPI as
+`sphinx-copybutton <https://pypi.org/project/sphinx-copybutton/>`__ (last release 2023), compared to the :ref:`copy
+buttons of code blocks <STYLE/CopyButtons>` and role :ref:`:copy: <ROLE/Copy>`.
+
+.. rubric:: Disadvantages
+
+* It adds buttons to code blocks only. It has no role for a snippet in a text.
+* The prompts and outputs of a session are copied, unless a project describes them in :file:`conf.py`.
+* A button is only shown, while the mouse is above the block. It stays invisible, when it gets the keyboard focus.
+
+.. rubric:: Standoff
+
+* Both copy the code without line numbers and without the last line break.
+* Both work on a page without HTTPS.
+
+.. rubric:: Advantages
+
+* The labels are translated into six further languages.
+* The prompts are configurable, e.g. as a regular expression. So a session is recognized in a block of any language, not
+  only in ``console`` and ``pycon``.
+* A CSS selector chooses the blocks, which get a button.

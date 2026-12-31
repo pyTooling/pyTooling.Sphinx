@@ -41,7 +41,9 @@ Resources shipped for :mod:`pyTooling.Sphinx`.
 
 .. rubric:: Scripts
 
-* :file:`pyTooling.js` - copies a text into the clipboard, when a reader clicks a copy button of a Unicode table.
+* :file:`pyTooling.js` - copies a text into the clipboard, when a reader clicks a copy button.
+* :file:`CopyCode.js` - adds a copy button to each code block. The configuration value ``pyTooling_CopyButtons``
+  switches it off.
 * :file:`ZoomBox.js` - zooms and moves the content of a zoom box (:mod:`~pyTooling.Sphinx.ZoomBox`).
 * :file:`SaveDrawing.js` - saves a drawing (:class:`~pyTooling.Sphinx.Node.Drawing`) as SVG or PNG image, when a reader
   clicks one of its buttons.
