@@ -1341,6 +1341,26 @@ div.pytooling-zoom[data-automatic]:not(.is-active) {
   border: none;
   background: none;
 }
+
+/* A table, which has enough room, is a normal part of the page. Its header and its last row stay in the window, while
+   the page scrolls, so the scrollable boxes around the table - the theme's one, too - are switched off. */
+div.pytooling-zoom[data-movement="limited"].is-fitting > div.pytooling-zoom-view,
+div.pytooling-zoom[data-movement="limited"].is-fitting .wy-table-responsive {
+  overflow: visible;
+}
+div.pytooling-zoom.is-fitting table:not(.no-sticky-header) > thead {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+}
+div.pytooling-zoom.is-fitting table:not(.no-sticky-header) > thead > tr > * {
+  background-color: var(--pyTooling-zoom-sticky-background) !important;
+}
+div.pytooling-zoom.is-fitting table.sticky-footer > tbody:last-child > tr:last-child {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+}
 div.pytooling-zoom[data-automatic][data-movement="limited"].is-active > div.pytooling-zoom-view
 > div.pytooling-zoom-content {
   min-width: 100%;

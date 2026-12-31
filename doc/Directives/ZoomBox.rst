@@ -236,16 +236,17 @@ by themselves. Such a box is shown, if the content is larger than the page. Else
 box:
 
 * The summary table of :rst:dir:`report:unittest-summary`, :rst:dir:`report:code-coverage` and
-  :rst:dir:`report:doc-coverage` |rarr| in a box, if it's wider than the page's text or higher than 480 pixels. The
-  header rows, the first column and the last row are sticky, and keep the color of their coverage level or status. The
-  overview is hidden at first.
+  :rst:dir:`report:doc-coverage` |rarr| in a box, if it's wider than the page's text. The box is as high as the table,
+  so the page scrolls as usual. The first column is sticky, and the overview is hidden at first.
+
+  With and without a box, the header rows and the last row stay in the window, while the page scrolls.
 * The diagram of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph`, and the box of
   :rst:dir:`class-diagram` |rarr| in a box, if it's wider than the page's text or higher than the window.
 
 This is decided in the browser, again after each change of the text's width.
 
-Option ``:height:`` of these directives sets the height, from which on the box is shown. Option ``:no-zoom-box:`` writes
-the content without a box. In a ``pytooling:zoom-box``, there is only this box.
+Option ``:height:`` of these directives sets the height, from which on the box is shown, also for a table. Option
+``:no-zoom-box:`` writes the content without a box. In a ``pytooling:zoom-box``, there is only this box.
 
 
 .. _DIR/ZoomBox/Output:
