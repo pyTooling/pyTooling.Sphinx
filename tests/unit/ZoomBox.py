@@ -227,10 +227,10 @@ class Rendering(Project):
 
 	@testcase("No save buttons")
 	def NoSaveButtons(self) -> None:
-		"""Option ':no-save-buttons:' leaves out the buttons saving the diagram of a schema."""
+		"""Option ':no-save-button:' leaves out the buttons saving the diagram of a schema."""
 		self._build(
 			"Index\n#####\n\n.. jsonschema-graph:: Table-v1.0.schema.json\n   :package: pyTooling.Resources\n"
-			"   :no-save-buttons:\n"
+			"   :no-save-button:\n"
 		)
 
 		self.assertEqual("", self._warnings.getvalue())

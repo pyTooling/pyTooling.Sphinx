@@ -1520,19 +1520,6 @@ div.pytooling-zoom.is-full-size button.pytooling-zoom-button-enlarge {
   background: var(--pyTooling-zoom-minimize-background);
 }
 
-/* The last row of the buttons. */
-div.pytooling-zoom-buttons > div.pytooling-save-buttons {
-  grid-column: 1 / -1;
-  display: flex;
-  gap: 3px;
-}
-div.pytooling-zoom-buttons button.pytooling-save {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  font-size: 10px;
-}
-
 /* The help lists what a reader can do. Below a narrow box' buttons, its texts are wrapped. */
 div.pytooling-zoom-tools > div.pytooling-zoom-help {
   flex: 0 1 auto;
@@ -1775,62 +1762,92 @@ div.pytooling-zoom.is-full-size > div.pytooling-zoom-view {
 }
 
 
-/* The buttons saving a drawing, which the script 'SaveDrawing.js' adds.
+/* The button saving a drawing, which the script 'SaveDrawing.js' adds, and its menu with the formats.
 
-   Without a zoom box, they are in the upper right corner of the page's text, while the drawing is hovered or a button
-   has the keyboard focus. Their row has no height, so the drawing stays at its place, and it doesn't move with a wide
-   drawing. */
-button.pytooling-save {
+   Without a zoom box, it's beside the drawing, while the drawing is hovered or the button has the keyboard focus. Its
+   row has no height, so the drawing stays at its place, and it doesn't move with a wide drawing. The menu has a fixed
+   position, which the script sets, as the drawing's scrollable box would cut it off. */
+div.pytooling-save > button {
   box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
+  display: block;
+  flex: none;
+  width: var(--pyTooling-zoom-button-size);
   height: var(--pyTooling-zoom-button-size);
-  padding: 0 5px;
+  padding: 3px;
   border: var(--pyTooling-zoom-button-border);
   border-radius: 4px;
   background: var(--pyTooling-zoom-button-background);
   color: var(--pyTooling-zoom-button-color);
-  font-family: inherit;
-  font-size: 11px;
-  line-height: 1;
   cursor: pointer;
 }
-button.pytooling-save > svg {
-  width: 12px;
-  height: 12px;
+div.pytooling-save > button > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
-button.pytooling-save:hover {
+div.pytooling-save > button:hover {
   background: var(--pyTooling-zoom-hover-background);
 }
-button.pytooling-save.save-failed {
+div.pytooling-save > button[aria-expanded="true"] {
+  background: var(--pyTooling-zoom-pressed-background);
+}
+div.pytooling-save > button.save-failed {
   color: var(--pyTooling-copy-failure-color);
 }
-div.pytooling-drawing > div.pytooling-save-buttons {
+div.pytooling-save-menu {
+  position: fixed;
+  z-index: 10001;
+  display: flex;
+  flex-direction: column;
+  border: var(--pyTooling-zoom-button-border);
+  border-radius: 4px;
+  background: var(--pyTooling-zoom-background);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
+}
+div.pytooling-save-menu[hidden] {
+  display: none;
+}
+div.pytooling-save-menu > button {
+  padding: 5px 12px;
+  border: none;
+  background: none;
+  color: var(--pyTooling-zoom-button-color);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+div.pytooling-save-menu > button:hover,
+div.pytooling-save-menu > button:focus-visible {
+  background: var(--pyTooling-zoom-hover-background);
+}
+div.pytooling-drawing > div.pytooling-save {
   position: sticky;
   z-index: 1;
   left: 0;
+  box-sizing: border-box;
   display: flex;
   align-items: flex-start;
   justify-content: flex-end;
-  gap: 3px;
+  width: 100%;
   height: 0;
   opacity: 0;
 }
-div.pytooling-drawing:hover > div.pytooling-save-buttons,
-div.pytooling-drawing > div.pytooling-save-buttons:focus-within {
+div.pytooling-drawing:hover > div.pytooling-save,
+div.pytooling-drawing > div.pytooling-save:focus-within,
+div.pytooling-drawing > div.pytooling-save:has(> button[aria-expanded="true"]) {
   opacity: 1;
 }
 @media (hover: none) {
-  div.pytooling-drawing > div.pytooling-save-buttons {
+  div.pytooling-drawing > div.pytooling-save {
     opacity: 1;
   }
 }
 
 /* On paper, the content is written as without the script. */
 @media print {
-  div.pytooling-save-buttons,
+  div.pytooling-save,
   div.pytooling-zoom-tools,
   div.pytooling-zoom-overview {
     display: none !important;

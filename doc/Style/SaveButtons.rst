@@ -8,13 +8,13 @@ Saving Drawings
    .. grid-item::
       :columns: 6
 
-      A reader saves a drawing by a click on one of its buttons:
+      A reader saves a drawing by the button beside it, an arrow down to a line. It opens a menu with the formats:
 
       * ``SVG`` |rarr| the vector graphic, e.g. for a program to edit it.
       * ``PNG`` |rarr| an image with a white background, and three times the size on the page.
 
-      The buttons are shown in the upper right corner, while the mouse is above the drawing. In a :ref:`zoom box
-      <DIR/ZoomBox>`, they are below the other buttons, and save the whole drawing, not only the visible part.
+      The button is shown, while the mouse is above the drawing. In a :ref:`zoom box <DIR/ZoomBox>`, it's one of the
+      box' buttons, and saves the whole drawing, not only the visible part.
 
    .. grid-item::
       :columns: 6
@@ -32,23 +32,23 @@ Saving Drawings
 Move the mouse above this diagram:
 
 .. class-diagram:: pyTooling.URI.Host
-   :caption: A diagram with buttons.
+   :caption: A diagram with a button.
 
 
 .. _STYLE/SaveButtons/Drawings:
 
-Which Drawings Have Buttons
-***************************
+Which Drawings Have a Button
+****************************
 
 By default, these are the drawings of :rst:dir:`class-diagram`, :rst:dir:`xmlschema-graph`, :rst:dir:`jsonschema-graph`
 and :rst:dir:`pytooling:canvas`, and each other :class:`~pyTooling.Sphinx.Node.Drawing`, also of another extension.
 
 * ``pyTooling_SaveButtons = False`` in :file:`conf.py` leaves out all buttons.
-* Option ``:no-save-buttons:`` of the directives leaves them out for a single drawing. An extension sets attribute
+* Option ``:no-save-button:`` of the directives leaves out the button of a single drawing. An extension sets attribute
   ``save`` of the node to ``False``.
 
-A drawing with option ``:format: png`` is saved as the PNG image shown on the page. Pictures of other directives, e.g.
-:rst:dir:`inheritance-diagram`, have no buttons.
+A drawing with option ``:format: png`` is saved as the PNG image shown on the page, so its button has no menu. Pictures
+of other directives, e.g. :rst:dir:`inheritance-diagram`, have no button.
 
 
 .. _STYLE/SaveButtons/File:

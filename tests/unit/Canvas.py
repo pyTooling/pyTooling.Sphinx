@@ -514,11 +514,11 @@ class Rendering(Project):
 
 	@testcase("No save buttons")
 	def NoSaveButtons(self) -> None:
-		"""Option ':no-save-buttons:' leaves out the buttons saving the drawing."""
+		"""Option ':no-save-button:' leaves out the buttons saving the drawing."""
 		self._build(self._document(options="   :caption: A circle.\n"))
 		self.assertIn('data-save="A circle"', self._html("index"))
 
-		self._build(self._document(options="   :caption: A circle.\n   :no-save-buttons:\n"))
+		self._build(self._document(options="   :caption: A circle.\n   :no-save-button:\n"))
 		self.assertNotIn("data-save", self._html("index"))
 
 	@testcase("Exception in the code")

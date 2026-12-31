@@ -131,7 +131,7 @@ class Canvas(BaseDirective):
 
 	In LaTeX, a wide drawing is put on a landscape page, see
 	:class:`~pyTooling.Sphinx.Drawing.PutDrawingsOnLandscapePages`. ``:landscape:`` puts any drawing there, and
-	``:no-landscape:`` keeps it on the page. ``:no-save-buttons:`` leaves out the buttons, by which a reader saves the
+	``:no-landscape:`` keeps it on the page. ``:no-save-button:`` leaves out the button, by which a reader saves the
 	drawing.
 	"""
 
@@ -147,16 +147,16 @@ class Canvas(BaseDirective):
 	# spelling of this override a conflict with one of them
 	#: Mapping of option names to validator functions.
 	option_spec: dict[str, Any] = {  # type: ignore[misc]
-		"caption":         strip,
-		"alt":             strip,
-		"name":            strip,
-		"file":            directives.path,
-		"margin":          nonNegativeFloat,
-		"format":          DrawingFormat.Parse,
-		"landscape":       directives.flag,
-		"no-landscape":    directives.flag,
-		"no-save-buttons": directives.flag,
-		"show-code":       directives.flag,
+		"caption":        strip,
+		"alt":            strip,
+		"name":           strip,
+		"file":           directives.path,
+		"margin":         nonNegativeFloat,
+		"format":         DrawingFormat.Parse,
+		"landscape":      directives.flag,
+		"no-landscape":   directives.flag,
+		"no-save-button": directives.flag,
+		"show-code":      directives.flag,
 	}
 
 	def run(self) -> list[nodes.Node]:
@@ -234,7 +234,7 @@ class Canvas(BaseDirective):
 					location=self.get_location(),
 					cacheDirectory=Path(self.env.doctreedir),
 					classes=["pytooling-canvas"],
-					save="no-save-buttons" not in self.options
+					save="no-save-button" not in self.options
 				)
 			except Exception as ex:
 				source, line = self.state_machine.get_source_and_line(self.lineno)
