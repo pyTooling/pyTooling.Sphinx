@@ -25,8 +25,6 @@ Version 1.x (2026)
    * Directive :rst:dir:`condensed-class` is deprecated: :rst:dir:`class-diagram` replaces it. It will be removed in
      v2.0.0.
 
-.. topic:: :gh:`v1.5.1 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.5.1>`
-
    .. rubric:: Bug Fixes
 
    * A row of :rst:dir:`shields`, which is wider than the page, is continued in the next line in LaTeX, too. Its last
