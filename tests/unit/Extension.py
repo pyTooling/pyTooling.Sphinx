@@ -1310,6 +1310,31 @@ class SchemaGraphRendering(Project):
 		drawing = next(iter(app.env.get_doctree("index").findall(Drawing)))
 		self.assertTrue(drawing["text"].startswith("pyTooling table «object»\n  format  string = 1.0 (fixed)  required\n"))
 
+	@testcase("Search")
+	def Search(self) -> None:
+		"""
+		Sphinx' search finds the names in a diagram, and the listing isn't written twice.
+
+		Builds a document drawing 'Table-v1.0.schema.json' in HTML, LaTeX and as text, and checks the words in the search
+		index and the number of listings.
+		"""
+		document = "Index\n#####\n\n.. jsonschema-graph:: Table-v1.0.schema.json\n   :package: pyTooling.Resources\n"
+		self._build(document)
+
+		index = (self._path / "build" / "html" / "searchindex.js").read_text(encoding="utf-8")
+		for word in ("columngroup", "rowspan"):
+			with self.subTest(word=word):
+				self.assertIn(f'"{word}"', index)
+
+		listing = "pyTooling table «object»"
+		self.assertNotIn(listing, self._html("index"))
+
+		self._build(document, "latex")
+		self.assertNotIn(listing, next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8"))
+
+		self._build(document, "text")
+		self.assertEqual(1, (self._path / "build" / "text" / "index.txt").read_text(encoding="utf-8").count(listing))
+
 	@testcase("Options")
 	def Options(self) -> None:
 		"""
