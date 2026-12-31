@@ -1229,7 +1229,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	# The extension's version is the package's, so a second number to keep in step would only ever disagree.
 	return {
 		"version":             __version__,
-		"env_version":         1,  # to be increased, if a node changes: Sphinx reads the stored documents again
+		"env_version":         2,  # to be increased, if a node changes: Sphinx reads the stored documents again
 		"parallel_read_safe":  True,
 		"parallel_write_safe": True
 	}

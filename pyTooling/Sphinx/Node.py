@@ -337,8 +337,8 @@ class Drawing(nodes.General, nodes.Element):
 	points, which is the same in each format, and ``alt`` the alternative text.
 
 	Attribute ``text`` is optional: the text replacing the drawing in text, manual pages and Texinfo, e.g. a listing of a
-	graph's vertices and edges. Attribute ``landscape`` is optional, too: whether LaTeX puts the drawing on a landscape
-	page, by default if it's too wide for a line.
+	graph's vertices and edges. It's the node's child, too, so Sphinx' search finds its words. Attribute ``landscape`` is
+	optional, too: whether LaTeX puts the drawing on a landscape page, by default if it's too wide for a line.
 	"""
 
 	@classmethod
@@ -423,7 +423,7 @@ class Drawing(nodes.General, nodes.Element):
 		if drawingFormat is DrawingFormat.Raster or drawingFormat is DrawingFormat.PNG:
 			png = cls._RenderPNG(canvas, margin, svg, location, cacheDirectory)
 
-		return cls(
+		drawing = cls(
 			"",
 			svg=svg,
 			tikz=tikz,
@@ -433,6 +433,10 @@ class Drawing(nodes.General, nodes.Element):
 			alt=alt,
 			**attributes
 		)
+		if (text := attributes.get("text", None)) is not None:
+			drawing += nodes.Text(text)
+
+		return drawing
 
 	@staticmethod
 	def _RenderPNG(
