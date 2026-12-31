@@ -10,6 +10,19 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.6.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.6.0>`
+
+   .. rubric:: New Features
+
+   * Directive :rst:dir:`class-diagram` draws a class as a box like in UML: base classes, fields, class variables,
+     properties and methods. Options select the members shown, and ``pyTooling_ClassDiagram`` in :file:`conf.py` sets
+     their defaults (:ref:`DIR/ClassDiagram`).
+
+   .. rubric:: Changes
+
+   * Directive :rst:dir:`condensed-class` is deprecated: :rst:dir:`class-diagram` replaces it. It will be removed in
+     v2.0.0.
+
 .. topic:: :gh:`v1.5.1 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.5.1>`
 
    .. rubric:: Bug Fixes

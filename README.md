@@ -57,6 +57,8 @@ pip install pyTooling.Sphinx[reports]
 ### Directives
 
 * [condensed-class][Directives/CondensedClass] - A class' public interface as one code block, parsed from its source.
+  Deprecated by `class-diagram`.
+* [class-diagram][Directives/ClassDiagram] - A class as a box like in UML, parsed from its source.
 * [dependency-table][Directives/DependencyTable] - A project's dependencies with versions and licenses, from its
   requirements files and the package index.
 * [jsonschema-graph][Directives/JSONSchemaGraph] - The types of a JSON schema as boxes, connected by edges.
@@ -82,6 +84,7 @@ pip install pyTooling.Sphinx[reports]
 [Roles/PythonCode]: https://pyTooling.github.io/pyTooling.Sphinx/Roles/PythonCode.html
 [Roles/Breaks]: https://pyTooling.github.io/pyTooling.Sphinx/Roles/Breaks.html
 [Directives/CondensedClass]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/CondensedClass.html
+[Directives/ClassDiagram]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/ClassDiagram.html
 [Directives/DependencyTable]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/DependencyTable.html
 [Directives/JSONSchemaGraph]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/JSONSchemaGraph.html
 [Directives/XMLSchemaGraph]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/XMLSchemaGraph.html

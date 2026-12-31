@@ -3,6 +3,11 @@
 condensed-class
 ###############
 
+.. attention::
+
+   This directive is deprecated and will be removed in v2.0.0. Use :rst:dir:`class-diagram`, which draws the class as a
+   box.
+
 .. grid:: 2
 
    .. grid-item::

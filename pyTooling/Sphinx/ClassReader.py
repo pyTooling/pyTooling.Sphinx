@@ -1,0 +1,359 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____        _     _                                                    #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___| _ __ | |__ (_)_ __ __  __                                        #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` | \___ \| '_ \| '_ \| | '_ \\ \/ /                                        #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| |_ ___) | |_) | | | | | | | |>  <                                         #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____/| .__/|_| |_|_|_| |_/_/\_\                                        #
+# |_|    |___/                          |___/        |_|                                                               #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Reads a class from its source into the model of :mod:`pyTooling.Sphinx.ClassModel`.
+
+**The source is parsed, not imported.** So the annotations are read as they are *written* (``Nullable[str]``, not the
+``Optional[str]`` an import would resolve it to), the members are in the order of the file, and a metaclass such as
+:class:`~pyTooling.MetaClasses.ExtendedType` can't hide a member behind a descriptor it installed.
+
+.. code-block:: python
+
+   host = ClassReader("pyTooling.URI.Host").Read()
+   print([member.Name for member in host.Properties])  # ['Hostname', 'UnicodeHostname', 'Port']
+
+.. seealso::
+
+   :class:`~pyTooling.Sphinx.ClassModel.ClassInterface`
+      |rarr| The model of a class.
+"""
+from ast                         import AST, AnnAssign, Assign, AsyncFunctionDef, Call, ClassDef, Constant, \
+                                        FunctionDef, Module, Name, Subscript, get_source_segment, parse, unparse
+from importlib.util              import find_spec
+from pathlib                     import Path
+from re                          import sub as re_sub
+from typing                      import Any, ClassVar, Optional as Nullable, Sequence, Union
+
+from pyTooling.Common            import getFullyQualifiedName
+from pyTooling.Decorators        import export, readonly
+from pyTooling.MetaClasses       import ExtendedType
+from pyTooling.Sphinx.ClassModel import ClassInterface, ClassKind, FieldMember, MethodKind, MethodMember, \
+                                        PropertyMember, Variable
+
+
+__all__ = ["Function"]
+
+Function = Union[FunctionDef, AsyncFunctionDef]
+"""Definition of a function or a method."""
+
+
+@export
+class ClassReader(metaclass=ExtendedType, slots=True):
+	"""
+	Finds the source of a class, and reads its members.
+
+	A field is an annotated name in the body of the class without a value; in a ``dataclass``, also one with a value. Any
+	other name with a value is a class variable. A field without annotation, which is only assigned in a method, isn't
+	found.
+	"""
+
+	_PROPERTY_DECORATORS: ClassVar[tuple[str, ...]] = (
+		"property", "readonly", "cached_property"
+	)  #: Decorators marking a function as a property's getter.
+	_ABSTRACT_DECORATORS: ClassVar[tuple[str, ...]] = (
+		"abstractmethod", "mustoverride", "notimplemented"
+	)  #: Decorators marking a method, which a derived class has to override.
+	_ENUMERATION_BASES:   ClassVar[tuple[str, ...]] = (
+		"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag", "StringEnum"
+	)  #: Base classes of an enumeration.
+
+	_sourceFile: Path      #: File of the class.
+	_source:     str       #: Content of the file.
+	_definition: ClassDef  #: Definition of the class.
+
+	def __init__(self, dottedName: str) -> None:
+		"""
+		Initializes a reader by finding a class.
+
+		:param dottedName:   Name of the class with its module.
+		:raises ValueError:  If parameter 'dottedName' is None.
+		:raises TypeError:   If parameter 'dottedName' is not of type :class:`str`.
+		:raises ValueError:  If no module or class of this name is found.
+		:raises OSError:     If the module's file can't be read.
+		:raises SyntaxError: If the module's file can't be parsed.
+		"""
+		if dottedName is None:
+			raise ValueError("Parameter 'dottedName' is None.")
+		elif not isinstance(dottedName, str):
+			ex = TypeError("Parameter 'dottedName' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(dottedName)}'.")
+			raise ex
+
+		self._sourceFile, classPath = self.SplitDottedName(dottedName)
+		self._source =     self._sourceFile.read_text(encoding="utf-8")
+		self._definition = self.FindClass(parse(self._source), classPath)
+
+	@readonly
+	def SourceFile(self) -> Path:
+		"""
+		Read-only property to access the file of the class (:attr:`_sourceFile`).
+
+		:returns: The file.
+		"""
+		return self._sourceFile
+
+	def Read(self) -> ClassInterface:
+		"""
+		Read the class with each of its members.
+
+		:returns: The model of the class.
+		"""
+		definition = self._definition
+		source =     self._source
+		functions =  [
+			(statement, [self.DecoratorName(decorator) for decorator in statement.decorator_list])
+			for statement in definition.body if isinstance(statement, (FunctionDef, AsyncFunctionDef))
+		]
+		classDecorators = [self.DecoratorName(decorator) for decorator in definition.decorator_list]
+		isAbstract =      "abstractclass" in classDecorators or any(
+			name in self._ABSTRACT_DECORATORS for _, decorators in functions for name in decorators
+		)
+		classInterface = ClassInterface(
+			definition.name,
+			self._KindOf(definition, classDecorators),
+			(self.RenderExpression(base, source) for base in definition.bases),
+			isAbstract
+		)
+
+		for statement in definition.body:
+			if (variable := self._ReadVariable(statement, "dataclass" in classDecorators)) is not None:
+				classInterface.AddMember(variable)
+
+		changeable = {function.name for function, decorators in functions if "setter" in decorators}
+		for function, decorators in functions:
+			returnType = None if function.returns is None else self.RenderExpression(function.returns, source)
+			if any(name in self._PROPERTY_DECORATORS for name in decorators):
+				classInterface.AddMember(PropertyMember(function.name, returnType, function.name not in changeable))
+			elif "setter" not in decorators and "deleter" not in decorators:
+				kind =       next((kind for kind in MethodKind if kind.value in decorators), MethodKind.Instance)
+				parameters = self.ReadParameters(function, source)
+				classInterface.AddMember(MethodMember(
+					function.name,
+					parameters if kind is MethodKind.Static else parameters[1:],
+					returnType,
+					kind,
+					any(name in self._ABSTRACT_DECORATORS for name in decorators)
+				))
+
+		return classInterface
+
+	@classmethod
+	def _KindOf(cls, definition: ClassDef, decorators: Sequence[str]) -> ClassKind:
+		"""
+		Return what a class is, by its decorators, its keywords, its name and the names of its base classes.
+
+		:param definition: The class.
+		:param decorators: Names of the decorators.
+		:returns:          The kind of the class.
+		"""
+		bases =   [cls.DecoratorName(base) for base in definition.bases]
+		isMixin = any(
+			keyword.arg == "mixin" and isinstance(keyword.value, Constant) and keyword.value.value is True
+			for keyword in definition.keywords
+		)
+		if "dataclass" in decorators:
+			return ClassKind.DataClass
+		elif isMixin or definition.name.endswith("Mixin"):
+			return ClassKind.Mixin
+		elif any(base in cls._ENUMERATION_BASES for base in bases):
+			return ClassKind.Enumeration
+		elif not any(base.endswith(("Error", "Exception", "Warning")) for base in bases):
+			return ClassKind.Class
+
+		names = (definition.name, *bases)
+		if any(name.endswith("CriticalWarning") for name in names):
+			return ClassKind.CriticalWarning
+		elif any(name.endswith("Warning") for name in names):
+			return ClassKind.Warning
+
+		return ClassKind.Exception
+
+	def _ReadVariable(self, statement: AST, isDataClass: bool) -> Nullable[Variable]:
+		"""
+		Read a field or class variable. The type of a class variable is written without ``ClassVar[...]``.
+
+		:param statement:   A statement in the body of the class.
+		:param isDataClass: ``True``, if an annotated name with a value is a field, too.
+		:returns:           The field or class variable, or ``None``, if the statement declares none.
+		"""
+		if isinstance(statement, Assign):
+			if len(statement.targets) == 1 and isinstance(target := statement.targets[0], Name):
+				return Variable(target.id, None, self.RenderExpression(statement.value, self._source))
+
+			return None
+		elif not isinstance(statement, AnnAssign) or not isinstance(statement.target, Name):
+			return None
+
+		annotation = statement.annotation
+		value =      None if statement.value is None else self.RenderExpression(statement.value, self._source)
+		if self.DecoratorName(annotation.value if isinstance(annotation, Subscript) else annotation) == "ClassVar":
+			typeName = self.RenderExpression(annotation.slice, self._source) if isinstance(annotation, Subscript) else None
+			return Variable(statement.target.id, typeName, value)
+
+		memberType = FieldMember if value is None or isDataClass else Variable
+		return memberType(statement.target.id, self.RenderExpression(annotation, self._source), value)
+
+	@staticmethod
+	def SplitDottedName(dottedName: str) -> tuple[Path, list[str]]:
+		"""
+		Split a dotted name into the file its module lives in and the path of class names within it.
+
+		The longest prefix that names a module wins, so a class nested in a class is reachable and a module named like a
+		class is not mistaken for one.
+
+		:param dottedName:  Dotted name of the class.
+		:returns:           A 2-tuple consisting of:
+
+		                    * The module's source file.
+		                    * The class names leading to the class.
+		:raises ValueError: If no prefix of the name is an importable module with a source file.
+		"""
+		parts = dottedName.split(".")
+		for position in range(len(parts) - 1, 0, -1):
+			moduleName = ".".join(parts[:position])
+			try:
+				spec = find_spec(moduleName)
+			except (ImportError, ValueError):
+				continue
+
+			if spec is not None and spec.origin is not None and spec.origin.endswith(".py"):
+				return Path(spec.origin), parts[position:]
+
+		raise ValueError(f"No module of '{dottedName}' could be found.")
+
+	@staticmethod
+	def FindClass(tree: Module, classPath: list[str]) -> ClassDef:
+		"""
+		Find a class definition in a parsed module, descending into nested classes.
+
+		:param tree:        The parsed module.
+		:param classPath:   The class names leading to the class, outermost first.
+		:returns:           The class definition.
+		:raises ValueError: If a name of the path is not a class of its parent.
+		"""
+		body: Sequence[AST] = tree.body
+		definition: Nullable[ClassDef] = None
+
+		for name in classPath:
+			for statement in body:
+				if isinstance(statement, ClassDef) and statement.name == name:
+					definition = statement
+					body =       statement.body
+					break
+			else:
+				raise ValueError(f"'{name}' is no class of the module or of the class containing it.")
+
+		if definition is None:
+			raise ValueError("No class was named.")
+
+		return definition
+
+	@classmethod
+	def ReadParameters(cls, function: Function, source: str) -> list[Variable]:
+		"""
+		Read a function's parameters with their annotations and default values.
+
+		:param function: The function or method to read the parameters of.
+		:param source:   The source text the function was parsed from.
+		:returns:        The parameters, and the separators ``/`` and ``*``.
+		"""
+		arguments =  function.args
+		positional = [*arguments.posonlyargs, *arguments.args]
+		# a default belongs to the *last* parameters, so the list is padded at the front
+		defaults = [None] * (len(positional) - len(arguments.defaults)) + list(arguments.defaults)
+
+		def read(argument: Any, default: Nullable[AST] = None, prefix: str = "") -> Variable:
+			"""
+			Nested function reading one parameter.
+
+			:param argument: The parameter.
+			:param default:  Optional, the parameter's default value. Default: ``None``, no default value.
+			:param prefix:   Optional, ``*`` or ``**`` in front of the name. Default: ``""``.
+			:returns:        The parameter as it is declared.
+			"""
+			return Variable(
+				f"{prefix}{argument.arg}",
+				None if argument.annotation is None else cls.RenderExpression(argument.annotation, source),
+				None if default is None else cls.RenderExpression(default, source)
+			)
+
+		parameters = []
+		for position, (argument, default) in enumerate(zip(positional, defaults)):
+			parameters.append(read(argument, default))
+			if len(arguments.posonlyargs) > 0 and position == len(arguments.posonlyargs) - 1:
+				parameters.append(Variable("/"))
+
+		if arguments.vararg is not None:
+			parameters.append(read(arguments.vararg, prefix="*"))
+		elif len(arguments.kwonlyargs) > 0:
+			parameters.append(Variable("*"))
+
+		for argument, default in zip(arguments.kwonlyargs, arguments.kw_defaults):
+			parameters.append(read(argument, default))
+
+		if arguments.kwarg is not None:
+			parameters.append(read(arguments.kwarg, prefix="**"))
+
+		return parameters
+
+	@staticmethod
+	def DecoratorName(decorator: AST) -> str:
+		"""
+		Return the name a decorator expression ends in.
+
+		``@readonly`` is a :class:`~ast.Name`, ``@functools.cached_property`` an :class:`~ast.Attribute` and
+		``@Duration.setter`` an attribute of a name - all three are answered by their last component. A decorator with
+		arguments, and a base class with type parameters, are answered by the name in front of them.
+
+		:param decorator: The decorator expression.
+		:returns:         The name the expression ends in, or an empty string for anything else.
+		"""
+		if isinstance(decorator, (Call, Subscript)):
+			decorator = decorator.func if isinstance(decorator, Call) else decorator.value
+
+		return getattr(decorator, "id", None) or getattr(decorator, "attr", None) or ""
+
+	@staticmethod
+	def RenderExpression(node: AST, source: str) -> str:
+		"""
+		Render an expression the way it is **written**, not the way :func:`ast.unparse` would spell it.
+
+		:func:`ast.unparse` normalizes as it goes: ``1.5e-3`` comes back as ``0.0015`` and a double-quoted string comes
+		back single-quoted. Reading the source segment instead keeps the literal a reader would find in the file, which
+		is the point of rendering from the source at all. An expression spanning several lines is folded onto one.
+
+		:param node:   The expression to render.
+		:param source: The source text the expression was parsed from.
+		:returns:      The expression as it is written, or :func:`ast.unparse`'s spelling if the segment can't be read.
+		"""
+		segment = get_source_segment(source, node)
+
+		return unparse(node) if segment is None else re_sub(r"\s*\n\s*", " ", segment).strip()

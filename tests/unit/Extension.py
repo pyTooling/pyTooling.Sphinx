@@ -213,7 +213,7 @@ class Registration(Project):
 		self.assertEqual(
 			{
 				"condensed-class", "dependency-table", "jsonschema-graph", "xmlschema-graph", "shields", "tree", "class-tree",
-				"unicode-table", "abbreviations"
+				"class-diagram", "unicode-table", "abbreviations"
 			},
 			directives
 		)
