@@ -338,7 +338,8 @@ class Drawing(nodes.General, nodes.Element):
 
 	Attribute ``text`` is optional: the text replacing the drawing in text, manual pages and Texinfo, e.g. a listing of a
 	graph's vertices and edges. It's the node's child, too, so Sphinx' search finds its words. Attribute ``landscape`` is
-	optional, too: whether LaTeX puts the drawing on a landscape page, by default if it's too wide for a line.
+	optional, too: whether LaTeX puts the drawing on a landscape page, by default if it's too wide for a line. Attribute
+	``save`` is optional, too: ``False`` leaves out the buttons, by which a reader saves the drawing.
 	"""
 
 	@classmethod

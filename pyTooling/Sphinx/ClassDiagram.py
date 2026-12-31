@@ -149,7 +149,8 @@ class ClassDiagram(BaseDirective):
 
 	``:caption:`` writes a caption below the drawing, ``:alt:`` is its alternative text, and ``:format:`` its
 	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`. A drawing larger than the page is in a zoom box, whose height
-	``:height:`` states; ``:no-zoom-box:`` leaves it out.
+	``:height:`` states; ``:no-zoom-box:`` leaves it out. ``:no-save-buttons:`` leaves out the buttons, by which a
+	reader saves the drawing.
 	"""
 
 	directiveName: str = "class-diagram"  #: Name the directive is invoked by.
@@ -181,10 +182,11 @@ class ClassDiagram(BaseDirective):
 	#: Mapping of option names to validator functions.
 	option_spec: dict[str, Any] = {  # type: ignore[misc]
 		**configurableOptions,
-		"module":      strip,
-		"caption":     strip,
-		"alt":         strip,
-		"no-zoom-box": directives.flag
+		"module":          strip,
+		"caption":         strip,
+		"alt":             strip,
+		"no-zoom-box":     directives.flag,
+		"no-save-buttons": directives.flag
 	}
 
 	#: Members of a selection by the option stating them.
@@ -240,6 +242,7 @@ class ClassDiagram(BaseDirective):
 			options.get("alt", f"Diagram of {'class' if len(named) == 1 else 'classes'} {', '.join(named)}"),
 			location=self.get_location(),
 			cacheDirectory=Path(self.env.doctreedir),
+			save="no-save-buttons" not in options,
 			text="\n".join(self._Text(vertex.Value) for vertex in graph.IterateVertices())
 		)
 

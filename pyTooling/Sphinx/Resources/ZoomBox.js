@@ -419,6 +419,12 @@
 
       this.buttons.help.setAttribute("aria-expanded", false);
       this.scaleLabel = createElement("div", "pytooling-zoom-scale", side);
+
+      /* The buttons saving the drawing stay at their place, while the drawing is moved. */
+      const saveButtons = this.content.querySelectorAll(".pytooling-save-buttons");
+      if (saveButtons.length === 1 && !this.isLimited) {
+        this.bar.append(saveButtons[0]);
+      }
     }
 
     addHelp() {

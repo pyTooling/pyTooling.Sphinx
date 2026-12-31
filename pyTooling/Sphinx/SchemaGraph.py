@@ -422,7 +422,8 @@ class SchemaDiagram(SchemaGraph):
 	``:documentation:`` writes a type's documentation into its box. ``:direction:`` is the
 	:class:`~pyTooling.Sphinx.Drawing.DiagramDirection` of the edges, ``:format:`` the drawing's
 	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, and ``:alt:`` its alternative text. A drawing larger than the page
-	is in a zoom box, whose height ``:height:`` states; ``:no-zoom-box:`` leaves it out.
+	is in a zoom box, whose height ``:height:`` states; ``:no-zoom-box:`` leaves it out. ``:no-save-buttons:`` leaves out
+	the buttons, by which a reader saves the drawing.
 	"""
 
 	# docutils declares 'option_spec' on 'Directive' and 'BaseDirective' assigns it, so mypy calls every
@@ -430,16 +431,17 @@ class SchemaDiagram(SchemaGraph):
 	#: Mapping of option names to validator functions.
 	option_spec: dict[str, Any] = {  # type: ignore[misc]
 		**SchemaGraph.option_spec,
-		"alt":           strip,
-		"start":         parseTypeNames,
-		"depth":         directives.nonnegative_int,
-		"exclude":       parseTypeNames,
-		"simple-types":  SimpleTypes.Parse,
-		"documentation": directives.flag,
-		"direction":     DiagramDirection.Parse,
-		"format":        DrawingFormat.Parse,
-		"height":        cssLength,
-		"no-zoom-box":   directives.flag,
+		"alt":             strip,
+		"start":           parseTypeNames,
+		"depth":           directives.nonnegative_int,
+		"exclude":         parseTypeNames,
+		"simple-types":    SimpleTypes.Parse,
+		"documentation":   directives.flag,
+		"direction":       DiagramDirection.Parse,
+		"format":          DrawingFormat.Parse,
+		"height":          cssLength,
+		"no-zoom-box":     directives.flag,
+		"no-save-buttons": directives.flag,
 	}
 
 	def _CreateNode(self, schemaFile: Path) -> Union[Drawing, ZoomContainer]:
@@ -499,6 +501,7 @@ class SchemaDiagram(SchemaGraph):
 			self.options.get("alt", f"Diagram of {schemaFile.name}"),
 			location=self.get_location(),
 			cacheDirectory=Path(self.env.doctreedir),
+			save="no-save-buttons" not in self.options,
 			text="\n".join(lines)
 		)
 

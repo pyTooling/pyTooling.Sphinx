@@ -184,8 +184,8 @@ from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, Tre
 
 
 __all__ = [
-	"STYLESHEET", "READ_THE_DOCS_STYLESHEET", "READ_THE_DOCS_CONFIG", "SCRIPT", "ZOOM_BOX_SCRIPT", "LATEX_PACKAGE",
-	"SUBSTITUTIONS", "NODES", "LINE_ANCHOR", "REPORT_ROLES"
+	"STYLESHEET", "READ_THE_DOCS_STYLESHEET", "READ_THE_DOCS_CONFIG", "SCRIPT", "ZOOM_BOX_SCRIPT",
+	"SAVE_DRAWING_SCRIPT", "SAVE_BUTTONS_CONFIG", "LATEX_PACKAGE", "SUBSTITUTIONS", "NODES", "LINE_ANCHOR", "REPORT_ROLES"
 ]
 
 STYLESHEET = "pyTooling.css"
@@ -211,6 +211,12 @@ ZOOM_BOX_SCRIPT = "ZoomBox.js"
 Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it zooms and moves the content of the
 :rst:dir:`pytooling:zoom-box` directive.
 """
+
+SAVE_DRAWING_SCRIPT = "SaveDrawing.js"
+"""Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it saves a drawing as SVG or PNG image."""
+
+SAVE_BUTTONS_CONFIG = "pyTooling_SaveButtons"
+"""Name of the configuration value, which leaves out the buttons saving a drawing, if it's ``False``."""
 
 LATEX_PACKAGE = "pyTooling.Sphinx"
 """
@@ -608,9 +614,10 @@ def installStaticFiles(sphinx: Sphinx) -> None:
 	sphinx.config.html_static_path.append(str(staticDirectory))
 
 	resources = [
-		(STYLESHEET,      sphinx.add_css_file),
-		(SCRIPT,          sphinx.add_js_file),
-		(ZOOM_BOX_SCRIPT, sphinx.add_js_file)
+		(STYLESHEET,          sphinx.add_css_file),
+		(SCRIPT,              sphinx.add_js_file),
+		(ZOOM_BOX_SCRIPT,     sphinx.add_js_file),
+		(SAVE_DRAWING_SCRIPT, sphinx.add_js_file)
 	]
 	if getattr(sphinx.config, READ_THE_DOCS_CONFIG):
 		resources.append((READ_THE_DOCS_STYLESHEET, sphinx.add_css_file))
@@ -1225,6 +1232,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 
 	sphinx.add_config_value(PROJECT_ROOT_CONFIG, None, "env", (str, Path))
 	sphinx.add_config_value(READ_THE_DOCS_CONFIG, False, "html", (bool, ))
+	sphinx.add_config_value(SAVE_BUTTONS_CONFIG, True, "html", (bool, ))
 	sphinx.add_config_value(CLASS_DIAGRAM_CONFIG, {}, "env", (dict, ))
 
 	sphinx.connect("config-inited", extendProlog)

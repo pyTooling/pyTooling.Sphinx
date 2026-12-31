@@ -117,6 +117,10 @@ Zooming and Moving
      - round arrow
      -
      - :kbd:`0`
+   * - :ref:`Save the drawing <STYLE/SaveButtons>`
+     - ``SVG``, ``PNG``
+     -
+     -
    * - Show this list in the box
      - ``?``
      -

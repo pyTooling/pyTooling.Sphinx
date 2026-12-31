@@ -972,6 +972,10 @@ class Rendering(Project):
 		html = self._html("index")
 		self.assertIn("<figure", html)
 		self.assertNotIn('class="pytooling-zoom', html)
+		self.assertIn('data-save="Diagram of class Host"', html)
+
+		self._Texts("   :no-save-buttons:\n")
+		self.assertNotIn("data-save", self._html("index"))
 
 	def _Build(self, directive: str) -> list[str]:
 		"""
