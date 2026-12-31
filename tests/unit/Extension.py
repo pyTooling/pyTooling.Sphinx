@@ -37,6 +37,7 @@ from logging                       import getLogger
 from os                            import sep
 from pathlib                       import Path
 from re                            import DOTALL, findall, search, sub
+from sys                           import platform
 from tempfile                      import TemporaryDirectory
 from textwrap                      import dedent
 from typing                        import Any, Optional as Nullable
@@ -192,6 +193,27 @@ class Registration(Project):
 		self.assertEqual([], self._warningLines())
 		self.assertEqual(__version__, app.extensions["pyTooling.Sphinx"].version)
 		self.assertTrue(app.extensions["pyTooling.Sphinx"].parallel_read_safe)
+
+	@testcase("Error of a directive, reading in parallel")
+	def ErrorInParallel(self) -> None:
+		"""
+		A directive's error is logged with its traceback, also if a process reading documents in parallel sends it.
+
+		Builds two documents with two processes, one of them naming a report which isn't configured.
+		"""
+		if platform == "win32":
+			self.skipTest("Sphinx reads documents in parallel only on platforms with fork().")
+
+		page = "Page\n####\n\n"
+		self._build(
+			"Index\n#####\n", parallel=2,
+			documents={"one": f"{page}.. report:unittest-summary::\n   :reportid: unknown\n", "two": page}
+		)
+
+		lines = self._warningLines()
+		self.assertIn("ERROR:   ReportExtensionError: No unit testing configuration item for 'unknown'.", lines)
+		self.assertIn("Traceback (most recent call last):", lines)
+		self.assertIn("Page", self._html("one"))
 
 	@testcase("Registered roles and directives")
 	def RolesAndDirectives(self) -> None:

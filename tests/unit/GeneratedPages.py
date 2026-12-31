@@ -149,6 +149,34 @@ class Generated(Project):
 		self.assertIn('href="tree/root/right/leaf.html#tree-leaf"', index)
 		self.assertRegex(index, r'href="tree/root/right\.html#\w+" title="right"><code class="xref py py-func')
 
+	@testcase("Current document")
+	def CurrentDocument(self) -> None:
+		"""
+		Generating the pages leaves the environment's current document as it was, when Sphinx starts reading documents.
+
+		Builds the project, whose configuration notes the current document before and after the pages are generated.
+		"""
+		conf = f"KIND = 'nodes'\n{CONF}" + dedent("""\
+			NOTED = []
+
+
+			def noteDocument(app, env, docnames):
+				NOTED.append(env.current_document)
+				if len(NOTED) == 2 and NOTED[0] is not NOTED[1]:
+					raise RuntimeError("Current document changed.")
+
+
+			setupPages = setup
+
+			def setup(app):
+				app.connect("env-before-read-docs", noteDocument)
+				setupPages(app)
+				app.connect("env-before-read-docs", noteDocument)
+		""")
+		self._build("Index\n#####\n\n.. toctree::\n\n   tree/root\n", conf=conf)
+
+		self.assertEqual([], self._warningLines())
+
 	@testcase("Registry")
 	def Registry(self) -> None:
 		"""
