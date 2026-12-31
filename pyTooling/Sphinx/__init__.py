@@ -67,6 +67,8 @@ document of every project. This extension declares them once:
 
   * :rst:dir:`condensed-class` - renders a class' public interface from its source;
   * :rst:dir:`class-diagram` - draws classes as boxes like in UML, and the references between them;
+  * :rst:dir:`inheritance-diagram` - draws classes with their base-classes. It replaces the directive of the same name
+    of :mod:`sphinx.ext.inheritance_diagram`, and doesn't need Graphviz.
   * :rst:dir:`dependency-table` - renders a project's dependencies from its requirements files, which
     :file:`conf.py` declares under ``pyTooling_Dependency_Requirements``;
   * :rst:dir:`jsonschema-graph` - draws the types of a JSON schema as boxes with their members, connected by edges.
@@ -619,6 +621,51 @@ class BaseDirective(ObjectDescription[str]):
 
 
 @export
+class ConfigurableDirective(BaseDirective):
+	"""
+	Base-class for a directive, whose options can have defaults in the configuration.
+
+	A derived class sets :attr:`configName` to the name of the configuration value - a dictionary of options and their
+	values, written as in the directive -, and :attr:`configurableOptions` to the options, which can have a default.
+	:meth:`_Options` returns the options of the directive together with these defaults.
+	"""
+
+	configName:          str                       #: Name of the configuration value with the options' defaults.
+	configurableOptions: ClassVar[dict[str, Any]]  #: Options having a default, with their validator functions.
+
+	@classmethod
+	def CheckConfiguration(cls, config: Config) -> None:
+		"""
+		Check the defaults of the options.
+
+		:param config:                The configuration.
+		:raises SphinxExtensionError: If the configuration value names an unknown option.
+		:raises SphinxExtensionError: If the value of an option is wrong.
+		"""
+		for name, value in config[cls.configName].items():
+			if (converter := cls.configurableOptions.get(name, None)) is None:
+				ex = SphinxExtensionError(f"conf.py: {cls.configName}: Unknown option '{name}'.")
+				ex.add_note(f"Known options: {', '.join(cls.configurableOptions)}.")
+				raise ex
+
+			try:
+				converter(value)
+			except (AttributeError, TypeError, ValueError) as cause:
+				ex = SphinxExtensionError(f"conf.py: {cls.configName}: Wrong value for option '{name}'.")
+				ex.add_note(f"Got value '{value}'.")
+				raise ex from cause
+
+	def _Options(self) -> dict[str, Any]:
+		"""
+		Return the options of the directive, and the defaults of the configuration for the other options.
+
+		:returns: The values by the options' names.
+		"""
+		defaults = self.config[self.configName]
+		return {name: self.configurableOptions[name](value) for name, value in defaults.items()} | self.options
+
+
+@export
 def installStaticFiles(sphinx: Sphinx) -> None:
 	"""
 	Call-back for Sphinx' ``builder-inited`` event, writing the stylesheets and the scripts into the build and linking
@@ -1134,38 +1181,40 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	:param sphinx: The Sphinx application to register with.
 	:returns:      The extension's metadata.
 	"""
-	from pyTooling.Sphinx.Abbreviation      import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
-	                                               AbbreviationDomain, AbbreviationRole, Abbreviations
-	from pyTooling.Sphinx.Canvas            import Canvas
-	from pyTooling.Sphinx.ClassDiagram      import CLASS_DIAGRAM_CONFIG, ClassDiagram, checkClassDiagramConfiguration
-	from pyTooling.Sphinx.ClassTree         import ClassTree
-	from pyTooling.Sphinx.CodeCoverage      import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
-	                                               CodeCoverageBase, CodeCoverageLegend, FileCoverage
-	from pyTooling.Sphinx.CodeCoveragePages import CodeCoverageReportPages
-	from pyTooling.Sphinx.CondensedClass    import CondensedClass
-	from pyTooling.Sphinx.DependencyTable   import CONFIG_PREFIX, PROJECT_ROOT_CONFIG, DependencyTable, \
-	                                               ReplaceFoldedDependencies, ReplaceOverrideNotes, \
-	                                               prepareEntrypoints, reportBuildTime
-	from pyTooling.Sphinx.DocCoverage       import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
-	                                               DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
-	from pyTooling.Sphinx.Drawing           import PutDrawingsOnLandscapePages, ReplaceDrawings
-	from pyTooling.Sphinx.ExternalLink      import CONFIG_PREFIX as EXTERNAL_LINK_PREFIX, BaseExternalLinkTransform, \
-	                                               MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
-	                                               AddDownloadSizes, checkExternalLinkConfiguration
-	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
-	from pyTooling.Sphinx.JSONSchemaGraph   import JSONSchemaGraph
-	from pyTooling.Sphinx.Pages             import SourcePageParser
-	from pyTooling.Sphinx.Roles             import BREAK_ROLES, COPY_ROLE, DOI_ROLE, PYTHON_CODE_ROLE, \
-	                                               STYLE_ROLES, breakRole, copyRole, doiRole, pythonCodeRole, \
-	                                               styleRole
-	from pyTooling.Sphinx.Shields           import Shields, checkVectorBadges
-	from pyTooling.Sphinx.Tree              import RemoveTreeLegends, Tree
-	from pyTooling.Sphinx.UnicodeTable      import RemoveUnicodeGlyphs, UnicodeTable
-	from pyTooling.Sphinx.Unittest          import CONFIG_PREFIX as UNITTEST_PREFIX, UnittestSummary
-	from pyTooling.Sphinx.UnittestPages     import UnittestReportPages
-	from pyTooling.Sphinx.Workaround        import FixLatexTableWidths
-	from pyTooling.Sphinx.XMLSchemaGraph    import XMLSchemaGraph
-	from pyTooling.Sphinx.ZoomBox           import ZoomBox
+	from pyTooling.Sphinx.Abbreviation       import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
+	                                                AbbreviationDomain, AbbreviationRole, Abbreviations
+	from pyTooling.Sphinx.Canvas             import Canvas
+	from pyTooling.Sphinx.ClassDiagram       import CLASS_DIAGRAM_CONFIG, ClassDiagram, checkClassDiagramConfiguration
+	from pyTooling.Sphinx.ClassTree          import ClassTree
+	from pyTooling.Sphinx.CodeCoverage       import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
+	                                                CodeCoverageBase, CodeCoverageLegend, FileCoverage
+	from pyTooling.Sphinx.CodeCoveragePages  import CodeCoverageReportPages
+	from pyTooling.Sphinx.CondensedClass     import CondensedClass
+	from pyTooling.Sphinx.DependencyTable    import CONFIG_PREFIX, PROJECT_ROOT_CONFIG, DependencyTable, \
+	                                                ReplaceFoldedDependencies, ReplaceOverrideNotes, \
+	                                                prepareEntrypoints, reportBuildTime
+	from pyTooling.Sphinx.DocCoverage        import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
+	                                                DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
+	from pyTooling.Sphinx.Drawing            import PutDrawingsOnLandscapePages, ReplaceDrawings
+	from pyTooling.Sphinx.ExternalLink       import CONFIG_PREFIX as EXTERNAL_LINK_PREFIX, BaseExternalLinkTransform, \
+	                                                MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
+	                                                AddDownloadSizes, checkExternalLinkConfiguration
+	from pyTooling.Sphinx.GitHubMarkdown     import RasterizeShieldsBadges
+	from pyTooling.Sphinx.InheritanceDiagram import INHERITANCE_DIAGRAM_CONFIG, REPLACE_INHERITANCE_DIAGRAM_CONFIG, \
+	                                                replaceInheritanceDiagram
+	from pyTooling.Sphinx.JSONSchemaGraph    import JSONSchemaGraph
+	from pyTooling.Sphinx.Pages              import SourcePageParser
+	from pyTooling.Sphinx.Roles              import BREAK_ROLES, COPY_ROLE, DOI_ROLE, PYTHON_CODE_ROLE, \
+	                                                STYLE_ROLES, breakRole, copyRole, doiRole, pythonCodeRole, \
+	                                                styleRole
+	from pyTooling.Sphinx.Shields            import Shields, checkVectorBadges
+	from pyTooling.Sphinx.Tree               import RemoveTreeLegends, Tree
+	from pyTooling.Sphinx.UnicodeTable       import RemoveUnicodeGlyphs, UnicodeTable
+	from pyTooling.Sphinx.Unittest           import CONFIG_PREFIX as UNITTEST_PREFIX, UnittestSummary
+	from pyTooling.Sphinx.UnittestPages      import UnittestReportPages
+	from pyTooling.Sphinx.Workaround         import FixLatexTableWidths
+	from pyTooling.Sphinx.XMLSchemaGraph     import XMLSchemaGraph
+	from pyTooling.Sphinx.ZoomBox            import ZoomBox
 
 	for roleName in STYLE_ROLES:
 		sphinx.add_role(roleName, styleRole)
@@ -1245,6 +1294,8 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 
 	sphinx.setup_extension("sphinx.ext.graphviz")
 	sphinx.setup_extension("sphinx.ext.imgconverter")
+	# loaded here, so its directive can be replaced, wherever 'conf.py' lists it
+	sphinx.setup_extension("sphinx.ext.inheritance_diagram")
 
 	for prefix, configValues in (
 		(CONFIG_PREFIX,        DependencyTable.configValues),
@@ -1264,6 +1315,8 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_config_value(SAVE_BUTTONS_CONFIG, True, "html", (bool, ))
 	sphinx.add_config_value(COPY_BUTTONS_CONFIG, True, "html", (bool, ))
 	sphinx.add_config_value(CLASS_DIAGRAM_CONFIG, {}, "env", (dict, ))
+	sphinx.add_config_value(INHERITANCE_DIAGRAM_CONFIG, {}, "env", (dict, ))
+	sphinx.add_config_value(REPLACE_INHERITANCE_DIAGRAM_CONFIG, True, "env", (bool, ))
 
 	sphinx.connect("config-inited", extendProlog)
 	sphinx.connect("config-inited", setLaTeXDefaults)
@@ -1273,6 +1326,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("config-inited", checkReportConfiguration)
 	sphinx.connect("config-inited", checkExternalLinkConfiguration)
 	sphinx.connect("config-inited", checkClassDiagramConfiguration)
+	sphinx.connect("config-inited", replaceInheritanceDiagram)
 	sphinx.connect("builder-inited", readReports)
 	for reportPages in (CodeCoverageReportPages, DocCoverageReportPages, UnittestReportPages):
 		sphinx.connect("env-before-read-docs", reportPages.GenerateAll)
@@ -1286,7 +1340,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	# The extension's version is the package's, so a second number to keep in step would only ever disagree.
 	return {
 		"version":             __version__,
-		"env_version":         2,  # to be increased, if a node changes: Sphinx reads the stored documents again
+		"env_version":         3,  # to be increased, if a node changes: Sphinx reads the stored documents again
 		"parallel_read_safe":  True,
 		"parallel_write_safe": True
 	}

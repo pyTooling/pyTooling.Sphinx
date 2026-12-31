@@ -59,7 +59,8 @@ Class Diagrams
 
 Source: :mod:`sphinx.ext.inheritance_diagram` of Sphinx, directive ``autoclasstree`` of :gh:`sphinxcontrib-mermaid
 <mgaitan/sphinxcontrib-mermaid>`, ``pyreverse`` of :gh:`pylint <pylint-dev/pylint>`, :gh:`py2puml <lucsorel/py2puml>`,
-and :gh:`erdantic <drivendataorg/erdantic>`, compared to ``class-diagram`` and ``class-tree``.
+and :gh:`erdantic <drivendataorg/erdantic>`, compared to ``class-diagram``,
+``inheritance-diagram`` and ``class-tree``.
 
 .. rubric:: Disadvantages
 
@@ -73,11 +74,12 @@ and :gh:`erdantic <drivendataorg/erdantic>`, compared to ``class-diagram`` and `
 .. rubric:: Standoff
 
 * pyreverse parses the source instead of importing it, as ``class-diagram`` does.
+* :mod:`~sphinx.ext.inheritance_diagram` and ``inheritance-diagram`` have the same options, and import the module.
 
 .. rubric:: Advantages
 
-* :mod:`~sphinx.ext.inheritance_diagram` and pyreverse draw the inheritance of a whole module or package as a graph.
-  ``class-diagram`` has no edges to base classes.
+* :mod:`~sphinx.ext.inheritance_diagram` passes attributes to Graphviz, so shapes and colors can be changed.
+* pyreverse draws the inheritance of a whole package. ``inheritance-diagram`` draws the one of modules and classes.
 * pyreverse draws the dependencies between the modules of a package, too.
 
 .. _COMPETITORS/Trees:

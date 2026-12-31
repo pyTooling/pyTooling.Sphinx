@@ -40,15 +40,16 @@ Move the mouse above this diagram:
 Which Drawings Have a Button
 ****************************
 
-By default, these are the drawings of :rst:dir:`class-diagram`, :rst:dir:`xmlschema-graph`, :rst:dir:`jsonschema-graph`
-and :rst:dir:`pytooling:canvas`, and each other :class:`~pyTooling.Sphinx.Node.Drawing`, also of another extension.
+By default, these are the drawings of :rst:dir:`class-diagram`, :rst:dir:`inheritance-diagram`,
+:rst:dir:`xmlschema-graph`, :rst:dir:`jsonschema-graph` and :rst:dir:`pytooling:canvas`, and each other
+:class:`~pyTooling.Sphinx.Node.Drawing`, also of another extension.
 
 * ``pyTooling_SaveButtons = False`` in :file:`conf.py` leaves out all buttons.
 * Option ``:no-save-button:`` of the directives leaves out the button of a single drawing. An extension sets attribute
   ``save`` of the node to ``False``.
 
 A drawing with option ``:format: png`` is saved as the PNG image shown on the page, so its button has no menu. Pictures
-of other directives, e.g. :rst:dir:`inheritance-diagram`, have no button.
+of other directives, e.g. :rst:dir:`graphviz`, have no button.
 
 
 .. _STYLE/SaveButtons/File:

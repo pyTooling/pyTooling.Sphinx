@@ -76,7 +76,7 @@ from sphinx.ext.graphviz             import figure_wrapper
 from sphinx.util.logging             import getLogger
 
 from pyTooling.Decorators            import export
-from pyTooling.Sphinx                import BaseDirective, SphinxExtensionError, parseBoolean, strip
+from pyTooling.Sphinx                import ConfigurableDirective, parseBoolean, strip
 from pyTooling.Sphinx.ClassDrawing   import ClassBox, createClassGraph
 from pyTooling.Sphinx.ClassModel     import MemberSelection, MethodKind, Visibility
 from pyTooling.Sphinx.ClassReader    import ClassGraphReader
@@ -133,7 +133,7 @@ def parseNames(option: Nullable[str]) -> list[str]:
 
 
 @export
-class ClassDiagram(BaseDirective):
+class ClassDiagram(ConfigurableDirective):
 	"""
 	The ``class-diagram`` directive: classes, drawn as boxes, with an edge from a field or property to its class.
 
@@ -153,7 +153,8 @@ class ClassDiagram(BaseDirective):
 	reader saves the drawing.
 	"""
 
-	directiveName: str = "class-diagram"  #: Name the directive is invoked by.
+	directiveName: str = "class-diagram"       #: Name the directive is invoked by.
+	configName:    str = CLASS_DIAGRAM_CONFIG  #: Name of the configuration value with the options' defaults.
 
 	has_content =               True   #: A boolean; ``True`` if content is allowed.
 	required_arguments =        0      #: Number of required directive arguments.
@@ -253,15 +254,6 @@ class ClassDiagram(BaseDirective):
 
 		return [node]
 
-	def _Options(self) -> dict[str, Any]:
-		"""
-		Return the options of the directive, and the defaults of the configuration for the other options.
-
-		:returns: The values by the options' names.
-		"""
-		defaults = self.config[CLASS_DIAGRAM_CONFIG]
-		return {name: self.configurableOptions[name](value) for name, value in defaults.items()} | self.options
-
 	@staticmethod
 	def _Text(box: ClassBox) -> str:
 		"""
@@ -293,15 +285,4 @@ def checkClassDiagramConfiguration(sphinx: Sphinx, config: Config) -> None:
 	:raises SphinxExtensionError: If the configuration value names an unknown option.
 	:raises SphinxExtensionError: If the value of an option is wrong.
 	"""
-	for name, value in config[CLASS_DIAGRAM_CONFIG].items():
-		if (converter := ClassDiagram.configurableOptions.get(name, None)) is None:
-			ex = SphinxExtensionError(f"conf.py: {CLASS_DIAGRAM_CONFIG}: Unknown option '{name}'.")
-			ex.add_note(f"Known options: {', '.join(ClassDiagram.configurableOptions)}.")
-			raise ex
-
-		try:
-			converter(value)
-		except (AttributeError, TypeError, ValueError) as cause:
-			ex = SphinxExtensionError(f"conf.py: {CLASS_DIAGRAM_CONFIG}: Wrong value for option '{name}'.")
-			ex.add_note(f"Got value '{value}'.")
-			raise ex from cause
+	ClassDiagram.CheckConfiguration(config)
