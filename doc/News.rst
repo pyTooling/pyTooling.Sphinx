@@ -20,6 +20,8 @@ Version 1.x (2026)
    * Groups of an inline SVG image stay in view in a zoom box, e.g. the axis and the labels of a chart. The drawing
      marks them by CSS classes like ``pytooling-sticky-top``. Such a drawing moves up to its edges, like a table
      (:ref:`DIR/ZoomBox/StickyGroups`).
+   * Class :class:`~pyTooling.Sphinx.Pages.SourcePages`: generated pages, which Sphinx reads like documents - in
+     parallel, and only if the described source file changed.
 
    .. rubric:: Changes
 
