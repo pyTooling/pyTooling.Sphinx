@@ -32,7 +32,8 @@
 The drawing of a schema: a box per type, with a row per member, and an edge from a member's row to the member's type.
 
 A :class:`SchemaBox` shows a type's name, kind, documentation and members in rows and columns.
-:class:`SchemaGraphBuilder` lays out a graph, whose vertices hold such boxes, and draws it.
+:class:`SchemaGraphBuilder` lays out a graph, whose vertices hold such boxes, and draws it. It's based on
+:mod:`pyTooling.Sphinx.StructureGraph`.
 :func:`~pyTooling.Sphinx.SchemaGraph.createSchemaGraph` creates this graph from a schema.
 
 .. code-block:: python
@@ -49,23 +50,19 @@ from __future__                                 import annotations
 
 from re                                         import Pattern, compile as re_compile
 from textwrap                                   import shorten
-from typing                                     import ClassVar, Hashable, Iterable, Optional as Nullable, Sequence, \
-                                                       Union
+from typing                                     import ClassVar, Hashable, Iterable, Optional as Nullable, Union
 
-from pyTooling.Cartesian2D                      import ArcCorner, Offset2D, Point2D
-from pyTooling.Cartesian2D.Components.Structure import Compartment, Row, StructureBox, TextCell
+from pyTooling.Cartesian2D.Components.Structure import Compartment, Row, TextCell
 from pyTooling.Cartesian2D.Components.Style     import StructureStyle, TextStyle
-from pyTooling.Cartesian2D.Drawing              import ArrowMarker, Circle, CurrentColor, Fill, Font, FontStyle, \
-                                                       Marker, Path, Polyline, RGBAColor, Stroke, TextAlignment
-from pyTooling.Cartesian2D.Groups               import Canvas2D, Group2D
+from pyTooling.Cartesian2D.Drawing              import ArrowMarker, Fill, Font, FontStyle, Marker, RGBAColor, Stroke, \
+                                                       TextAlignment
 from pyTooling.Common                           import StringEnum, getFullyQualifiedName
 from pyTooling.Decorators                       import export, readonly
-from pyTooling.Graph                            import Edge, Graph, Vertex
-from pyTooling.Graph.Layout                     import EdgeRoute, GraphLayout, LayoutDirection, Port, PortSide
-from pyTooling.Graph.Layout.Drawing             import CanvasBuilder
-from pyTooling.Graph.Layout.Layered             import CycleBreaking, LayeredLayout, NodePlacement
+from pyTooling.Graph                            import Edge, Vertex
+from pyTooling.Graph.Layout                     import EdgeRoute, Port
 from pyTooling.Sphinx.SchemaModel               import CompositorKind, MemberKind, SchemaCompositor, SchemaMember, \
                                                        SchemaType, TypeKind
+from pyTooling.Sphinx.StructureGraph            import ReferenceBox, ReferenceRow, StructureGraphBuilder
 
 
 __all__ = ["SCHEMA_FONT"]
@@ -100,7 +97,7 @@ class SimpleTypes(StringEnum):
 
 
 @export
-class SchemaRow(Row):
+class SchemaRow(ReferenceRow[SchemaType]):
 	"""A row in the box of a type: a member, a compositor, or the base type, and the type the row refers to."""
 
 	_MUTED:      ClassVar[TextStyle] = TextStyle(fill=Fill(RGBAColor(118, 118, 118)))  #: Texts of less importance.
@@ -108,10 +105,9 @@ class SchemaRow(Row):
 		Font(SCHEMA_FONT.Family, SCHEMA_FONT.Size, fontStyle=FontStyle.Italic), Fill(RGBAColor(118, 118, 118))
 	)  #: Name of a compositor, or of what else isn't a member.
 
-	_name:       str                   #: Text of the first column.
-	_typeName:   str                   #: Text of the second column.
-	_occurrence: str                   #: Text of the third column.
-	_type:       Nullable[SchemaType]  #: The type the row refers to, if this type has a box.
+	_name:       str  #: Text of the first column.
+	_typeName:   str  #: Text of the second column.
+	_occurrence: str  #: Text of the third column.
 
 	def __init__(
 		self,
@@ -145,13 +141,13 @@ class SchemaRow(Row):
 				None if typeName == "" else TextCell(typeName, self._MUTED if schemaType is None else None),
 				None if occurrence == "" else TextCell(occurrence, muted, alignment=TextAlignment.Right)
 			),
+			None if schemaType is None else (schemaType, ),
 			rowID=rowID, rows=rows, isSection=isSection
 		)
 
 		self._name =       name
 		self._typeName =   typeName
 		self._occurrence = occurrence
-		self._type =       schemaType
 
 	@readonly
 	def Name(self) -> str:
@@ -183,15 +179,15 @@ class SchemaRow(Row):
 	@readonly
 	def Type(self) -> Nullable[SchemaType]:
 		"""
-		Read-only property to access the type the row refers to (:attr:`_type`).
+		Read-only property to return the type the row refers to.
 
 		:returns: The type, or ``None``, if the row refers to no type, or this type has no box.
 		"""
-		return self._type
+		return self._types[0] if len(self._types) > 0 else None
 
 
 @export
-class SchemaBox(StructureBox):
+class SchemaBox(ReferenceBox[SchemaType]):
 	"""
 	The box of a type: a header with its name and kind, its documentation, and a row per member.
 
@@ -218,9 +214,7 @@ class SchemaBox(StructureBox):
 	_MAXIMUM_TEXT:          ClassVar[int] = 32   #: Largest number of characters of a value or restriction in a row.
 	_MAXIMUM_LINES:         ClassVar[int] = 4    #: Largest number of rows of a long text.
 
-	_type:        SchemaType           #: The drawn type.
 	_simpleTypes: SimpleTypes          #: How simple types are drawn.
-	_references:  list[SchemaRow]      #: The rows referring to a type having a box.
 	_baseRow:     Nullable[SchemaRow]  #: The row of the base type.
 
 	def __init__(
@@ -268,6 +262,7 @@ class SchemaBox(StructureBox):
 			description = shorten(schemaType.Documentation, self._MAXIMUM_DOCUMENTATION, placeholder=" …")
 
 		super().__init__(
+			schemaType,
 			schemaType.ID if schemaType.Name == "" else schemaType.Name,
 			f"«{'abstract ' if schemaType.IsAbstract else ''}{schemaType.Kind.value}»",
 			description,
@@ -282,9 +277,7 @@ class SchemaBox(StructureBox):
 			)
 		)
 
-		self._type =        schemaType
 		self._simpleTypes = simpleTypes
-		self._references =  []
 		self._baseRow =     None
 
 		rows = []
@@ -305,24 +298,6 @@ class SchemaBox(StructureBox):
 		rows.extend(self._CreateRows(schemaType.Content, len(rows) > 0))
 		if len(rows) > 0:
 			Compartment(rows=rows, parent=self)
-
-	@readonly
-	def Type(self) -> SchemaType:
-		"""
-		Read-only property to access the drawn type (:attr:`_type`).
-
-		:returns: The type.
-		"""
-		return self._type
-
-	@readonly
-	def References(self) -> tuple[SchemaRow, ...]:
-		"""
-		Read-only property to return the rows referring to a type having a box (:attr:`_references`).
-
-		:returns: A tuple containing the rows, from top to bottom.
-		"""
-		return tuple(self._references)
 
 	@readonly
 	def BaseRow(self) -> Nullable[SchemaRow]:
@@ -524,16 +499,11 @@ class SchemaBox(StructureBox):
 
 
 @export
-class SchemaGraphBuilder(CanvasBuilder):
+class SchemaGraphBuilder(StructureGraphBuilder):
 	"""
 	Lays out a graph of :class:`SchemaBox` instances, and draws it.
 
-	A vertex' value is a box, an edge's value is the ID of the row it starts at. A row referring to a type has a dot on
-	the box' right side, where its edge starts; a ring instead of a dot states, that this type isn't drawn. A row
-	referring to the box' own type has a loop.
-
-	Lines and texts are in :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor`, thus in the text color of the page, and
-	the colors of the headers are translucent, so the drawing fits a light and a dark page.
+	An edge to a simple type has the color of this type, and an edge to a base type has a hollow arrowhead, as in UML.
 	"""
 
 	_TYPE_STROKES: ClassVar[dict[TypeKind, Stroke]] = {
@@ -542,84 +512,6 @@ class SchemaGraphBuilder(CanvasBuilder):
 		TypeKind.Value:       Stroke(1, RGBAColor(0, 158, 115))
 	}  #: Edges to a type having a color of its own, by the kind of the type.
 	_BASE_MARKER:  ClassVar[Marker] = ArrowMarker(filled=False)  #: Arrowhead at a base type, as in UML.
-	_LOOP_MARKER:  ClassVar[Marker] = ArrowMarker(4, 4)          #: Arrowhead of a row's loop.
-	_DOT_SIZE:     ClassVar[float] = 2                           #: Radius of a row's dot.
-	_LOOP_SIZE:    ClassVar[float] = 2.8                         #: Radius of a row's loop.
-	_TYPE_SIDES:   ClassVar[dict[LayoutDirection, PortSide]] = {
-		LayoutDirection.TopToBottom: PortSide.North,
-		LayoutDirection.BottomToTop: PortSide.South,
-		LayoutDirection.LeftToRight: PortSide.West,
-		LayoutDirection.RightToLeft: PortSide.East
-	}  #: Side of a box, on which an edge to its type ends, by the direction of the edges.
-
-	_direction: LayoutDirection  #: Direction the edges point in.
-	_rowSide:   PortSide         #: Side of a box, on which an edge starts at a row.
-	_typeSide:  PortSide         #: Side of a box, on which an edge to its type ends.
-
-	def __init__(self, direction: LayoutDirection = LayoutDirection.TopToBottom) -> None:
-		"""
-		Initializes a builder for a direction.
-
-		:param direction:   Optional, direction the edges point in. Default: ``LayoutDirection.TopToBottom``.
-		:raises ValueError: If parameter 'direction' is None.
-		:raises TypeError:  If parameter 'direction' is not of type :class:`~pyTooling.Graph.Layout.LayoutDirection`.
-		"""
-		super().__init__(
-			vertexStroke=Stroke(1, CurrentColor()),
-			labelFill=Fill(CurrentColor()),
-			edgeStroke=Stroke(1, CurrentColor()),
-			junctionSize=4,
-			vertexCorner=ArcCorner(4),
-			edgeCorner=ArcCorner(5)
-		)
-
-		if direction is None:
-			raise ValueError("Parameter 'direction' is None.")
-		elif not isinstance(direction, LayoutDirection):
-			ex = TypeError("Parameter 'direction' is not of type 'LayoutDirection'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
-			raise ex
-
-		self._direction = direction
-		self._rowSide =   PortSide.West if direction is LayoutDirection.RightToLeft else PortSide.East
-		self._typeSide =  self._TYPE_SIDES[direction]
-
-	def Draw(self, graph: Graph, vertices: Nullable[Sequence[Vertex]] = None) -> Canvas2D[float]:
-		"""
-		Lay out the boxes, and draw them.
-
-		:param graph:    The graph of the boxes.
-		:param vertices: Optional, the drawn vertices. Default: ``None``, every vertex.
-		:returns:        The drawing.
-		"""
-		return self.Build(LayeredLayout(
-			direction=self._direction,
-			cycleBreaking=CycleBreaking.DepthFirst,
-			nodePlacement=NodePlacement.BrandesKoepfCompacted,
-			vertexSpacing=16,
-			channelMargin=10,
-			modelOrder=True,
-			mergeEdges=True,
-			label=lambda vertex: "",
-			size=lambda vertex: vertex.Value.Size,
-			port=self._RequestPort
-		).Compute(graph, vertices))
-
-	def Build(self, layout: GraphLayout) -> Canvas2D[float]:
-		"""
-		Build a canvas from the layout of the boxes.
-
-		:param layout: The layout to draw.
-		:returns:      A new canvas.
-		"""
-		canvas =  super().Build(layout)
-		minimum = layout.BoundingBox
-		for placement in layout.Placements:
-			box =    placement.BoundingBox
-			offset = Offset2D(box.MinX - minimum.MinX + self._margin, box.MinY - minimum.MinY + self._margin)
-			canvas.AddChild(self._DrawBox(placement.Vertex, layout, offset))
-
-		return canvas
 
 	def _RequestPort(self, vertex: Vertex, edge: Edge) -> Port:
 		"""
@@ -632,18 +524,14 @@ class SchemaGraphBuilder(CanvasBuilder):
 		:param edge:   The edge.
 		:returns:      The port.
 		"""
+		if vertex is edge.Source or len({self._IsDerivation(other) for other in vertex.IterateInboundEdges()}) == 1:
+			return super()._RequestPort(vertex, edge)
+
 		box: SchemaBox = vertex.Value
-		if vertex is edge.Source:
-			return Port(self._rowSide, offset=box.RowPosition(edge.Value))
-
-		isMixed = len({self._IsDerivation(other) for other in vertex.IterateInboundEdges()}) > 1
+		isDerivation =   self._IsDerivation(edge)
 		if self._direction.IsHorizontal:
-			middle = box.RowPosition(None)
-			if not isMixed:
-				return Port(self._typeSide, offset=middle)
-
-			return Port(self._typeSide, offset=(0.5 if self._IsDerivation(edge) else 1.5) * middle)
-		elif isMixed and self._IsDerivation(edge):
+			return Port(self._typeSide, offset=(0.5 if isDerivation else 1.5) * box.RowPosition(None))
+		elif isDerivation:
 			return Port(self._typeSide, offset=0.15 * box.Size.Width)
 
 		return Port(self._typeSide)
@@ -677,44 +565,3 @@ class SchemaGraphBuilder(CanvasBuilder):
 		:returns:     The marker.
 		"""
 		return self._BASE_MARKER if self._IsDerivation(route.Edge) else super()._EdgeEndMarker(route)
-
-	def _DrawBox(self, vertex: Vertex, layout: GraphLayout, offset: Offset2D[float]) -> Group2D[float]:
-		"""
-		Draw a box, and a dot, ring or loop at each row referring to a type.
-
-		:param vertex: The vertex, whose value is the box.
-		:param layout: The layout, which tells the drawn vertices.
-		:param offset: Position of the box' top left corner.
-		:returns:      The group of the box.
-		"""
-		box: SchemaBox = vertex.Value
-		group = box.Draw(offset)
-		drawn = {edge.Value for edge in vertex.IterateOutboundEdges() if layout.ContainsVertex(edge.Destination)}
-		for row in box.References:
-			position = Point2D(0 if self._rowSide is PortSide.West else box.Size.Width, box.RowPosition(row.ID))
-			if row.Type is box.Type:
-				group.AddChild(self._DrawLoop(position))
-			else:
-				group.AddChild(Circle(
-					position, self._DOT_SIZE, stroke=self._edgeStroke, fill=self._labelFill if row.ID in drawn else None
-				))
-
-		return group
-
-	def _DrawLoop(self, position: Point2D[float]) -> Path[float]:
-		"""
-		Draw the loop of a row referring to the box' own type.
-
-		:param position: Position of the row's center on the side of the box, where its edges start.
-		:returns:        The loop with its arrowhead.
-		"""
-		size =    self._LOOP_SIZE
-		border =  position.X
-		outside = border + (-3 if self._rowSide is PortSide.West else 3) * size
-		upper =   position.Y - size
-		lower =   position.Y + size
-		loop =    Polyline(
-			(Point2D(border, upper), Point2D(outside, upper), Point2D(outside, lower), Point2D(border, lower))
-		)
-
-		return Path(loop.CutAllCorners(ArcCorner(size)).Segments, stroke=self._edgeStroke, endMarker=self._LOOP_MARKER)

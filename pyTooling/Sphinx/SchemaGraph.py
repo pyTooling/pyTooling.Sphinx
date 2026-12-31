@@ -50,29 +50,30 @@ naming the directive. :func:`createSchemaGraph` creates the graph of the boxes.
    :mod:`pyTooling.Sphinx`
       |rarr| The extension this belongs to, and what else it brings.
 """
-from __future__                     import annotations
+from __future__                      import annotations
 
-from importlib                      import import_module
-from pathlib                        import Path
-from typing                         import Any, Iterable, Mapping, Optional as Nullable, Sequence, Union
+from importlib                       import import_module
+from pathlib                         import Path
+from typing                          import Any, Iterable, Mapping, Optional as Nullable, Sequence, Union
 
-from docutils                       import nodes
-from docutils.parsers.rst           import directives
-from sphinx.ext.graphviz            import figure_wrapper, graphviz
-from sphinx.util.logging            import getLogger
+from docutils                        import nodes
+from docutils.parsers.rst            import directives
+from sphinx.ext.graphviz             import figure_wrapper, graphviz
+from sphinx.util.logging             import getLogger
 
-from pyTooling.Common               import getFullyQualifiedName, getResourceFile, getTypeName
-from pyTooling.Decorators           import export
-from pyTooling.Exceptions           import ToolingException
-from pyTooling.Graph                import Graph as DirectedGraph, Vertex
-from pyTooling.Graph.GraphViz       import AttributeValue, Graph, Node, RecordField, RecordLabel
-from pyTooling.Graph.Layout         import collectNeighbourhood
-from pyTooling.Sphinx               import BaseDirective, SphinxExtensionError, strip
-from pyTooling.Sphinx.Drawing       import DiagramDirection, DrawingFormat
-from pyTooling.Sphinx.Node          import Drawing, ZoomContainer
-from pyTooling.Sphinx.SchemaDrawing import SchemaBox, SchemaGraphBuilder, SchemaRow, SimpleTypes
-from pyTooling.Sphinx.SchemaModel   import Schema
-from pyTooling.Sphinx.ZoomBox       import boxDrawing, cssLength
+from pyTooling.Common                import getFullyQualifiedName, getResourceFile, getTypeName
+from pyTooling.Decorators            import export
+from pyTooling.Exceptions            import ToolingException
+from pyTooling.Graph                 import Graph as DirectedGraph, Vertex
+from pyTooling.Graph.GraphViz        import AttributeValue, Graph, Node, RecordField, RecordLabel
+from pyTooling.Graph.Layout          import collectNeighbourhood
+from pyTooling.Sphinx                import BaseDirective, SphinxExtensionError, strip
+from pyTooling.Sphinx.Drawing        import DiagramDirection, DrawingFormat
+from pyTooling.Sphinx.Node           import Drawing, ZoomContainer
+from pyTooling.Sphinx.SchemaDrawing  import SchemaBox, SchemaGraphBuilder, SchemaRow, SimpleTypes
+from pyTooling.Sphinx.SchemaModel    import Schema
+from pyTooling.Sphinx.StructureGraph import createStructureGraph
+from pyTooling.Sphinx.ZoomBox        import boxDrawing, cssLength
 
 
 @export
@@ -342,18 +343,10 @@ def createSchemaGraph(
 		ex.add_note(f"Got type '{getFullyQualifiedName(documentation)}'.")
 		raise ex
 
-	graph =    DirectedGraph()
-	vertices = {}
-	for schemaType in schema.Types:
-		if schemaType not in excluded and simpleTypes.HasBox(schemaType):
-			vertices[schemaType] = Vertex(schemaType.ID, SchemaBox(schemaType, simpleTypes, documentation), graph=graph)
-
-	for schemaType, vertex in vertices.items():
-		for row in vertex.Value.References:
-			if row.Type is not schemaType and row.Type in vertices:
-				vertex.EdgeToVertex(vertices[row.Type], edgeValue=row.ID)
-
-	return graph
+	return createStructureGraph({
+		schemaType.ID: SchemaBox(schemaType, simpleTypes, documentation)
+		for schemaType in schema.Types if schemaType not in excluded and simpleTypes.HasBox(schemaType)
+	})
 
 
 @export
