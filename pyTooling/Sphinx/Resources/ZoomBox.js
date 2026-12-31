@@ -449,6 +449,7 @@
       const saveButtons = this.content.querySelectorAll(".pytooling-save");
       if (saveButtons.length === 1 && !this.isLimited) {
         side.append(saveButtons[0]);
+        saveButtons[0].style.removeProperty("padding-right");  /* its distance to the drawing beside it */
       }
     }
 
