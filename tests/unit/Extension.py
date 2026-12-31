@@ -1207,7 +1207,7 @@ class AbbreviationRendering(Project):
 	@testcase("Option error")
 	def OptionError(self) -> None:
 		"""
-		A value of ':ordered:' other than yes/true or no/false is reported at the directive's line.
+		A value of ':ordered:' which isn't a boolean value is reported at the directive's line.
 
 		Builds a list with ':ordered: maybe' and checks the message.
 		"""
@@ -1216,7 +1216,7 @@ class AbbreviationRendering(Project):
 		self.assertEqual(
 			[
 				"src/index.rst:4: ERROR: abbreviations::ordered: 'maybe' not supported for a boolean value "
-				"(yes/true, no/false). [docutils]"
+				"(yes/true/on, no/false/off). [docutils]"
 			],
 			self._warningLines()
 		)

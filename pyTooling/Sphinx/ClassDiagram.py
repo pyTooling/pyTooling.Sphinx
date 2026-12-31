@@ -63,10 +63,11 @@ from docutils.parsers.rst          import directives
 from sphinx.application            import Sphinx
 from sphinx.config                 import Config
 from sphinx.ext.graphviz           import figure_wrapper
+from sphinx.util.logging           import getLogger
 
 from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
 from pyTooling.Decorators          import export
-from pyTooling.Sphinx              import BaseDirective, SphinxExtensionError, strip
+from pyTooling.Sphinx              import BaseDirective, SphinxExtensionError, parseBoolean, strip
 from pyTooling.Sphinx.ClassDrawing import ClassBox
 from pyTooling.Sphinx.ClassModel   import MemberSelection, MethodKind, Visibility
 from pyTooling.Sphinx.ClassReader  import ClassReader
@@ -130,7 +131,8 @@ class ClassDiagram(BaseDirective):
 
 	``:fields:``, ``:class-variables:``, ``:properties:`` and ``:methods:`` state the
 	:class:`~pyTooling.Sphinx.ClassModel.Visibility` of the members shown, and ``:method-kinds:`` the kinds of methods.
-	``:include:`` and ``:exclude:`` name members shown in any case, and never. ``:width:`` is the largest number of
+	``:inherited:`` adds the members of the base classes. ``:include:`` and ``:exclude:`` name members shown in any case,
+	and never. ``:width:`` is the largest number of
 	characters of a signature in one row.
 
 	``:caption:`` writes a caption below the drawing, ``:alt:`` is its alternative text, and ``:format:`` its
@@ -152,6 +154,7 @@ class ClassDiagram(BaseDirective):
 		"properties":      parseVisibility,
 		"methods":         parseVisibility,
 		"method-kinds":    parseMethodKinds,
+		"inherited":       parseBoolean,
 		"include":         parseNames,
 		"exclude":         parseNames,
 		"width":           directives.positive_int,
@@ -193,11 +196,23 @@ class ClassDiagram(BaseDirective):
 			return [self.state.document.reporter.error(f"{self.directiveName}: {cause}", line=self.lineno)]
 
 		self.env.note_dependency(str(reader.SourceFile))
+		classInterface = reader.Read()
+		if options.get("inherited", False):
+			ancestors, missing = reader.FindAncestors()
+			for ancestor in ancestors:
+				self.env.note_dependency(str(ancestor.SourceFile))
+				classInterface.AddAncestor(ancestor.Read())
+
+			for name in missing:
+				getLogger(__name__).warning(
+					f"{self.directiveName}: Base class '{name}' isn't found. Its members are missing.",
+					location=self.get_location()
+				)
 
 		selection = MemberSelection(**{
 			parameter: options[option] for option, parameter in self._SELECTION.items() if option in options
 		})
-		box =       ClassBox(reader.Read(), selection, options.get("width", 60))
+		box =       ClassBox(classInterface, selection, options.get("width", 60))
 		canvas =    Canvas2D(YAxisDirection.Down)
 		canvas.AddChild(box.Draw())
 		drawing =   Drawing.FromCanvas(

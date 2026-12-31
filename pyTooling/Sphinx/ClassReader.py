@@ -45,11 +45,16 @@ Reads a class from its source into the model of :mod:`pyTooling.Sphinx.ClassMode
    :class:`~pyTooling.Sphinx.ClassModel.ClassInterface`
       |rarr| The model of a class.
 """
+from __future__                  import annotations
+
+import builtins
 from ast                         import AST, AnnAssign, Assign, AsyncFunctionDef, Call, ClassDef, Constant, \
-                                        FunctionDef, Module, Name, Subscript, get_source_segment, parse, unparse
-from importlib.util              import find_spec
+                                        FunctionDef, Import, ImportFrom, Module, Name, Subscript, get_source_segment, \
+                                        parse, unparse, walk
+from importlib.util              import find_spec, resolve_name
 from pathlib                     import Path
 from re                          import sub as re_sub
+from sys                         import stdlib_module_names
 from typing                      import Any, ClassVar, Optional as Nullable, Sequence, Union
 
 from pyTooling.Common            import getFullyQualifiedName
@@ -85,6 +90,7 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 		"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag", "StringEnum"
 	)  #: Base classes of an enumeration.
 
+	_dottedName: str       #: Name of the class with its module.
 	_sourceFile: Path      #: File of the class.
 	_source:     str       #: Content of the file.
 	_definition: ClassDef  #: Definition of the class.
@@ -108,8 +114,18 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 			raise ex
 
 		self._sourceFile, classPath = self.SplitDottedName(dottedName)
+		self._dottedName = dottedName
 		self._source =     self._sourceFile.read_text(encoding="utf-8")
 		self._definition = self.FindClass(parse(self._source), classPath)
+
+	@readonly
+	def DottedName(self) -> str:
+		"""
+		Read-only property to access the name of the class with its module (:attr:`_dottedName`).
+
+		:returns: The name.
+		"""
+		return self._dottedName
 
 	@readonly
 	def SourceFile(self) -> Path:
@@ -138,7 +154,7 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 		)
 		classInterface = ClassInterface(
 			definition.name,
-			self._KindOf(definition, classDecorators),
+			self._FindKind(classDecorators),
 			(self.RenderExpression(base, source) for base in definition.bases),
 			isAbstract
 		)
@@ -164,6 +180,128 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 				))
 
 		return classInterface
+
+	def FindAncestors(self) -> tuple[tuple[ClassReader, ...], tuple[str, ...]]:
+		"""
+		Find the base classes, and the base classes of these, through the imports of their modules.
+
+		The built-in classes and the ones of Python's standard library are left out.
+
+		:returns: A 2-tuple consisting of:
+
+		          * A tuple containing a reader per class, in the order Python looks for a member.
+		          * A tuple containing the names of the base classes, which weren't found.
+		"""
+		ancestors: list[ClassReader] = []
+		missing:   list[str] =         []
+
+		def collect(reader: ClassReader, derived: tuple[str, ...]) -> None:
+			"""
+			Nested function for recursion.
+
+			:param reader:  The class, whose base classes are found.
+			:param derived: Names of the classes derived from the base classes.
+			"""
+			derived = (*derived, reader._dottedName)
+			for expression in reader._definition.bases:
+				name = reader.RenderExpression(
+					expression.value if isinstance(expression, Subscript) else expression, reader._source
+				)
+				try:
+					base = reader._FindBase(name)
+				except (OSError, SyntaxError, ValueError):
+					missing.append(name)
+					continue
+
+				if base is None:
+					continue
+				elif base._dottedName in derived:
+					missing.append(name)
+					continue
+
+				ancestors.append(base)
+				collect(base, derived)
+
+		collect(self, ())
+		# a class reached by several ways is behind each class derived from it
+		ordered = {ancestor._dottedName: ancestor for ancestor in reversed(ancestors)}
+
+		return tuple(reversed(ordered.values())), tuple(dict.fromkeys(missing))
+
+	def _FindBase(self, name: str) -> Nullable[ClassReader]:
+		"""
+		Find a base class by following the imports from the module of the class to the module defining the base class.
+
+		:param name:         Name of the base class, as it's written in the source.
+		:returns:            The reader of the base class, or ``None``, if it's a built-in class or one of Python's standard
+		                     library.
+		:raises ValueError:  If the class isn't found.
+		:raises OSError:     If a module's file can't be read.
+		:raises SyntaxError: If a module's file can't be parsed.
+		"""
+		_, classPath = self.SplitDottedName(self._dottedName)
+		dottedName = f"{self._dottedName.removesuffix('.'.join(classPath))}{name}"
+		visited =    set()
+		while dottedName not in visited:
+			visited.add(dottedName)
+			if dottedName.partition(".")[0] in stdlib_module_names:
+				return None
+
+			sourceFile, classPath = self.SplitDottedName(dottedName)
+			tree = parse(sourceFile.read_text(encoding="utf-8"))
+			if any(isinstance(statement, ClassDef) and statement.name == classPath[0] for statement in tree.body):
+				return ClassReader(dottedName)
+
+			package = dottedName.removesuffix(f".{'.'.join(classPath)}")
+			if sourceFile.name != "__init__.py":
+				package = package.rpartition(".")[0]
+
+			if (origin := self._FindImport(tree, package, classPath[0])) is not None:
+				dottedName = ".".join((origin, *classPath[1:]))
+			elif hasattr(builtins, classPath[0]):
+				return None
+
+		raise ValueError(f"Base class '{name}' isn't found.")
+
+	@staticmethod
+	def _FindImport(tree: Module, package: str, name: str) -> Nullable[str]:
+		"""
+		Return what an imported name of a module refers to.
+
+		:param tree:    The parsed module.
+		:param package: Name of the package, a relative import refers to.
+		:param name:    The name in the module.
+		:returns:       The dotted name of the imported module, or of the class with its module; ``None``, if the name isn't
+		                imported.
+		"""
+		for statement in walk(tree):
+			if isinstance(statement, ImportFrom):
+				for alias in statement.names:
+					if name == (alias.asname or alias.name):
+						return f"{resolve_name('.' * statement.level + (statement.module or ''), package)}.{alias.name}"
+			elif isinstance(statement, Import):
+				for alias in statement.names:
+					if name == alias.asname:
+						return alias.name
+					elif alias.asname is None and name == alias.name.partition(".")[0]:
+						return name
+
+		return None
+
+	def _FindKind(self, decorators: Sequence[str]) -> ClassKind:
+		"""
+		Return what the class is. A warning is critical, if one of its ancestors is.
+
+		:param decorators: Names of the decorators.
+		:returns:          The kind of the class.
+		"""
+		kind = self._KindOf(self._definition, decorators)
+		if kind is ClassKind.Warning:
+			ancestors, _ = self.FindAncestors()
+			if any(ancestor._definition.name.endswith("CriticalWarning") for ancestor in ancestors):
+				return ClassKind.CriticalWarning
+
+		return kind
 
 	@classmethod
 	def _KindOf(cls, definition: ClassDef, decorators: Sequence[str]) -> ClassKind:

@@ -52,8 +52,8 @@ from pyTooling.Cartesian2D.Components.Style     import StructureStyle, TextStyle
 from pyTooling.Cartesian2D.Drawing              import Fill, Font, FontStyle, RGBAColor, TextAlignment
 from pyTooling.Common                           import getFullyQualifiedName
 from pyTooling.Decorators                       import export, readonly
-from pyTooling.Sphinx.ClassModel                import ClassInterface, ClassKind, MemberSelection, MethodKind, \
-                                                       MethodMember, Variable
+from pyTooling.Sphinx.ClassModel                import BaseMember, ClassInterface, ClassKind, MemberSelection, \
+                                                       MethodKind, MethodMember, PropertyMember, Variable
 from pyTooling.Sphinx.SchemaDrawing             import SCHEMA_FONT
 
 
@@ -159,12 +159,15 @@ class ClassBox(StructureBox):
 				variable for variable in classInterface.Variables if selects(variable)
 			)),
 			("properties",                                     [
-				self._CreateRow(member.Name, member.TypeName, "read-only" if member.IsReadOnly else "read/write")
-				for member in classInterface.Properties if selects(member)
+				self._CreateMember(member) for member in classInterface.Properties if selects(member)
 			]),
 			("methods",                                        [
-				self._CreateMethod(method) for method in classInterface.Methods if selects(method)
-			])
+				self._CreateMember(method) for method in classInterface.Methods if selects(method)
+			]),
+			*(
+				(f"inherited from {ancestor.Name}", [self._CreateMember(member) for member in members if selects(member)])
+				for ancestor, members in classInterface.InheritedMembers().items()
+			)
 		):
 			if len(rows) > 0:
 				Compartment(headline, rows=rows, parent=self)
@@ -212,6 +215,20 @@ class ClassBox(StructureBox):
 			),
 			rows=rows
 		)
+
+	def _CreateMember(self, member: BaseMember) -> Row:
+		"""
+		Create the row of a member of any kind.
+
+		:param member: The field, class variable, property or method.
+		:returns:      The row.
+		"""
+		if isinstance(member, MethodMember):
+			return self._CreateMethod(member)
+		elif isinstance(member, PropertyMember):
+			return self._CreateRow(member.Name, member.TypeName, "read-only" if member.IsReadOnly else "read/write")
+
+		return self._CreateVariables((member, ))[0]
 
 	def _CreateBases(self, bases: Iterable[str]) -> list[Row]:
 		"""
