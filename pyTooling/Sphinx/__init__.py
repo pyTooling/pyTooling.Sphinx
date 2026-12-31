@@ -65,7 +65,8 @@ document of every project. This extension declares them once:
 
 * the **directives**:
 
-  * :rst:dir:`condensed-class` - renders a class' public interface from its source, as code or as a box;
+  * :rst:dir:`condensed-class` - renders a class' public interface from its source;
+  * :rst:dir:`class-diagram` - draws a class as a box like in UML;
   * :rst:dir:`dependency-table` - renders a project's dependencies from its requirements files, which
     :file:`conf.py` declares under ``pyTooling_Dependency_Requirements``;
   * :rst:dir:`jsonschema-graph` - draws the types of a JSON schema as boxes with their members, connected by edges.
@@ -1090,6 +1091,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	from pyTooling.Sphinx.Abbreviation      import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
 	                                               AbbreviationDomain, AbbreviationRole, Abbreviations
 	from pyTooling.Sphinx.Canvas            import Canvas
+	from pyTooling.Sphinx.ClassDiagram      import CLASS_DIAGRAM_CONFIG, ClassDiagram, checkClassDiagramConfiguration
 	from pyTooling.Sphinx.ClassTree         import ClassTree
 	from pyTooling.Sphinx.CodeCoverage      import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
 	                                               CodeCoverageBase, CodeCoverageLegend, FileCoverage
@@ -1136,6 +1138,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.add_role(roleName, ReportRole(innernodeclass=nodes.inline, warn_dangling=True))
 
 	sphinx.add_directive("condensed-class", CondensedClass)
+	sphinx.add_directive("class-diagram", ClassDiagram)
 	sphinx.add_directive("dependency-table", DependencyTable)
 	sphinx.add_directive("jsonschema-graph", JSONSchemaGraph)
 	sphinx.add_directive("xmlschema-graph", XMLSchemaGraph)
@@ -1209,6 +1212,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 
 	sphinx.add_config_value(PROJECT_ROOT_CONFIG, None, "env", (str, Path))
 	sphinx.add_config_value(READ_THE_DOCS_CONFIG, False, "html", (bool, ))
+	sphinx.add_config_value(CLASS_DIAGRAM_CONFIG, {}, "env", (dict, ))
 
 	sphinx.connect("config-inited", extendProlog)
 	sphinx.connect("config-inited", setLaTeXDefaults)
@@ -1217,6 +1221,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("config-inited", prepareEntrypoints)
 	sphinx.connect("config-inited", checkReportConfiguration)
 	sphinx.connect("config-inited", checkExternalLinkConfiguration)
+	sphinx.connect("config-inited", checkClassDiagramConfiguration)
 	sphinx.connect("builder-inited", readReports)
 	for reportPages in (CodeCoverageReportPages, DocCoverageReportPages, UnittestReportPages):
 		sphinx.connect("env-before-read-docs", reportPages.GenerateAll)

@@ -52,7 +52,8 @@ from pyTooling.Cartesian2D.Components.Style     import StructureStyle, TextStyle
 from pyTooling.Cartesian2D.Drawing              import Fill, Font, FontStyle, RGBAColor, TextAlignment
 from pyTooling.Common                           import getFullyQualifiedName
 from pyTooling.Decorators                       import export, readonly
-from pyTooling.Sphinx.ClassModel                import ClassInterface, ClassKind, MethodKind, MethodMember, Variable
+from pyTooling.Sphinx.ClassModel                import ClassInterface, ClassKind, MemberSelection, MethodKind, \
+                                                       MethodMember, Variable
 from pyTooling.Sphinx.SchemaDrawing             import SCHEMA_FONT
 
 
@@ -71,25 +72,35 @@ class ClassBox(StructureBox):
 	)  #: The word in front of the base classes.
 	_HEADER_FILLS:  ClassVar[dict[ClassKind, Fill]] = {
 		ClassKind.Class:       Fill(RGBAColor(0, 114, 178, 0.25)),
+		ClassKind.DataType:    Fill(RGBAColor(0, 158, 115, 0.25)),
 		ClassKind.Mixin:       Fill(RGBAColor(204, 121, 167, 0.35)),
 		ClassKind.Enumeration: Fill(RGBAColor(86, 180, 233, 0.35)),
 		ClassKind.Exception:   Fill(RGBAColor(230, 159, 0, 0.35))
 	}  #: Color of a box' header, by the kind of the class.
 	_MAXIMUM_VALUE: ClassVar[int] = 40  #: Largest number of characters of a value.
 
-	_class: ClassInterface  #: The drawn class.
-	_width: int             #: Largest number of characters of a signature in one row.
+	_class:     ClassInterface   #: The drawn class.
+	_selection: MemberSelection  #: Which members are drawn.
+	_width:     int              #: Largest number of characters of a signature in one row.
 
-	def __init__(self, classInterface: ClassInterface, width: int = 60) -> None:
+	def __init__(
+		self,
+		classInterface: ClassInterface,
+		selection:      Nullable[MemberSelection] = None,
+		width:          int = 60
+	) -> None:
 		"""
 		Initializes the box of a class by arranging its members in rows.
 
 		:param classInterface: The class.
+		:param selection:      Optional, which members are drawn. Default: ``None``, those of ``MemberSelection()``.
 		:param width:          Optional, largest number of characters of a signature in one row. The parameters of a longer
 		                       one have a row each. Default: ``60``.
 		:raises ValueError:    If parameter 'classInterface' is None.
 		:raises TypeError:     If parameter 'classInterface' is not of type
 		                       :class:`~pyTooling.Sphinx.ClassModel.ClassInterface`.
+		:raises TypeError:     If parameter 'selection' is not of type
+		                       :class:`~pyTooling.Sphinx.ClassModel.MemberSelection`.
 		:raises ValueError:    If parameter 'width' is None.
 		:raises TypeError:     If parameter 'width' is not of type :class:`int`.
 		:raises ValueError:    If parameter 'width' isn't positive.
@@ -99,6 +110,11 @@ class ClassBox(StructureBox):
 		elif not isinstance(classInterface, ClassInterface):
 			ex = TypeError("Parameter 'classInterface' is not of type 'ClassInterface'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(classInterface)}'.")
+			raise ex
+
+		if selection is not None and not isinstance(selection, MemberSelection):
+			ex = TypeError("Parameter 'selection' is not of type 'MemberSelection'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(selection)}'.")
 			raise ex
 
 		if width is None:
@@ -126,19 +142,26 @@ class ClassBox(StructureBox):
 			)
 		)
 
-		self._class = classInterface
-		self._width = width
+		self._class =     classInterface
+		self._selection = selection = MemberSelection() if selection is None else selection
+		self._width =     width
 
+		selects =       selection.Selects
 		isEnumeration = classInterface.Kind is ClassKind.Enumeration
 		for headline, rows in (
 			(None,                                             self._CreateBases(classInterface.Bases)),
-			("values" if isEnumeration else "class variables", self._CreateVariables(classInterface.Variables)),
-			("properties", [
+			("fields",                                         self._CreateVariables(
+				field for field in classInterface.Fields if selects(field)
+			)),
+			("values" if isEnumeration else "class variables", self._CreateVariables(
+				variable for variable in classInterface.Variables if selects(variable)
+			)),
+			("properties",                                     [
 				self._CreateRow(member.Name, member.TypeName, "read-only" if member.IsReadOnly else "read/write")
-				for member in classInterface.Properties
+				for member in classInterface.Properties if selects(member)
 			]),
 			("methods",                                        [
-				self._CreateMethod(method) for method in classInterface.Methods
+				self._CreateMethod(method) for method in classInterface.Methods if selects(method)
 			])
 		):
 			if len(rows) > 0:
@@ -152,6 +175,15 @@ class ClassBox(StructureBox):
 		:returns: The class.
 		"""
 		return self._class
+
+	@readonly
+	def Selection(self) -> MemberSelection:
+		"""
+		Read-only property to access, which members are drawn (:attr:`_selection`).
+
+		:returns: The selection.
+		"""
+		return self._selection
 
 	def _CreateRow(
 		self,
@@ -195,7 +227,7 @@ class ClassBox(StructureBox):
 		"""
 		Create a row per variable.
 
-		:param variables: The class variables, or the parameters of a method.
+		:param variables: The fields or class variables, or the parameters of a method.
 		:returns:         The rows. A long value is shortened.
 		"""
 		rows = []

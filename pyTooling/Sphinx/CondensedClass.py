@@ -66,35 +66,20 @@ descriptor it installed. The file is registered as a dependency of the page, so 
 make up a slotted class' fields - those are implementation. Class *variables* are kept, because a name with a value
 at class level is part of what a caller may read.
 
-**The interface as a box.** ``:style: box`` draws the same members as a box like in UML
-(:class:`~pyTooling.Sphinx.ClassDrawing.ClassBox`): a compartment each for the class variables, the properties and the
-methods.
+.. attention::
+
+   The directive :rst:dir:`class-diagram` replaces this directive, which will be removed in v2.0.0.
 """
-from ast                           import AST, AnnAssign, Assign, AsyncFunctionDef, ClassDef, Constant, FunctionDef, \
-                                          Module, Name, Subscript, get_source_segment, parse, unparse
-from enum                          import Flag, auto
-from re                            import sub as re_sub
-from importlib.util                import find_spec
-from pathlib                       import Path
-from collections.abc               import Sequence
-from typing                        import Any, ClassVar, Optional as Nullable, Union
+from ast                          import AST, AnnAssign, Assign, AsyncFunctionDef, ClassDef, FunctionDef, Name, \
+                                         parse
+from enum                         import Flag, auto
+from typing                       import Any, ClassVar, Optional as Nullable, Union
 
-from docutils                      import nodes
-from docutils.parsers.rst          import directives
-from sphinx.ext.graphviz           import figure_wrapper
-from sphinx.util.docutils          import SphinxDirective
+from docutils                     import nodes
+from docutils.parsers.rst         import directives
+from sphinx.util.docutils         import SphinxDirective
 
-from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
-from pyTooling.Common              import StringEnum
-from pyTooling.Sphinx.ClassDrawing import ClassBox
-from pyTooling.Sphinx.ClassModel   import ClassInterface, ClassKind, MethodKind, MethodMember, PropertyMember, Variable
-from pyTooling.Sphinx.Drawing      import DrawingFormat
-from pyTooling.Sphinx.Node         import Drawing
-from pyTooling.Sphinx.ZoomBox      import boxDrawing, cssLength
-
-
-Function = Union[FunctionDef, AsyncFunctionDef]
-"""Definition of a function or a method."""
+from pyTooling.Sphinx.ClassReader import ClassReader, Function
 
 
 class MemberKind(Flag):
@@ -113,15 +98,6 @@ class MemberKind(Flag):
 	All = ClassVariables | Dunders | Methods | Properties  #: Every kind of member.
 
 
-class ClassStyle(StringEnum):
-	"""How the ``condensed-class`` directive shows a class, as option ``:style:`` states it."""
-
-	Code = "code"   #: As Python code.
-	Box =  "box"    #: As a box like in UML.
-
-	DEFAULT = Code  #: Without a value, the class is shown as code.
-
-
 class CondensedClass(SphinxDirective):
 	"""
 	The ``condensed-class`` directive: a class' public interface, rendered from its source.
@@ -129,18 +105,10 @@ class CondensedClass(SphinxDirective):
 	One argument, the dotted name of the class. ``:members:`` selects the :class:`kinds <MemberKind>` to render,
 	``:exclude-members:`` drops names by name, ``:indent:`` sets the width of one indentation level, ``:width:`` the
 	column a long signature is wrapped at, and ``:caption:`` puts a caption under the block.
-
-	``:style: box`` draws a box. ``:alt:`` is its alternative text, ``:format:`` the drawing's
-	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`, and ``:height:`` the height of the zoom box around a large drawing,
-	which ``:no-zoom-box:`` leaves out.
 	"""
 
 	#: Decorators marking a function as a property getter.
 	PROPERTY_DECORATORS: ClassVar[tuple[str, ...]] = ("property", "readonly", "cached_property")
-	#: Decorators marking a method, which a derived class has to override.
-	ABSTRACT_DECORATORS: ClassVar[tuple[str, ...]] = ("abstractmethod", "mustoverride", "notimplemented")
-	#: Base classes of an enumeration.
-	ENUMERATION_BASES:   ClassVar[tuple[str, ...]] = ("Enum", "IntEnum", "StrEnum", "Flag", "IntFlag", "StringEnum")
 
 	has_content =               False  #: A boolean; ``True`` if content is allowed.
 	required_arguments =        1      #: Number of required directive arguments: the dotted name.
@@ -152,30 +120,24 @@ class CondensedClass(SphinxDirective):
 		"indent":          directives.positive_int,
 		"width":           directives.positive_int,
 		"caption":         directives.unchanged,
-		"style":           ClassStyle.Parse,
-		"alt":             directives.unchanged,
-		"format":          DrawingFormat.Parse,
-		"height":          cssLength,
-		"no-zoom-box":     directives.flag,
 	}
 
 	def run(self) -> list[nodes.Node]:
 		"""
-		Parse the class' module, and render its interface as code or as a box.
+		Parse the class' module, render its interface and return it as a literal block.
 
-		:returns: A ``literal_block`` node, a drawing, which is in a figure when a caption was given, or an error node when
-		          the class couldn't be found.
+		:returns: A ``literal_block`` node, or an error node when the class couldn't be found.
 		"""
 		dottedName = self.arguments[0].strip()
 
 		try:
-			sourceFile, classPath = self._SplitDottedName(dottedName)
+			sourceFile, classPath = ClassReader.SplitDottedName(dottedName)
 			kinds =    self._ParseMemberKinds(self.options.get("members", None))
 			excluded = frozenset(
 				name.strip() for name in self.options.get("exclude-members", "").split(",") if name.strip() != ""
 			)
-			source = sourceFile.read_text(encoding="utf-8")
-			definition = self._FindClass(parse(source), classPath)
+			source =     sourceFile.read_text(encoding="utf-8")
+			definition = ClassReader.FindClass(parse(source), classPath)
 		except (OSError, SyntaxError, ValueError) as cause:
 			return [self.state.document.reporter.error(
 				f"condensed-class: {cause}", line=self.lineno
@@ -186,9 +148,6 @@ class CondensedClass(SphinxDirective):
 		code = self._RenderClass(
 			definition, kinds, excluded, " " * self.options.get("indent", 2), self.options.get("width", 100), source
 		)
-		if self.options.get("style", ClassStyle.DEFAULT) is ClassStyle.Box:
-			return [self._DrawClass(self._ReadInterface(definition, kinds, excluded, source), code)]
-
 		node = nodes.literal_block(code, code)
 		node["language"] = "Python"
 
@@ -196,31 +155,6 @@ class CondensedClass(SphinxDirective):
 			node["caption"] = caption
 
 		return [node]
-
-	@staticmethod
-	def _SplitDottedName(dottedName: str) -> tuple[Path, list[str]]:
-		"""
-		Split a dotted name into the file its module lives in and the path of class names within it.
-
-		The longest prefix that names a module wins, so a class nested in a class is reachable and a module named like a
-		class is not mistaken for one.
-
-		:param dottedName:  Dotted name of the class, e.g. ``pyTooling.Stopwatch.Stopwatch``.
-		:returns:           Tuple of the module's source file and the class names leading to the class.
-		:raises ValueError: If no prefix of the name is an importable module with a source file.
-		"""
-		parts = dottedName.split(".")
-		for position in range(len(parts) - 1, 0, -1):
-			moduleName = ".".join(parts[:position])
-			try:
-				spec = find_spec(moduleName)
-			except (ImportError, ValueError):
-				continue
-
-			if spec is not None and spec.origin is not None and spec.origin.endswith(".py"):
-				return Path(spec.origin), parts[position:]
-
-		raise ValueError(f"No module of '{dottedName}' could be found.")
 
 	@staticmethod
 	def _ParseMemberKinds(members: Nullable[str]) -> MemberKind:
@@ -258,33 +192,6 @@ class CondensedClass(SphinxDirective):
 
 		return kinds
 
-	@staticmethod
-	def _FindClass(tree: Module, classPath: list[str]) -> ClassDef:
-		"""
-		Find a class definition in a parsed module, descending into nested classes.
-
-		:param tree:        The parsed module.
-		:param classPath:   The class names leading to the class, outermost first.
-		:returns:           The class definition.
-		:raises ValueError: If a name of the path is not a class of its parent.
-		"""
-		body: Sequence[AST] = tree.body
-		definition: Nullable[ClassDef] = None
-
-		for name in classPath:
-			for statement in body:
-				if isinstance(statement, ClassDef) and statement.name == name:
-					definition = statement
-					body = statement.body
-					break
-			else:
-				raise ValueError(f"'{name}' is no class of the module or of the class containing it.")
-
-		if definition is None:
-			raise ValueError("No class was named.")
-
-		return definition
-
 	def _RenderClass(
 		self,
 		definition: ClassDef,
@@ -305,10 +212,10 @@ class CondensedClass(SphinxDirective):
 		:param source:     The source text the class was parsed from.
 		:returns:          The condensed class, ready for a literal block.
 		"""
-		lines = [f"@{self._Render(decorator, source)}" for decorator in definition.decorator_list]
+		lines = [f"@{ClassReader.RenderExpression(decorator, source)}" for decorator in definition.decorator_list]
 		inheritance = ", ".join((
-			*(self._Render(base, source) for base in definition.bases),
-			*(f"{keyword.arg}={self._Render(keyword.value, source)}" for keyword in definition.keywords),
+			*(ClassReader.RenderExpression(base, source) for base in definition.bases),
+			*(f"{keyword.arg}={ClassReader.RenderExpression(keyword.value, source)}" for keyword in definition.keywords),
 		))
 
 		lines.append(f"class {definition.name}({inheritance}):" if inheritance != "" else f"class {definition.name}:")
@@ -348,7 +255,7 @@ class CondensedClass(SphinxDirective):
 		:param kinds:    The kinds of member to render.
 		:returns:        ``True``, if the method is to be rendered.
 		"""
-		decorators = [self._DecoratorName(decorator) for decorator in function.decorator_list]
+		decorators = [ClassReader.DecoratorName(decorator) for decorator in function.decorator_list]
 		isProperty = (
 			any(decorator in self.PROPERTY_DECORATORS for decorator in decorators)
 			or any(decorator in ("setter", "deleter") for decorator in decorators)
@@ -392,7 +299,7 @@ class CondensedClass(SphinxDirective):
 		:param source:    The source text the assignment was parsed from.
 		:returns:         The class variable as it is declared.
 		"""
-		return f"{indent}{self._Render(statement, source)}"
+		return f"{indent}{ClassReader.RenderExpression(statement, source)}"
 
 	def _FormatFunction(self, function: Function, indent: str, width: int, source: str) -> list[str]:
 		"""
@@ -407,9 +314,9 @@ class CondensedClass(SphinxDirective):
 		:param source:   The source text the method was parsed from.
 		:returns:        The lines the method is rendered as.
 		"""
-		lines = [f"{indent}@{self._Render(decorator, source)}" for decorator in function.decorator_list]
+		lines =     [f"{indent}@{ClassReader.RenderExpression(decorator, source)}" for decorator in function.decorator_list]
 		prefix =    "async def" if isinstance(function, AsyncFunctionDef) else "def"
-		returns =   "" if function.returns is None else f" -> {self._Render(function.returns, source)}"
+		returns =   "" if function.returns is None else f" -> {ClassReader.RenderExpression(function.returns, source)}"
 		arguments = self._FormatArguments(function, source)
 		signature = f"{indent}{prefix} {function.name}({', '.join(arguments)}){returns}:"
 
@@ -439,201 +346,4 @@ class CondensedClass(SphinxDirective):
 		:param source:   The source text the function was parsed from.
 		:returns:        One string per parameter, without the enclosing parentheses.
 		"""
-		return [str(parameter) for parameter in self._ReadParameters(function, source)]
-
-	def _ReadParameters(self, function: Function, source: str) -> list[Variable]:
-		"""
-		Read a function's parameters with their annotations and default values.
-
-		:param function: The function or method to read the parameters of.
-		:param source:   The source text the function was parsed from.
-		:returns:        The parameters, and the separators ``/`` and ``*``.
-		"""
-		arguments = function.args
-		positional = [*arguments.posonlyargs, *arguments.args]
-		# a default belongs to the *last* parameters, so the list is padded at the front
-		defaults = [None] * (len(positional) - len(arguments.defaults)) + list(arguments.defaults)
-
-		def read(argument: Any, default: Nullable[AST] = None, prefix: str = "") -> Variable:
-			"""
-			Nested function reading one parameter.
-
-			:param argument: The parameter.
-			:param default:  Optional, the parameter's default value. Default: ``None``, no default value.
-			:param prefix:   Optional, ``*`` or ``**`` in front of the name. Default: ``""``.
-			:returns:        The parameter as it is declared.
-			"""
-			return Variable(
-				f"{prefix}{argument.arg}",
-				None if argument.annotation is None else self._Render(argument.annotation, source),
-				None if default is None else self._Render(default, source)
-			)
-
-		parameters = []
-		for position, (argument, default) in enumerate(zip(positional, defaults)):
-			parameters.append(read(argument, default))
-			if len(arguments.posonlyargs) > 0 and position == len(arguments.posonlyargs) - 1:
-				parameters.append(Variable("/"))
-
-		if arguments.vararg is not None:
-			parameters.append(read(arguments.vararg, prefix="*"))
-		elif len(arguments.kwonlyargs) > 0:
-			parameters.append(Variable("*"))
-
-		for argument, default in zip(arguments.kwonlyargs, arguments.kw_defaults):
-			parameters.append(read(argument, default))
-
-		if arguments.kwarg is not None:
-			parameters.append(read(arguments.kwarg, prefix="**"))
-
-		return parameters
-
-	def _ReadInterface(
-		self,
-		definition: ClassDef,
-		kinds:      MemberKind,
-		excluded:   frozenset[str],
-		source:     str
-	) -> ClassInterface:
-		"""
-		Read a class' public interface into a model.
-
-		:param definition: The class to read.
-		:param kinds:      The kinds of member to read.
-		:param excluded:   Names not to read.
-		:param source:     The source text the class was parsed from.
-		:returns:          The interface.
-		"""
-		functions = [
-			(statement, [self._DecoratorName(decorator) for decorator in statement.decorator_list])
-			for statement in definition.body if isinstance(statement, (FunctionDef, AsyncFunctionDef))
-		]
-		isAbstract = (
-			any(self._DecoratorName(decorator) == "abstractclass" for decorator in definition.decorator_list)
-			or any(name in self.ABSTRACT_DECORATORS for _, decorators in functions for name in decorators)
-		)
-		classInterface = ClassInterface(
-			definition.name, self._KindOf(definition), (self._Render(base, source) for base in definition.bases), isAbstract
-		)
-
-		if MemberKind.ClassVariables in kinds:
-			for statement in definition.body:
-				if self._IsClassVariable(statement):
-					classInterface.AddMember(self._ReadClassVariable(statement, source))
-
-		changeable = {function.name for function, decorators in functions if "setter" in decorators}
-		for function, decorators in functions:
-			if function.name in excluded or not self._IsSelected(function, kinds):
-				continue
-
-			returnType = None if function.returns is None else self._Render(function.returns, source)
-			if any(name in self.PROPERTY_DECORATORS for name in decorators):
-				classInterface.AddMember(PropertyMember(function.name, returnType, function.name not in changeable))
-			elif "setter" not in decorators and "deleter" not in decorators:
-				kind =       next((kind for kind in MethodKind if kind.value in decorators), MethodKind.Instance)
-				parameters = self._ReadParameters(function, source)
-				classInterface.AddMember(MethodMember(
-					function.name,
-					parameters if kind is MethodKind.Static else parameters[1:],
-					returnType,
-					kind,
-					any(name in self.ABSTRACT_DECORATORS for name in decorators)
-				))
-
-		return classInterface
-
-	@classmethod
-	def _KindOf(cls, definition: ClassDef) -> ClassKind:
-		"""
-		Return what a class is, by its class keywords, its name and the names of its base classes.
-
-		:param definition: The class.
-		:returns:          The kind of the class.
-		"""
-		bases =   [cls._DecoratorName(base) for base in definition.bases]
-		isMixin = any(
-			keyword.arg == "mixin" and isinstance(keyword.value, Constant) and keyword.value.value is True
-			for keyword in definition.keywords
-		)
-		if isMixin or definition.name.endswith("Mixin"):
-			return ClassKind.Mixin
-		elif any(base in cls.ENUMERATION_BASES for base in bases):
-			return ClassKind.Enumeration
-		elif any(base.endswith(("Error", "Exception", "Warning")) for base in bases):
-			return ClassKind.Exception
-
-		return ClassKind.Class
-
-	def _ReadClassVariable(self, statement: Union[AnnAssign, Assign], source: str) -> Variable:
-		"""
-		Read a class variable. Its type is written without ``ClassVar[...]``.
-
-		:param statement: The assignment.
-		:param source:    The source text the assignment was parsed from.
-		:returns:         The class variable.
-		"""
-		if isinstance(statement, Assign):
-			return Variable(statement.targets[0].id, None, self._Render(statement.value, source))
-
-		annotation = statement.annotation
-		if isinstance(annotation, Subscript) and self._DecoratorName(annotation.value) == "ClassVar":
-			annotation = annotation.slice
-
-		return Variable(statement.target.id, self._Render(annotation, source), self._Render(statement.value, source))
-
-	def _DrawClass(self, classInterface: ClassInterface, code: str) -> nodes.Element:
-		"""
-		Draw a class as a box.
-
-		:param classInterface: The class.
-		:param code:           The class as code, which other formats than HTML and LaTeX write.
-		:returns:              The drawing, in a zoom box unless ``:no-zoom-box:`` is given, and in a figure when a caption
-		                       was given.
-		"""
-		canvas = Canvas2D(YAxisDirection.Down)
-		canvas.AddChild(ClassBox(classInterface, self.options.get("width", 60)).Draw())
-		drawing = Drawing.FromCanvas(
-			canvas,
-			self.options.get("format", DrawingFormat.DEFAULT),
-			self.options.get("alt", f"Interface of class {classInterface.Name}"),
-			margin=1,
-			location=self.get_location(),
-			cacheDirectory=Path(self.env.doctreedir),
-			text=code
-		)
-		node = drawing if "no-zoom-box" in self.options else boxDrawing(drawing, self.options.get("height", None))
-		self.set_source_info(node)
-		if (caption := self.options.get("caption")) is not None:
-			return figure_wrapper(self, node, caption)
-
-		return node
-
-	@staticmethod
-	def _DecoratorName(decorator: AST) -> str:
-		"""
-		Return the name a decorator expression ends in.
-
-		``@readonly`` is a :class:`~ast.Name`, ``@functools.cached_property`` an :class:`~ast.Attribute` and
-		``@Duration.setter`` an attribute of a name - all three are answered by their last component.
-
-		:param decorator: The decorator expression.
-		:returns:         The name the expression ends in, or an empty string for anything else.
-		"""
-		return getattr(decorator, "id", None) or getattr(decorator, "attr", None) or ""
-
-	@staticmethod
-	def _Render(node: AST, source: str) -> str:
-		"""
-		Render an expression the way it is **written**, not the way :func:`ast.unparse` would spell it.
-
-		:func:`ast.unparse` normalizes as it goes: ``1.5e-3`` comes back as ``0.0015`` and a double-quoted string comes
-		back single-quoted. Reading the source segment instead keeps the literal a reader would find in the file, which
-		is the point of rendering from the source at all. An expression spanning several lines is folded onto one.
-
-		:param node:   The expression to render.
-		:param source: The source text the expression was parsed from.
-		:returns:      The expression as it is written, or :func:`ast.unparse`'s spelling if the segment can't be read.
-		"""
-		segment = get_source_segment(source, node)
-
-		return unparse(node) if segment is None else re_sub(r"\s*\n\s*", " ", segment).strip()
+		return [str(parameter) for parameter in ClassReader.ReadParameters(function, source)]

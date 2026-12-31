@@ -29,19 +29,21 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for the box of :mod:`pyTooling.Sphinx.CondensedClass`: the model of a class, its box, and the directive.
+Unit tests for :mod:`pyTooling.Sphinx.ClassDiagram`: the model of a class, reading it, its box, and the directive.
 """
 from ast                             import parse
 from re                              import findall
 from textwrap                        import dedent
-from typing                          import Iterable
+from typing                          import Any, Optional as Nullable
 
 from pyTooling.Testing               import Testcase, testsuite, testcase
 
+from pyTooling.Sphinx                import SphinxExtensionError
+from pyTooling.Sphinx.ClassDiagram   import parseMethodKinds, parseNames, parseVisibility
 from pyTooling.Sphinx.ClassDrawing   import ClassBox
-from pyTooling.Sphinx.ClassModel     import BaseMember, ClassInterface, ClassKind, MethodKind, MethodMember, \
-                                            PropertyMember, Variable
-from pyTooling.Sphinx.CondensedClass import CondensedClass, MemberKind
+from pyTooling.Sphinx.ClassModel     import BaseMember, ClassInterface, ClassKind, FieldMember, MemberSelection, \
+                                            MethodKind, MethodMember, PropertyMember, Variable, Visibility
+from pyTooling.Sphinx.ClassReader    import ClassReader
 
 from tests.unit.Extension            import Project
 
@@ -78,31 +80,30 @@ SOURCE = dedent("""\
 """Source of a class with each kind of member."""
 
 
-def readClass(source: str, kinds: MemberKind = MemberKind.All, excluded: Iterable[str] = ()) -> ClassInterface:
+def readClass(source: str) -> ClassInterface:
 	"""
 	Read the first class of a source text.
 
-	:param source:   The source text.
-	:param kinds:    Optional, the kinds of member to read. Default: ``MemberKind.All``.
-	:param excluded: Optional, names not to read. Default: no names.
-	:returns:        The interface of the class.
+	:param source: The source text.
+	:returns:      The model of the class.
 	"""
-	directive =  object.__new__(CondensedClass)
-	definition = next(statement for statement in parse(source).body if hasattr(statement, "bases"))
+	reader =             object.__new__(ClassReader)
+	reader._source =     source
+	reader._definition = next(statement for statement in parse(source).body if hasattr(statement, "bases"))
 
-	return directive._ReadInterface(definition, kinds, frozenset(excluded), source)
+	return reader.Read()
 
 
 @testsuite("Model of a class")
 class Model(Testcase):
-	"""The interface of a class, and how it's read from the source."""
+	"""The model of a class, and how it's read from the source."""
 
 	@testcase("Members")
 	def Members(self) -> None:
 		"""
-		Each kind of public member is read as it's written.
+		Each member is read as it's written.
 
-		Reads a class with each kind of member, and checks the class, its variables, properties and methods.
+		Reads a class with each kind of member, and checks the class, its fields, variables, properties and methods.
 		"""
 		host = readClass(SOURCE)
 
@@ -111,9 +112,10 @@ class Model(Testcase):
 		self.assertTrue(host.IsAbstract)
 		self.assertTupleEqual(("RootMixin", "Generic[T]"), host.Bases)
 		self.assertListEqual(
-			[("SCHEME", "dict[str, int]", '{"a": 1}'), ("PORT", None, "80")],
+			[("_FORMAT", "str", '"x"'), ("SCHEME", "dict[str, int]", '{"a": 1}'), ("PORT", None, "80")],
 			[(variable.Name, variable.TypeName, variable.Value) for variable in host.Variables]
 		)
+		self.assertListEqual([("_name", "str", None)], [(field.Name, field.TypeName, field.Value) for field in host.Fields])
 		self.assertListEqual(
 			[("Name", "str", True), ("Port", "int", False)],
 			[(member.Name, member.TypeName, member.IsReadOnly) for member in host.Properties]
@@ -121,6 +123,7 @@ class Model(Testcase):
 		self.assertListEqual(
 			[
 				("__init__", "None", MethodKind.Instance, False),
+				("_Check",   "None", MethodKind.Instance, False),
 				("Parse",    "Self", MethodKind.Class,    False),
 				("Escape",   None,   MethodKind.Static,   False),
 				("Open",     "None", MethodKind.Instance, True)
@@ -140,6 +143,7 @@ class Model(Testcase):
 		self.assertListEqual(
 			[
 				["name: str", "/", "port: Nullable[int] = None", "*", "strict=False", "**options: Any"],
+				[],
 				["text: str"],
 				["text: str", "*parts: str"],
 				[]
@@ -147,14 +151,96 @@ class Model(Testcase):
 			[[str(parameter) for parameter in method.Parameters] for method in host.Methods]
 		)
 
+	@testcase("Fields of a dataclass")
+	def DataClass(self) -> None:
+		"""In a dataclass, an annotated name with a value is a field, but no class variable."""
+		point = readClass("@dataclass(frozen=True)\nclass Point:\n\tx: int\n\ty: int = 0\n\tCOUNT: ClassVar[int] = 2\n")
+
+		self.assertIs(ClassKind.DataType, point.Kind)
+		self.assertListEqual([("x", None), ("y", "0")], [(field.Name, field.Value) for field in point.Fields])
+		self.assertListEqual(["COUNT"], [variable.Name for variable in point.Variables])
+
+	@testcase("Visibility")
+	def Visibilities(self) -> None:
+		"""The underscores of a name state the visibility."""
+		for name, visibility in (
+			("Name",     Visibility.Public),
+			("_name",    Visibility.Friend),
+			("__name",   Visibility.Private),
+			("__name__", Visibility.Dunder),
+			("____",     Visibility.Private),
+			("__init__", Visibility.Init)
+		):
+			with self.subTest(name=name):
+				self.assertIs(visibility, BaseMember(name).Visibility)
+
+	@testcase("Reading visibilities")
+	def Visibilities_Parse(self) -> None:
+		"""Names of visibilities are combined, and a wrong name is rejected."""
+		for text, visibility in (
+			("public",            Visibility.Public),
+			("Public, friend",    Visibility.Public | Visibility.Friend),
+			("init,dunder,",      Visibility.Init | Visibility.Dunder),
+			("none",              Visibility.Nothing),
+			("all",               Visibility.Everything)
+		):
+			with self.subTest(text=text):
+				self.assertEqual(visibility, Visibility.Parse(text))
+
+		for text, message in (
+			("",               "No name given. Known names: public, friend, private, dunder, init, none, all."),
+			("public, hidden", "Unknown name 'hidden'. Known names: public, friend, private, dunder, init, none, all.")
+		):
+			with self.subTest(text=text):
+				with self.assertRaises(ValueError) as context:
+					_ = Visibility.Parse(text)
+
+				self.assertEqual(message, str(context.exception))
+
 	@testcase("Selected members")
 	def Selected(self) -> None:
-		"""Only the selected kinds of member are read, and no excluded one."""
-		host = readClass(SOURCE, MemberKind.Methods | MemberKind.Properties, ("Open", "Name"))
+		"""
+		A selection states the members shown by their visibility, kind and name.
 
-		self.assertTupleEqual((), host.Variables)
-		self.assertListEqual(["Port"], [member.Name for member in host.Properties])
-		self.assertListEqual(["Parse", "Escape"], [method.Name for method in host.Methods])
+		Applies selections to a class with each kind of member, and compares the names of the selected members.
+		"""
+		host =    readClass(SOURCE)
+		nothing = {name: Visibility.Nothing for name in ("fields", "variables", "properties", "methods")}
+		for options, names in (
+			({}, ["SCHEME", "PORT", "Name", "Port", "__init__", "Parse", "Escape", "Open"]),
+			(nothing, []),
+			({**nothing, "fields": Visibility.Friend}, ["_name"]),
+			({**nothing, "variables": Visibility.Everything}, ["_FORMAT", "SCHEME", "PORT"]),
+			({**nothing, "methods": Visibility.Friend | Visibility.Init}, ["__init__", "_Check"]),
+			({**nothing, "methods": Visibility.Public, "methodKinds": (MethodKind.Class, )}, ["Parse"]),
+			({**nothing, "include": ("_*", )}, ["_name", "_FORMAT", "__init__", "_Check"]),
+			({**nothing, "include": ("_*", ), "exclude": ("__*__", "_F?RMAT")}, ["_name", "_Check"])
+		):
+			with self.subTest(options=options):
+				selection = MemberSelection(**options)
+				members =   (*host.Fields, *host.Variables, *host.Properties, *host.Methods)
+
+				self.assertListEqual(names, [member.Name for member in members if selection.Selects(member)])
+
+	@testcase("Finding a class")
+	def Reader(self) -> None:
+		"""A class is found by its name with its module, and a wrong name is rejected."""
+		reader = ClassReader("pyTooling.URI.Host")
+
+		self.assertEqual("__init__.py", reader.SourceFile.name)
+		self.assertListEqual(["_hostname", "_port"], [field.Name for field in reader.Read().Fields])
+
+		for name, exceptionType, message in (
+			(None,                  ValueError, "Parameter 'dottedName' is None."),
+			(1,                     TypeError,  "Parameter 'dottedName' is not of type 'str'."),
+			("noModule.Host",       ValueError, "No module of 'noModule.Host' could be found."),
+			("pyTooling.URI.Hosts", ValueError, "'Hosts' is no class of the module or of the class containing it.")
+		):
+			with self.subTest(name=name):
+				with self.assertRaises(exceptionType) as context:
+					_ = ClassReader(name)
+
+				self.assertEqual(message, str(context.exception))
 
 	@testcase("Kinds of classes")
 	def Kinds(self) -> None:
@@ -168,7 +254,9 @@ class Model(Testcase):
 			("class A(Enum): ...",                          ClassKind.Enumeration, False),
 			("class A(enum.IntFlag): ...",                  ClassKind.Enumeration, False),
 			("class A(ToolingException, KeyError): ...",    ClassKind.Exception,   False),
-			("class A(CriticalWarning): ...",               ClassKind.Exception,   False)
+			("class A(CriticalWarning): ...",               ClassKind.Exception,   False),
+			("@dataclass\nclass A(B): ...",                 ClassKind.DataType,    False),
+			("@dataclass(slots=True)\nclass A: ...",        ClassKind.DataType,    False)
 		):
 			with self.subTest(source=source):
 				classInterface = readClass(source)
@@ -206,13 +294,28 @@ class Model(Testcase):
 			(lambda: ClassInterface("a", isAbstract=1),        TypeError,  "Parameter 'isAbstract' is not of type 'bool'."),
 			(lambda: ClassInterface("a").AddMember(None),      ValueError, "Parameter 'member' is None."),
 			(lambda: ClassInterface("a").AddMember(1),         TypeError,
-			 "Parameter 'member' is not of type 'Variable', 'PropertyMember' or 'MethodMember'."),
+			 "Parameter 'member' is not of type 'FieldMember', 'Variable', 'PropertyMember' or 'MethodMember'."),
+			(lambda: MemberSelection(fields=None),             ValueError, "Parameter 'fields' is None."),
+			(lambda: MemberSelection(variables=1),             TypeError,
+			 "Parameter 'variables' is not of type 'Visibility'."),
+			(lambda: MemberSelection(properties=None),         ValueError, "Parameter 'properties' is None."),
+			(lambda: MemberSelection(methods="all"),           TypeError,
+			 "Parameter 'methods' is not of type 'Visibility'."),
+			(lambda: MemberSelection(methodKinds=1),           TypeError,  "Parameter 'methodKinds' is not iterable."),
+			(lambda: MemberSelection(methodKinds=("x", )),     TypeError,
+			 "An element of parameter 'methodKinds' is not of type 'MethodKind'."),
+			(lambda: MemberSelection(include="a"),             TypeError,
+			 "Parameter 'include' is a string, not an iterable of names."),
+			(lambda: MemberSelection(exclude="a"),             TypeError,
+			 "Parameter 'exclude' is a string, not an iterable of names."),
 			(lambda: ClassBox(None),                           ValueError, "Parameter 'classInterface' is None."),
 			(lambda: ClassBox(1),                              TypeError,
 			 "Parameter 'classInterface' is not of type 'ClassInterface'."),
-			(lambda: ClassBox(ClassInterface("a"), None),      ValueError, "Parameter 'width' is None."),
-			(lambda: ClassBox(ClassInterface("a"), "1"),       TypeError,  "Parameter 'width' is not of type 'int'."),
-			(lambda: ClassBox(ClassInterface("a"), 0),         ValueError, "Parameter 'width' isn't positive.")
+			(lambda: ClassBox(ClassInterface("a"), 1),         TypeError,
+			 "Parameter 'selection' is not of type 'MemberSelection'."),
+			(lambda: ClassBox(ClassInterface("a"), None, None), ValueError, "Parameter 'width' is None."),
+			(lambda: ClassBox(ClassInterface("a"), None, "1"), TypeError,  "Parameter 'width' is not of type 'int'."),
+			(lambda: ClassBox(ClassInterface("a"), None, 0),   ValueError, "Parameter 'width' isn't positive.")
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
@@ -250,15 +353,19 @@ class Box(Testcase):
 
 		Draws a class, and compares the header and the rows.
 		"""
-		host = readClass(SOURCE)
-		box =  ClassBox(host, 30)
+		host =      readClass(SOURCE)
+		selection = MemberSelection(fields=Visibility.Friend)
+		box =       ClassBox(host, selection, 30)
 
 		self.assertIs(host, box.Class)
+		self.assertIs(selection, box.Selection)
 		self.assertEqual("Host", box.Name)
 		self.assertEqual("«abstract class»", box.Kind)
 		self.assertListEqual([
 			("extends", "RootMixin"),
 			("",        "Generic[T]"),
+			("fields", ),
+			("_name",     "str",                            ""),
 			("class variables", ),
 			("SCHEME",    'dict[str, int] = {"a": 1}',      ""),
 			("PORT",      "= 80",                           ""),
@@ -298,61 +405,127 @@ class Box(Testcase):
 		self.assertTupleEqual((), ClassBox(ClassInterface("Empty")).Compartments)
 
 
+@testsuite("Options of the directive")
+class Options(Testcase):
+	"""The option converters of the directive 'class-diagram'."""
+
+	@testcase("Converters")
+	def Converters(self) -> None:
+		"""The values are read, and a wrong one is rejected."""
+		self.assertIs(Visibility.Public, parseVisibility(None))
+		self.assertIs(Visibility.Friend, parseVisibility("friend"))
+		self.assertListEqual([MethodKind.Class, MethodKind.Static], parseMethodKinds("classmethod, staticmethod"))
+		self.assertListEqual(["_*", "Name"], parseNames("_*, Name,"))
+
+		for converter in (parseMethodKinds, parseNames):
+			with self.subTest(converter=converter.__name__):
+				with self.assertRaises(ValueError) as context:
+					_ = converter(None)
+
+				self.assertEqual("No name given.", str(context.exception))
+
+
 @testsuite("Class in a document")
 class Rendering(Project):
-	"""What the 'condensed-class' directive puts into a built page."""
+	"""What the 'class-diagram' directive puts into a built page."""
 
 	@staticmethod
-	def _document(options: str = "") -> str:
+	def _document(options: str = "", name: str = "pyTooling.URI.Host") -> str:
 		"""
-		Return a document with a 'condensed-class' directive.
+		Return a document with a 'class-diagram' directive in its line 4.
 
 		:param options: Optional, the option lines, each ending in a line break.
+		:param name:    Optional, name of the class.
 		:returns:       The document.
 		"""
-		return f"Index\n#####\n\n.. condensed-class:: pyTooling.URI.Host\n{options}"
+		return f"Index\n#####\n\n.. class-diagram:: {name}\n{options}"
 
-	@testcase("Code")
-	def Code(self) -> None:
-		"""Without option ':style:', the class is a code block."""
-		self._build(self._document())
+	def _Texts(self, options: str = "", defaults: Nullable[dict[str, Any]] = None) -> list[str]:
+		"""
+		Build a page, and return the texts of its drawing.
+
+		:param options:  Optional, the option lines of the directive.
+		:param defaults: Optional, the defaults of the configuration.
+		:returns:        The texts.
+		"""
+		self._build(self._document(options), pyTooling_ClassDiagram={} if defaults is None else defaults)
 
 		self.assertListEqual([], self._warningLines())
-		html = self._html("index")
-		self.assertIn('<div class="highlight-Python', html)
-		self.assertNotIn("<svg", html)
+		return findall(r"<text[^>]*>([^<]*)</text>", self._html("index"))
 
 	@testcase("Drawing")
 	def Drawing(self) -> None:
-		"""
-		With ':style: box', the class is a drawing in an automatic zoom box, and in a figure, if it has a caption.
-
-		Builds the page with and without a caption, and checks the texts of the drawing.
-		"""
-		self._build(self._document("   :style: box\n"))
-
-		self.assertListEqual([], self._warningLines())
-		html =  self._html("index")
-		texts = findall(r"<text[^>]*>([^<]*)</text>", html)
+		"""The class is a drawing in an automatic zoom box, and in a figure, if it has a caption."""
+		texts = self._Texts()
 		for text in ("Host", "«class»", "RootMixin", "properties", "Hostname", "read-only", "methods", "Copy"):
 			with self.subTest(text=text):
 				self.assertIn(text, texts)
 
+		html = self._html("index")
+		self.assertNotIn("_hostname", texts)
 		self.assertIn('data-automatic=""', html)
 		self.assertNotIn("<figure", html)
 
-		self._build(self._document("   :style: box\n   :caption: A host.\n   :no-zoom-box:\n"))
-
-		self.assertListEqual([], self._warningLines())
+		self._Texts("   :caption: A host.\n   :no-zoom-box:\n")
 		html = self._html("index")
 		self.assertIn("<figure", html)
 		self.assertNotIn('class="pytooling-zoom', html)
 
-	@testcase("Text")
-	def Text(self) -> None:
-		"""Other formats than HTML and LaTeX write the box as code."""
-		self._build(self._document("   :style: box\n"), "text")
+	@testcase("Defaults in the configuration")
+	def Configuration(self) -> None:
+		"""The configuration sets the defaults of the options, and an option of the directive has priority."""
+		defaults = {"fields": "friend", "methods": "none"}
+		texts =    self._Texts(defaults=defaults)
+		self.assertIn("_hostname", texts)
+		self.assertNotIn("Copy", texts)
+
+		texts = self._Texts("   :methods: public\n   :exclude: Unicode*\n", defaults)
+		self.assertIn("_hostname", texts)
+		self.assertIn("Copy", texts)
+		self.assertNotIn("__str__", texts)
+		self.assertNotIn("UnicodeHostname", texts)
+
+	@testcase("Wrong configuration")
+	def Configuration_Wrong(self) -> None:
+		"""An unknown option and a wrong value in the configuration end the build."""
+		for defaults, message in (
+			({"caption": "A"},     "conf.py: pyTooling_ClassDiagram: Unknown option 'caption'."),
+			({"fields": "hidden"}, "conf.py: pyTooling_ClassDiagram: Wrong value for option 'fields'."),
+			({"fields": 1},        "conf.py: pyTooling_ClassDiagram: Wrong value for option 'fields'.")
+		):
+			with self.subTest(defaults=defaults):
+				with self.assertRaises(SphinxExtensionError) as context:
+					self._build(self._document(), pyTooling_ClassDiagram=defaults)
+
+				self.assertEqual(message, str(context.exception).splitlines()[0])
+
+	@testcase("Unknown class")
+	def Unknown(self) -> None:
+		"""A class, which can't be found, is an error at the directive's line."""
+		self._build(self._document(name="pyTooling.URI.Hosts"))
 
 		self.assertIn(
-			"class Host(RootMixin):", (self._path / "build" / "text" / "index.txt").read_text(encoding="utf-8")
+			"index.rst:4: ERROR: class-diagram: 'Hosts' is no class of the module or of the class containing it.",
+			self._warnings.getvalue()
 		)
+
+	@testcase("Text")
+	def Text(self) -> None:
+		"""Other formats than HTML and LaTeX write the box as a listing."""
+		self._build(self._document("   :methods: init\n"), "text")
+
+		text = (self._path / "build" / "text" / "index.txt").read_text(encoding="utf-8")
+		self.assertIn("Host «class»\n", text)
+		self.assertIn("properties\n", text)
+		self.assertRegex(text, r"Hostname  str  read-only\n")
+
+	@testcase("Condensed class")
+	def CondensedClass(self) -> None:
+		"""The directive 'condensed-class' still writes a class as code."""
+		self._build("Index\n#####\n\n.. condensed-class:: pyTooling.URI.Host\n   :width: 40\n")
+
+		self.assertListEqual([], self._warningLines())
+		html = self._html("index")
+		self.assertIn('<div class="highlight-Python', html)
+		self.assertIn("hostname", html)
+		self.assertNotIn("<svg", html)

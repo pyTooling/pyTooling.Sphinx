@@ -29,25 +29,31 @@
 # ==================================================================================================================== #
 #
 """
-The model of a class' public interface: its base classes, class variables, properties and methods.
+The model of a class: its base classes, fields, class variables, properties and methods.
 
-The directive :rst:dir:`condensed-class` reads it from the source of a class, and :mod:`pyTooling.Sphinx.ClassDrawing`
-draws it as a box. A type, a default value and a base class are texts, as they are written in the source.
+:mod:`pyTooling.Sphinx.ClassReader` reads it from the source of a Python class, and :mod:`pyTooling.Sphinx.ClassDrawing`
+draws it as a box. A type, a default value and a base class are texts, as they are written in the source. The model
+doesn't depend on Python, so it can be filled from a record or structure of another language, too.
 
 .. code-block:: python
 
    host = ClassInterface("Host", ClassKind.Class, ("RootMixin", ))
+   host.AddMember(FieldMember("_port", "Nullable[int]"))
    host.AddMember(PropertyMember("Port", "Nullable[int]"))
    host.AddMember(MethodMember("Copy", returnType="Host"))
 
 .. seealso::
 
+   :mod:`pyTooling.Sphinx.ClassReader`
+      |rarr| Reads a class from its source.
    :mod:`pyTooling.Sphinx.ClassDrawing`
       |rarr| The drawing of such a class.
 """
 from __future__            import annotations
 
-from typing                import Iterable, Optional as Nullable, Union
+from enum                  import Flag
+from fnmatch               import fnmatchcase
+from typing                import Iterable, Optional as Nullable, Self, Union
 
 from pyTooling.Common      import StringEnum, getFullyQualifiedName
 from pyTooling.Decorators  import export, readonly
@@ -59,6 +65,7 @@ class ClassKind(StringEnum):
 	"""What a class is. A member's value is the name in the header of a box."""
 
 	Class =       "class"        #: Any other class.
+	DataType =    "dataType"     #: A class storing data, like a structure or record.
 	Mixin =       "mixin"        #: A class, which adds a feature to other classes.
 	Enumeration = "enumeration"  #: A class listing its values.
 	Exception =   "exception"    #: An exception or a warning.
@@ -71,6 +78,66 @@ class MethodKind(StringEnum):
 	Instance = "instance"      #: An object: the first parameter is ``self``.
 	Class =    "classmethod"   #: The class: the first parameter is ``cls``.
 	Static =   "staticmethod"  #: Nothing.
+
+
+@export
+class Visibility(Flag):
+	"""
+	For whom a member is meant, by the underscores of its name.
+
+	The members of the enumeration are combined to state, which members of a class are selected.
+	"""
+
+	Nothing = 0       #: No member.
+	Public =  1 << 0  #: ``Name``: for everyone.
+	Friend =  1 << 1  #: ``_name``: for the package.
+	Private = 1 << 2  #: ``__name``: for the class itself.
+	Dunder =  1 << 3  #: ``__name__``: for Python, e.g. an operator.
+	Init =    1 << 4  #: ``__init__``: the initializer.
+
+	Everything = Public | Friend | Private | Dunder | Init  #: Each member.
+
+	@classmethod
+	def Of(cls, name: str) -> Self:
+		"""
+		Return the visibility of a member.
+
+		:param name: Name of the member.
+		:returns:    The visibility, exactly one member of the enumeration.
+		"""
+		if name == "__init__":
+			return cls.Init
+		elif name.startswith("__"):
+			return cls.Dunder if name.endswith("__") and len(name) > 4 else cls.Private
+
+		return cls.Friend if name.startswith("_") else cls.Public
+
+	@classmethod
+	def Parse(cls, value: str) -> Self:
+		"""
+		Read names separated by commas, in any case. ``none`` and ``all`` are no member and each member.
+
+		:param value:       The names.
+		:returns:           The visibilities.
+		:raises ValueError: If the value has no name, or an unknown one.
+		"""
+		known = {member.name.lower(): member for member in cls} | {"none": cls.Nothing, "all": cls.Everything}
+		names = [name.strip().lower() for name in value.split(",") if name.strip() != ""]
+		if len(names) == 0:
+			raise ValueError(f"No name given. Known names: {', '.join(known)}.")
+
+		visibility = cls.Nothing
+		for name in names:
+			if name not in known:
+				raise ValueError(f"Unknown name '{name}'. Known names: {', '.join(known)}.")
+
+			visibility |= known[name]
+
+		return visibility
+
+
+_Visibility = Visibility
+"""Alias of the class, as a member has a property of the same name."""
 
 
 @export
@@ -126,6 +193,15 @@ class BaseMember(metaclass=ExtendedType, slots=True):
 		"""
 		return self._typeName
 
+	@readonly
+	def Visibility(self) -> _Visibility:
+		"""
+		Read-only property to return for whom the member is meant.
+
+		:returns: The visibility by the underscores of the name.
+		"""
+		return Visibility.Of(self._name)
+
 
 @export
 class Variable(BaseMember):
@@ -178,6 +254,11 @@ class Variable(BaseMember):
 			return self._name if self._value is None else f"{self._name}={self._value}"
 
 		return f"{self._name}: {self._typeName}{'' if self._value is None else f' = {self._value}'}"
+
+
+@export
+class FieldMember(Variable):
+	"""A field, which each object of the class has."""
 
 
 @export
@@ -325,13 +406,136 @@ class MethodMember(BaseMember):
 
 
 @export
+class MemberSelection(metaclass=ExtendedType, slots=True):
+	"""
+	Which members of a class are shown: by their visibility per kind of member, and by their names.
+
+	By default, these are the public class variables and properties, and the public methods, the initializer and the
+	methods for Python. Fields aren't shown, as users access the data by properties.
+	"""
+
+	_fields:      Visibility             #: The fields shown.
+	_variables:   Visibility             #: The class variables shown.
+	_properties:  Visibility             #: The properties shown.
+	_methods:     Visibility             #: The methods shown.
+	_methodKinds: frozenset[MethodKind]  #: What a shown method is bound to.
+	_include:     tuple[str, ...]        #: Patterns of names shown in any case.
+	_exclude:     tuple[str, ...]        #: Patterns of names never shown.
+
+	def __init__(
+		self,
+		*,
+		fields:      Visibility = Visibility.Nothing,
+		variables:   Visibility = Visibility.Public,
+		properties:  Visibility = Visibility.Public,
+		methods:     Visibility = Visibility.Public | Visibility.Init | Visibility.Dunder,
+		methodKinds: Nullable[Iterable[MethodKind]] = None,
+		include:     Nullable[Iterable[str]] = None,
+		exclude:     Nullable[Iterable[str]] = None
+	) -> None:
+		"""
+		Initializes a selection of members.
+
+		:param fields:      Optional, the fields shown. Default: ``Visibility.Nothing``.
+		:param variables:   Optional, the class variables shown. Default: ``Visibility.Public``.
+		:param properties:  Optional, the properties shown. Default: ``Visibility.Public``.
+		:param methods:     Optional, the methods shown. Default: public ones, the initializer and methods for Python.
+		:param methodKinds: Optional, what a shown method is bound to. Default: ``None``, each kind of method.
+		:param include:     Optional, names shown in any case, with the wildcards ``*`` and ``?``. Default: ``None``, no
+		                    names.
+		:param exclude:     Optional, names never shown, with the same wildcards. Default: ``None``, no names.
+		:raises ValueError: If parameter 'fields' is None.
+		:raises TypeError:  If parameter 'fields' is not of type :class:`Visibility`.
+		:raises ValueError: If parameter 'variables' is None.
+		:raises TypeError:  If parameter 'variables' is not of type :class:`Visibility`.
+		:raises ValueError: If parameter 'properties' is None.
+		:raises TypeError:  If parameter 'properties' is not of type :class:`Visibility`.
+		:raises ValueError: If parameter 'methods' is None.
+		:raises TypeError:  If parameter 'methods' is not of type :class:`Visibility`.
+		:raises TypeError:  If parameter 'methodKinds' is not iterable.
+		:raises TypeError:  If an element of parameter 'methodKinds' is not of type :class:`MethodKind`.
+		:raises TypeError:  If parameter 'include' is a :class:`str`, not an iterable of names.
+		:raises TypeError:  If parameter 'exclude' is a :class:`str`, not an iterable of names.
+		"""
+		for name, value in (
+			("fields",     fields),
+			("variables",  variables),
+			("properties", properties),
+			("methods",    methods)
+		):
+			if value is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(value, Visibility):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Visibility'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
+				raise ex
+
+		if methodKinds is None:
+			kinds = frozenset(MethodKind)
+		elif not isinstance(methodKinds, Iterable):
+			ex = TypeError("Parameter 'methodKinds' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(methodKinds)}'.")
+			raise ex
+		else:
+			kinds = frozenset(methodKinds)
+			for kind in kinds:
+				if not isinstance(kind, MethodKind):
+					ex = TypeError("An element of parameter 'methodKinds' is not of type 'MethodKind'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(kind)}'.")
+					raise ex
+
+		for name, patterns in (
+			("include", include),
+			("exclude", exclude)
+		):
+			if isinstance(patterns, str):
+				ex = TypeError(f"Parameter '{name}' is a string, not an iterable of names.")
+				ex.add_note(f"Got value '{patterns}'.")
+				raise ex
+
+		self._fields =      fields
+		self._variables =   variables
+		self._properties =  properties
+		self._methods =     methods
+		self._methodKinds = kinds
+		self._include =     () if include is None else tuple(include)
+		self._exclude =     () if exclude is None else tuple(exclude)
+
+	def Selects(self, member: BaseMember) -> bool:
+		"""
+		Return whether a member is shown.
+
+		:param member: The field, class variable, property or method.
+		:returns:      ``True``, if the member is shown.
+		"""
+		name = member.Name
+		if any(fnmatchcase(name, pattern) for pattern in self._exclude):
+			return False
+		elif any(fnmatchcase(name, pattern) for pattern in self._include):
+			return True
+		elif isinstance(member, FieldMember):
+			selected = self._fields
+		elif isinstance(member, Variable):
+			selected = self._variables
+		elif isinstance(member, PropertyMember):
+			selected = self._properties
+		elif isinstance(member, MethodMember) and member.Kind in self._methodKinds:
+			selected = self._methods
+		else:
+			return False
+
+		return member.Visibility in selected
+
+
+@export
 class ClassInterface(BaseMember):
-	"""The public interface of a class."""
+	"""The interface of a class with each of its members."""
 
 	_kind:       ClassKind             #: What the class is.
 	_isAbstract: bool                  #: ``True``, if the class can't be instantiated.
 	_bases:      list[str]             #: Names of the base classes.
-	_variables:  list[Variable]        #: Class variables, in the order they were added.
+	_fields:     list[FieldMember]     #: Fields, in the order they were added.
+	_variables:  list[Variable]        #: Class variables, likewise.
 	_properties: list[PropertyMember]  #: Properties, likewise.
 	_methods:    list[MethodMember]    #: Methods, likewise.
 
@@ -397,6 +601,7 @@ class ClassInterface(BaseMember):
 
 		self._kind =       kind
 		self._isAbstract = isAbstract
+		self._fields =     []
 		self._variables =  []
 		self._properties = []
 		self._methods =    []
@@ -429,6 +634,15 @@ class ClassInterface(BaseMember):
 		return tuple(self._bases)
 
 	@readonly
+	def Fields(self) -> tuple[FieldMember, ...]:
+		"""
+		Read-only property to return the fields (:attr:`_fields`).
+
+		:returns: A tuple containing the fields, in the order they were added.
+		"""
+		return tuple(self._fields)
+
+	@readonly
 	def Variables(self) -> tuple[Variable, ...]:
 		"""
 		Read-only property to return the class variables (:attr:`_variables`).
@@ -455,17 +669,19 @@ class ClassInterface(BaseMember):
 		"""
 		return tuple(self._methods)
 
-	def AddMember(self, member: Union[Variable, PropertyMember, MethodMember]) -> None:
+	def AddMember(self, member: Union[FieldMember, Variable, PropertyMember, MethodMember]) -> None:
 		"""
-		Add a class variable, a property or a method.
+		Add a field, a class variable, a property or a method.
 
 		:param member:      The member.
 		:raises ValueError: If parameter 'member' is None.
-		:raises TypeError:  If parameter 'member' is not of type :class:`Variable`, :class:`PropertyMember` or
-		                    :class:`MethodMember`.
+		:raises TypeError:  If parameter 'member' is not of type :class:`FieldMember`, :class:`Variable`,
+		                    :class:`PropertyMember` or :class:`MethodMember`.
 		"""
 		if member is None:
 			raise ValueError("Parameter 'member' is None.")
+		elif isinstance(member, FieldMember):
+			self._fields.append(member)
 		elif isinstance(member, Variable):
 			self._variables.append(member)
 		elif isinstance(member, PropertyMember):
@@ -473,6 +689,6 @@ class ClassInterface(BaseMember):
 		elif isinstance(member, MethodMember):
 			self._methods.append(member)
 		else:
-			ex = TypeError("Parameter 'member' is not of type 'Variable', 'PropertyMember' or 'MethodMember'.")
+			ex = TypeError("Parameter 'member' is not of type 'FieldMember', 'Variable', 'PropertyMember' or 'MethodMember'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(member)}'.")
 			raise ex
