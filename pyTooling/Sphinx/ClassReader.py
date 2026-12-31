@@ -154,7 +154,7 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 		)
 		classInterface = ClassInterface(
 			definition.name,
-			self._KindOf(definition, classDecorators),
+			self._FindKind(classDecorators),
 			(self.RenderExpression(base, source) for base in definition.bases),
 			isAbstract
 		)
@@ -287,6 +287,21 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 						return name
 
 		return None
+
+	def _FindKind(self, decorators: Sequence[str]) -> ClassKind:
+		"""
+		Return what the class is. A warning is critical, if one of its ancestors is.
+
+		:param decorators: Names of the decorators.
+		:returns:          The kind of the class.
+		"""
+		kind = self._KindOf(self._definition, decorators)
+		if kind is ClassKind.Warning:
+			ancestors, _ = self.FindAncestors()
+			if any(ancestor._definition.name.endswith("CriticalWarning") for ancestor in ancestors):
+				return ClassKind.CriticalWarning
+
+		return kind
 
 	@classmethod
 	def _KindOf(cls, definition: ClassDef, decorators: Sequence[str]) -> ClassKind:

@@ -47,7 +47,8 @@ Reading a Box
   ``classmethod``, ``staticmethod`` or ``abstract``.
 
 An exception or warning is recognized by the names of the class and its base classes, which end with ``Error``,
-``Exception``, ``Warning`` or ``CriticalWarning``. The latter two are the base classes of :mod:`pyTooling.Warning`.
+``Exception``, ``Warning`` or ``CriticalWarning``. The latter two are the base classes of :mod:`pyTooling.Warning`. A
+warning is critical, too, if a base class of its base classes is.
 
 A field is an annotated name without a value in the body of the class. In a ``dataclass``, it can have a value. A field,
 which is only assigned in a method, isn't found.

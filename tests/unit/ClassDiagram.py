@@ -92,6 +92,7 @@ def readClass(source: str) -> ClassInterface:
 	:returns:      The model of the class.
 	"""
 	reader =             object.__new__(ClassReader)
+	reader._dottedName = "pyTooling.Common.Example"
 	reader._source =     source
 	reader._definition = next(statement for statement in parse(source).body if hasattr(statement, "bases"))
 
@@ -266,6 +267,17 @@ class Model(Testcase):
 
 				self.assertListEqual(expected, [ancestor.DottedName for ancestor in ancestors])
 				self.assertTupleEqual((), missing)
+
+	@testcase("Critical warnings")
+	def Ancestors_CriticalWarning(self) -> None:
+		"""A warning is critical, if a base class of its base classes is."""
+		for name, kind in (
+			("pyTooling.Dependency.BrokenRequirementWarning",     ClassKind.CriticalWarning),
+			("pyTooling.Dependency.UnparsableRequirementWarning", ClassKind.CriticalWarning),
+			("pyTooling.Warning.DirectoryCreatedWarning",         ClassKind.Warning)
+		):
+			with self.subTest(name=name):
+				self.assertIs(kind, ClassReader(name).Read().Kind)
 
 	@testcase("Finding base classes")
 	def Ancestors_Imports(self) -> None:
