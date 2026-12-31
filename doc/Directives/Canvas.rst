@@ -230,6 +230,10 @@ Options
 
       Keeps a wide drawing on the page, scaled down to the line width. ``landscape`` wins over it.
 
+   .. rst:directive:option:: no-save-button
+
+      Leaves out the button, by which a reader :ref:`saves the drawing <STYLE/SaveButtons>`.
+
    .. rst:directive:option:: show-code
 
       Shows the code as a Python code block below the drawing. With ``:file:``, the file's code is shown in a code block

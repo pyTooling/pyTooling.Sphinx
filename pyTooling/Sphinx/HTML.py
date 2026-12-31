@@ -34,13 +34,15 @@ Visitors writing pyTooling.Sphinx's nodes in HTML.
 Each node has a ``visit_*`` and a ``depart_*`` function and a ``translate*`` pair of both, which
 :data:`~pyTooling.Sphinx.NODES` registers.
 """
-from typing                import Iterable
+from re                    import sub as re_sub
+from typing                import Any, Iterable
 
 from docutils              import nodes
 from sphinx.writers.html5  import HTML5Translator
 
 from pyTooling.Decorators  import export
-from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescription, TreeItem, TreeLabel, \
+from pyTooling.Sphinx.Node import Abbreviation, CopyButton, CoverageScale, Landscape, ReportInfo, TreeDescription, \
+                                  TreeItem, TreeLabel, \
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
                                   TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, ZoomContainer, \
@@ -50,7 +52,8 @@ from pyTooling.Sphinx.Node import Abbreviation, CopyButton, Landscape, TreeDescr
 __all__ = [
 	"translateLandscape", "translateTreeItem", "translateTreeLabel", "translateTreeSeparator", "translateTreeDescription",
 	"translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation", "translateCoverageListing",
-	"translateDocCoverageListing", "translateCopyButton", "translateEmoji", "translateTaskListCheckbox",
+	"translateDocCoverageListing", "translateReportInfo", "translateCoverageScale", "translateCopyButton",
+	"translateEmoji", "translateTaskListCheckbox",
 	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateLicenseFinding",
 	"translateZoomContainer",
 	"translateOverrideJustification", "translateDrawing", "COPY_ICONS"
@@ -593,17 +596,160 @@ def visit_DocCoverageListing(translator: HTML5Translator, node: DocCoverageListi
 
 
 @export
+def visit_ReportInfo(translator: HTML5Translator, node: ReportInfo) -> None:
+	"""
+	Write the button explaining a report table in HTML, completely: a ``<button>``, and the box it opens.
+
+	The box has the attribute ``popover``: the browser opens it above everything, and closes it by :kbd:`Esc` and by a
+	click elsewhere. The script :file:`pyTooling.js` only puts it below the button.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The button.
+	:raises SkipNode:  Always, as the button is written completely.
+	"""
+	encode =  translator.encode
+	entries = "".join(f"<b>{encode(name)}</b><span>{encode(description)}</span>" for name, description in node["entries"])
+	translator.body.append(
+		f'<button type="button" class="report-info" popovertarget="{node["identifier"]}" title="Explain the table" '
+		f'aria-label="Explain the table">i</button>'
+		f'<div popover class="report-info-box" id="{node["identifier"]}">'
+		f'<p>{encode(node["summary"])}</p><div class="report-info-entries">{entries}</div></div>'
+	)
+
+	raise nodes.SkipNode
+
+
+@export
+def depart_ReportInfo(translator: HTML5Translator, node: ReportInfo) -> None:
+	"""
+	Close the button explaining a report table in HTML, which writes nothing: :func:`visit_ReportInfo` wrote it all.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The button.
+	"""
+
+
+translateReportInfo: tuple[visitFunc, departFunc] = (visit_ReportInfo, depart_ReportInfo)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.ReportInfo` in HTML."""
+
+
+@export
+def visit_CoverageScale(translator: HTML5Translator, node: CoverageScale) -> None:
+	"""
+	Write a scale of coverage levels in HTML, completely: a ``<div>`` with the mark of the coverage, the bar, and the
+	limits below it.
+
+	Each level has the same width, as the upper ones are only 5 % wide. The bar is a ``<table>`` with the CSS class of the
+	legend and a row per level, which the stylesheet puts side by side. So the rules coloring the rows of a legend color
+	the bar, too, also the ones of a project's own levels. A screen reader reads the node's text.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The scale.
+	:raises SkipNode:  Always, so the node's text isn't written again.
+	"""
+	encode = translator.encode
+	levels = node["levels"]
+
+	def position(value: float) -> float:
+		"""
+		Nested function returning the place of a coverage on the bar.
+
+		:param value: The coverage in percent.
+		:returns:     The distance from the left end in percent of the bar's width.
+		"""
+		for index, (lower, upper, _, _) in enumerate(levels):
+			if value < upper or index + 1 == len(levels):
+				return (index + min(1.0, (value - lower) / (upper - lower))) / len(levels) * 100
+
+		return 100.0
+
+	coverage = position(node["coverage"])
+	limit =    position(node["limit"])
+
+	names: list[list[Any]] = []  # neighboring levels with the same description have one name
+	for _, _, _, description in levels:
+		if len(names) > 0 and names[-1][0] == description:
+			names[-1][1] += 1
+		else:
+			names.append([description, 1])
+
+	# a limit of a level, which is close to the report's limit, has no room beside it
+	labels: list[str] = []
+	for index, (_, upper, _, _) in enumerate(levels, start=1):
+		distance = abs(index / len(levels) * 100 - limit) * len(levels) / 100
+		if distance >= 0.6:
+			cssClass = "report-coverage-scale-last" if index == len(levels) else "report-coverage-scale-level"
+			if distance < 1.5:
+				cssClass += " report-coverage-scale-near"
+
+			labels.append(f'<span class="{cssClass}" style="left: {index / len(levels) * 100:.2f}%">{upper}</span>')
+
+	# the label of the coverage is on the side of its mark with more room
+	side =  "left" if coverage > 50 else "right"
+	place = f"right: {100 - coverage:.2f}%" if coverage > 50 else f"left: {coverage:.2f}%"
+	parts = [
+		f'<div class="report-coverage-scale-mark report-coverage-scale-mark-{side}" style="{place}">'
+		f'Overall {node["coverage"]:.1f} %</div>',
+		'<div class="report-coverage-scale-bar">',
+		f'<table class="{encode(node["legend"])}"><tbody>',
+		*(f'<tr class="{encode(cssClass)}"><td></td></tr>' for _, _, cssClass, _ in levels),
+		"</tbody></table>",
+		*(
+			f'<span class="report-coverage-scale-name" style="flex-grow: {count}" title="{encode(name)}">'
+			f'{encode(name)}</span>'
+			for name, count in names
+		),
+		f'<span class="report-coverage-scale-limit" style="left: {limit:.2f}%"></span>',
+		"</div>",
+		'<div class="report-coverage-scale-limits">',
+		f'<span class="report-coverage-scale-first">{levels[0][0]}</span>',
+		*labels,
+		f'<span class="report-coverage-scale-limit" style="left: clamp(2.5em, {limit:.2f}%, 100% - 2.5em)">'
+		f'Limit {node["limit"]:.0f} %</span>',
+		"</div>"
+	]
+	translator.body.append(translator.starttag(
+		node, "div", "", CLASS="report-coverage-scale", role="img", **{"aria-label": node.astext()}
+	))
+	translator.body.append(f"{''.join(parts)}</div>\n")
+
+	raise nodes.SkipNode
+
+
+@export
+def depart_CoverageScale(translator: HTML5Translator, node: CoverageScale) -> None:
+	"""
+	Close a scale of coverage levels in HTML, which writes nothing: :func:`visit_CoverageScale` wrote it all.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The scale.
+	"""
+
+
+translateCoverageScale: tuple[visitFunc, departFunc] = (visit_CoverageScale, depart_CoverageScale)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.CoverageScale` in HTML."""
+
+
+@export
 def visit_CopyButton(translator: HTML5Translator, node: CopyButton) -> None:
 	"""
 	Write a copy button in HTML, completely: a ``<button>`` with the text to copy as attribute ``data-copy``.
 
 	The button's label is its accessible name and its tooltip; its icons are :data:`COPY_ICONS`. The script
-	:file:`pyTooling.js` copies the text on a click.
+	:file:`pyTooling.js` copies the text on a click. In a link, there is no button, e.g. in the table of contents, which
+	repeats a heading with a button.
 
 	:param translator: The HTML translator writing the page.
 	:param node:       The copy button.
-	:raises SkipNode:  Always, as the button is written completely.
+	:raises SkipNode:  Always, as the button is written completely, or not at all.
 	"""
+	parent = node.parent
+	while parent is not None:
+		if isinstance(parent, nodes.reference):
+			raise nodes.SkipNode
+
+		parent = parent.parent
+
 	translator.body.append(translator.starttag(
 		node, "button", "", type="button", CLASS="pytooling-copy", title=node["label"],
 		**{"aria-label": node["label"], "data-copy": node["copy"]}
@@ -813,22 +959,42 @@ translateFoldedSummary: tuple[visitFunc, departFunc] = (
 
 
 @export
+def createFileName(title: str) -> str:
+	"""
+	Create the name of a file from a title.
+
+	:param title: The title, e.g. the alternative text of a drawing.
+	:returns:     The title without characters, which an operating system doesn't allow in the name of a file, and with at
+	              most 100 characters; or ``Drawing``, if nothing is left.
+	"""
+	name = re_sub(r'[\\/:*?"<>|\x00-\x1f\s]+', " ", title)[:100].strip(" .")
+
+	return "Drawing" if name == "" else name
+
+
+@export
 def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 	"""
 	Write a finished drawing in HTML, completely: a ``<div>`` element holding the inline SVG image, or an ``<img>``
 	element showing the PNG image.
 
 	The element has the CSS class ``pytooling-drawing``. A drawing wider than the page's content scrolls horizontally
-	instead of overflowing it.
+	instead of overflowing it. If the reader can save the drawing, attribute ``data-save`` is the name of the file without
+	its suffix (see :func:`createFileName`), and the script :file:`SaveDrawing.js` adds the button.
 
 	:param translator: The HTML translator writing the page.
 	:param node:       The drawing.
 	:raises SkipNode:  Always, so the node's children aren't visited.
 	"""
 	# pyTooling.Sphinx.Drawing imports this module
+	from pyTooling.Sphinx         import SAVE_BUTTONS_CONFIG
 	from pyTooling.Sphinx.Drawing import writeRasterImage
 
-	translator.body.append(translator.starttag(node, "div", "", CLASS="pytooling-drawing", style="overflow-x: auto;"))
+	attributes = {"style": "overflow-x: auto;"}
+	if node.get("save", True) and translator.config[SAVE_BUTTONS_CONFIG]:
+		attributes["data-save"] = createFileName(node["alt"])
+
+	translator.body.append(translator.starttag(node, "div", "", CLASS="pytooling-drawing", **attributes))
 	if (source := writeRasterImage(translator.builder, node)) is None:
 		translator.body.append(node["svg"])
 	else:

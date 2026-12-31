@@ -94,7 +94,9 @@ Roles and Directives
 .. rubric:: Directives
 
 :ref:`condensed-class <DIR/CondensedClass>`
-  |rarr| A class' public interface as one code block, parsed from its source.
+  |rarr| A class' public interface as one code block, parsed from its source. Deprecated by ``class-diagram``.
+:ref:`class-diagram <DIR/ClassDiagram>`
+  |rarr| Classes as boxes like in UML, and the references between them, parsed from their source.
 :ref:`dependency-table <DIR/DependencyTable>`
   |rarr| A project's dependencies with versions and licenses, from its requirements files and the package index.
 :ref:`jsonschema-graph <DIR/JSONSchemaGraph>`
@@ -212,6 +214,7 @@ License
 
    Roles/Style
    Roles/PythonCode
+   Roles/Copy
    Roles/Breaks
    Roles/DOI
 
@@ -220,6 +223,7 @@ License
    :hidden:
 
    Directives/CondensedClass
+   Directives/ClassDiagram
    Directives/DependencyTable
    Directives/JSONSchemaGraph
    Directives/XMLSchemaGraph
@@ -245,6 +249,8 @@ License
 
    Links/External
    Style/ReadTheDocs
+   Style/SaveButtons
+   Style/CopyButtons
 
 .. raw:: latex
 
@@ -273,4 +279,3 @@ License
    Glossary
    genindex
    Python Module Index <modindex>
-   TODO

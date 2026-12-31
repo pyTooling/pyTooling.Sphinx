@@ -234,6 +234,9 @@ A status is shown by a symbol, the same for a testsuite and a testcase. The lege
 with its status; option :rst:dir:`report:unittest-summary:legend` draws it above the table instead, or leaves it out,
 e.g. when the page explains the symbols once for several tables.
 
+In HTML, the legend below a long table stays at the lower edge of the window together with the table's last row, while
+the page scrolls through the table.
+
 .. list-table::
    :header-rows: 1
    :widths: 10 90
@@ -294,8 +297,8 @@ Options
 
    .. rst:directive:option:: height: <length>
 
-      The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the table, e.g. ``800px`` or ``70vh``. Default:
-      as high as the table, but at most 480 pixels.
+      The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the table, e.g. ``800px`` or ``70vh``. A higher
+      table has a box, too. Default: as high as the table, and only a table wider than the page's text has a box.
 
    .. rst:directive:option:: no-zoom-box
 

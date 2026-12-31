@@ -10,6 +10,52 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.6.0 - 31.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.6.0>`
+
+   .. rubric:: New Features
+
+   * Directive :rst:dir:`class-diagram` draws a class as a box like in UML: base classes, fields, class variables,
+     properties and methods. Options select the members shown, and ``pyTooling_ClassDiagram`` in :file:`conf.py` sets
+     their defaults (:ref:`DIR/ClassDiagram`).
+   * Option ``:inherited:`` of :rst:dir:`class-diagram` adds the members of the base classes, with a compartment per
+     class (:ref:`DIR/ClassDiagram/Inherited`).
+   * :rst:dir:`class-diagram` draws several classes, with an edge from a field or property to the class it refers to.
+     The content names the classes. Option ``:depth:`` adds the classes these refer to, and ``:exclude:`` names classes
+     not to add (:ref:`DIR/ClassDiagram/Several`).
+   * Button ``?`` of a zoom box lists what the mouse, the keyboard and a touch screen do (:ref:`DIR/ZoomBox/Usage`).
+   * A button saves a drawing as SVG or PNG image, e.g. a diagram of :rst:dir:`class-diagram` or
+     :rst:dir:`xmlschema-graph` (:ref:`STYLE/SaveButtons`). ``pyTooling_SaveButtons = False`` in :file:`conf.py` or
+     option ``:no-save-button:`` leaves it out.
+   * Role ``:copy:`` writes a snippet with a button, which copies it into the clipboard (:ref:`ROLE/Copy`).
+   * Each code block has a copy button, so extension ``sphinx_copybutton`` isn't needed anymore
+     (:ref:`STYLE/CopyButtons`). ``pyTooling_CopyButtons = False`` in :file:`conf.py` leaves the buttons out.
+   * The tables of :rst:dir:`report:code-coverage` and :rst:dir:`report:doc-coverage` have a scale of the coverage
+     levels below them, with marks for the coverage and the limit ``fail_below``, and a button explaining the columns.
+     So a legend beside the table isn't needed anymore. Option ``:legend:`` places the scale or leaves it out
+     (:ref:`DIR/CodeCoverage/Scale`).
+
+   .. rubric:: Changes
+
+   * The zoom box of a diagram is as high as the diagram in the width of the page. It was at most 480 pixels high. The
+     buttons and the overview stay in the window, while the page scrolls through a high box. Option ``:height:`` sets
+     another height.
+   * The summary tables of :rst:dir:`report:unittest-summary`, :rst:dir:`report:code-coverage` and
+     :rst:dir:`report:doc-coverage` have a zoom box only, if they are wider than the page. The box is as high as the
+     table. With and without a box, header, sum and the legend below the table stay in the window, while the page
+     scrolls.
+   * The button for full size is in the upper right corner of a zoom box, the scale beside the buttons.
+   * Options with a boolean value accept ``on`` and ``off``, too, e.g. ``:ordered:`` of :rst:dir:`abbreviations`.
+   * Directive :rst:dir:`condensed-class` is deprecated: :rst:dir:`class-diagram` replaces it. It will be removed in
+     v2.0.0.
+
+   .. rubric:: Bug Fixes
+
+   * A row of :rst:dir:`shields`, which is wider than the page, is continued in the next line in LaTeX, too. Its last
+     badges were cut off.
+   * Sphinx' search finds the names in the diagrams of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph`.
+   * A source file of more than about 1000 lines in a coverage report doesn't stop LaTeX anymore: its listing is
+     divided into blocks, which share a frame.
+
 .. topic:: :gh:`v1.5.0 - 30.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.5.0>`
 
    .. rubric:: New Features

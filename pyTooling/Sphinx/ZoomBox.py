@@ -51,19 +51,20 @@ JavaScript - writes the content as without the box.
    :class:`~pyTooling.Sphinx.Node.ZoomContainer`
       |rarr| The node holding the content.
 """
-from re                      import compile as re_compile
-from typing                  import Any, ClassVar, Optional as Nullable, Pattern
+from re                       import compile as re_compile
+from typing                   import Any, ClassVar, Optional as Nullable, Pattern
 
-from docutils                import nodes
-from docutils.parsers.rst    import directives
-from sphinx.ext.graphviz     import figure_wrapper
-from sphinx.util.logging     import getLogger
+from docutils                 import nodes
+from docutils.parsers.rst     import directives
+from sphinx.ext.graphviz      import figure_wrapper
+from sphinx.util.logging      import getLogger
 
-from pyTooling.Common        import StringEnum
-from pyTooling.Decorators    import export
+from pyTooling.Common         import StringEnum
+from pyTooling.Decorators     import export
 
-from pyTooling.Sphinx        import BaseDirective, strip
-from pyTooling.Sphinx.Node   import Drawing, ZoomContainer
+from pyTooling.Sphinx         import BaseDirective, strip
+from pyTooling.Sphinx.Drawing import LegendPosition
+from pyTooling.Sphinx.Node    import Drawing, ZoomContainer
 
 
 @export
@@ -120,13 +121,14 @@ def stickyCount(option: Nullable[str]) -> int:
 @export
 def boxTable(table: nodes.table, height: Nullable[str] = None) -> ZoomContainer:
 	"""
-	Put a report's summary table into a zoom box, which is left out, while the page has enough room for the table.
+	Put a report's summary table into a zoom box, which is left out, unless the table is wider than the page's text.
 
-	The first column, which names the rows, and the last row, which sums them up, stay in view. The overview is hidden at
-	first, as it would cover a part of the numbers.
+	The first column, which names the rows, and the last row, which sums them up, stay in view. Without the box, the
+	header and the last row do. The overview is hidden at first, as it would cover a part of the numbers.
 
 	:param table:  The table.
-	:param height: Optional, height of the box as a length in CSS. Default: ``None``, as high as the table within limits.
+	:param height: Optional, height of the box as a length in CSS. A higher table has a box, too. Default: ``None``, as
+	               high as the table.
 	:returns:      The box.
 	"""
 	table["classes"] += ["sticky-columns", "sticky-footer"]
@@ -134,6 +136,26 @@ def boxTable(table: nodes.table, height: Nullable[str] = None) -> ZoomContainer:
 	return ZoomContainer(
 		"", table, movement=Movement.Limited.value, height=height, width=None, overview=False, automatic=True
 	)
+
+
+@export
+def placeLegend(container: nodes.Element, legend: nodes.Element, position: LegendPosition) -> None:
+	"""
+	Put the legend of a report's table above or below the table.
+
+	A legend below the table gets a common element with it, in which HTML keeps the legend at the lower edge of the
+	window, as long as the table is there.
+
+	:param container: The element holding the table or its zoom box.
+	:param legend:    The legend.
+	:param position:  Where the legend is put; at another position than above or below, there is no legend.
+	"""
+	if position is LegendPosition.Top:
+		container.insert(0, legend)
+	elif position is LegendPosition.Bottom:
+		tableWithLegend = nodes.container("", *container.children, legend, classes=["report-table-with-legend"])
+		container.children.clear()
+		container += tableWithLegend
 
 
 @export

@@ -45,6 +45,7 @@
   --pyTooling-copy-hover-color:   #06f;
   --pyTooling-copy-success-color: #093;
   --pyTooling-copy-failure-color: #c00;
+  --pyTooling-copy-background:    #fff;
 
   --pyTooling-abbreviation-underline:  1px dotted;
   --pyTooling-abbreviation-background: #fff;
@@ -90,6 +91,10 @@
   --pyTooling-zoom-border:              1px solid #c8ccd4;
   --pyTooling-zoom-background:          #fff;
   --pyTooling-zoom-bar-background:      #f0f2f6;
+  --pyTooling-zoom-legend-background:   #fcfcfc;
+  --pyTooling-coverage-scale-color:       #404040;
+  --pyTooling-coverage-scale-limit-color: #b00020;
+  --pyTooling-report-info-color:          #2980b9;
   --pyTooling-zoom-sticky-background:   #e8edf7;
   --pyTooling-zoom-button-size:         28px;
   --pyTooling-zoom-button-color:        #404040;
@@ -97,7 +102,7 @@
   --pyTooling-zoom-button-background:   rgba(255, 255, 255, 0.92);
   --pyTooling-zoom-hover-background:    #e6edff;
   --pyTooling-zoom-pressed-background:  #bcd0fb;
-  --pyTooling-zoom-minimize-background: #ffd6d6;
+  --pyTooling-zoom-minimize-background: #f28080;
   --pyTooling-zoom-frame-border:        1.5px solid #3366dd;
   --pyTooling-zoom-frame-background:    rgba(51, 102, 221, 0.12);
 }
@@ -412,9 +417,50 @@ button.pytooling-copy.copy-failed {
   color: var(--pyTooling-copy-failure-color);
 }
 
-/* The status message a screen reader announces after a click: present, but not drawn. */
-span.pytooling-copy-status {
+/* The button of a snippet is close to it. */
+code + button.pytooling-copy {
+  margin-left: 0;
+}
+
+/* The button of a code block is in its upper right corner, while the block is hovered or the button has the keyboard
+   focus. */
+div.highlight:has(> button.pytooling-copy-code) {
+  position: relative;
+}
+button.pytooling-copy-code {
   position: absolute;
+  top: 0.3em;
+  right: 0.3em;
+  margin: 0;
+  padding: 0.3em;
+  border: 1px solid currentColor;
+  background: var(--pyTooling-copy-background);
+  font-size: 14px;
+  opacity: 0;
+}
+div.highlight:hover > button.pytooling-copy-code,
+button.pytooling-copy-code:focus-visible,
+button.pytooling-copy-code.copied,
+button.pytooling-copy-code.copy-failed {
+  opacity: 1;
+}
+@media (hover: none) {
+  button.pytooling-copy-code {
+    opacity: 1;
+  }
+}
+@media print {
+  button.pytooling-copy {
+    display: none;
+  }
+}
+
+/* The status message a screen reader announces after a click: present, but not drawn. So is the text, which is copied
+   on a page without HTTPS. */
+textarea.pytooling-copy-status,
+span.pytooling-copy-status {
+  position: fixed;
+  top: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;
@@ -627,6 +673,145 @@ dl.pytooling-abbreviations p.abbreviation-long {
 .rst-content table.docutils.report-doccov-table:not(.field-list) tr:nth-child(2n-1) td,
 .rst-content table.docutils.report-doccov-legend:not(.field-list) tr:nth-child(2n-1) td {
   background-color: unset;
+}
+
+/* The scale of the coverage levels: the mark of the report's coverage, the bar, and the limits of the levels. The bar
+   is a legend's table, whose rows - a level each - are side by side, so the rules below color them. */
+div.report-coverage-scale {
+  position: relative;
+  box-sizing: border-box;
+  container-type: inline-size;
+  max-width: 100%;
+  width: var(--pyTooling-zoom-table-width, 100%);
+  margin: 6px 0 24px 0;
+  color: var(--pyTooling-coverage-scale-color);
+  font-size: 13px;
+  line-height: 16px;
+}
+div.report-coverage-scale-mark {
+  position: relative;
+  display: flex;
+  width: 100%;
+  font-weight: bold;
+}
+div.report-coverage-scale-mark-left {
+  justify-content: flex-end;
+}
+div.report-coverage-scale-mark-left::after,
+div.report-coverage-scale-mark-right::before {
+  content: "";
+  align-self: flex-end;
+  margin: 0 -5px 2px 4px;
+  border: 5px solid transparent;
+  border-top: 7px solid currentColor;
+  border-bottom: none;
+}
+div.report-coverage-scale-mark-right::before {
+  margin: 0 4px 2px -5px;
+}
+div.report-coverage-scale-bar {
+  position: relative;
+  display: flex;
+  height: 22px;
+}
+div.report-coverage-scale-bar > table,
+div.report-coverage-scale-bar > table > tbody {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  width: 100%;
+  margin: 0;
+  border: none;
+  border-radius: 3px;
+}
+div.report-coverage-scale-bar > table > tbody > tr {
+  display: block;
+  flex: 1;
+}
+span.report-coverage-scale-name {
+  position: relative;
+  flex: 1 1 0;
+  overflow: hidden;
+  line-height: 22px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+span.report-coverage-scale-name + span.report-coverage-scale-name {
+  box-shadow: -1px 0 0 rgba(0, 0, 0, 0.25);
+}
+div.report-coverage-scale-bar > span.report-coverage-scale-limit {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  border-left: 2px solid var(--pyTooling-coverage-scale-limit-color);
+}
+div.report-coverage-scale-limits {
+  position: relative;
+  height: 16px;
+  font-size: 11px;
+}
+div.report-coverage-scale-limits > span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+div.report-coverage-scale-limits > span.report-coverage-scale-first {
+  left: 0;
+  transform: none;
+}
+div.report-coverage-scale-limits > span.report-coverage-scale-last {
+  transform: translateX(-100%);
+}
+/* A narrow scale has no room for a level's limit beside the report's limit. */
+@container (max-width: 520px) {
+  div.report-coverage-scale-limits > span.report-coverage-scale-near {
+    display: none;
+  }
+}
+div.report-coverage-scale-limits > span.report-coverage-scale-limit {
+  color: var(--pyTooling-coverage-scale-limit-color);
+  font-weight: bold;
+}
+
+/* The button explaining a report table, and its box, which the browser shows above everything. */
+button.report-info {
+  width: 18px;
+  height: 18px;
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--pyTooling-report-info-color);
+  color: #fff;
+  font: italic bold 13px/18px serif;
+  text-align: center;
+  vertical-align: middle;
+  cursor: pointer;
+}
+div.report-info-box {
+  max-width: min(640px, 90vw);
+  padding: 10px 14px;
+  border: var(--pyTooling-zoom-button-border);
+  border-radius: 4px;
+  background: var(--pyTooling-zoom-background);
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.25);
+  color: var(--pyTooling-zoom-button-color);
+  font-size: 14px;
+  font-weight: normal;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+}
+div.report-info-box > p {
+  margin: 0 0 6px 0;
+  font-size: inherit;
+}
+div.report-info-box > div.report-info-entries {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 14px;
 }
 
 /* A name in a report table is indented by its depth: the number of steps is set per name. A wrapped name stays at its
@@ -1341,6 +1526,38 @@ div.pytooling-zoom[data-automatic]:not(.is-active) {
   border: none;
   background: none;
 }
+
+/* A table, which has enough room, is a normal part of the page. Its header and its last row stay in the window, while
+   the page scrolls, so the scrollable boxes around the table - the theme's one, too - are switched off. */
+div.pytooling-zoom[data-movement="limited"].is-fitting > div.pytooling-zoom-view,
+div.pytooling-zoom[data-movement="limited"].is-fitting .wy-table-responsive {
+  overflow: visible;
+}
+div.pytooling-zoom.is-fitting table:not(.no-sticky-header) > thead {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+}
+div.pytooling-zoom.is-fitting table:not(.no-sticky-header) > thead > tr > * {
+  background-color: var(--pyTooling-zoom-sticky-background) !important;
+}
+div.pytooling-zoom.is-fitting table.sticky-footer > tbody:last-child > tr:last-child {
+  position: sticky;
+  z-index: 1;
+  bottom: var(--pyTooling-zoom-legend-height, 0px);
+}
+/* So does the legend below the table, as long as the table is in the window. */
+div.report-table-with-legend > div.pytooling-zoom.is-fitting + *,
+div.report-table-with-legend > div.pytooling-zoom.is-whole:not(.is-full-size) + * {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  padding: 4px 0;
+  background: var(--pyTooling-zoom-legend-background);
+}
+div.report-table-with-legend > div.pytooling-zoom.is-whole {
+  margin-bottom: 0;
+}
 div.pytooling-zoom[data-automatic][data-movement="limited"].is-active > div.pytooling-zoom-view
 > div.pytooling-zoom-content {
   min-width: 100%;
@@ -1399,16 +1616,36 @@ div.pytooling-zoom[style*="--pyTooling-zoom-width"] .pytooling-zoom-copy td {
   pointer-events: none;
 }
 
-/* Above the overview, which the reader can move to the buttons. */
-div.pytooling-zoom-buttons {
-  position: absolute;
+/* The help and the buttons in the upper right corner. Their row has no height, and stays at the upper edge of the
+   window, while the reader scrolls through a high box. It's above the overview, which the reader can move to the
+   buttons. */
+div.pytooling-zoom-tools {
+  position: sticky;
   z-index: 3;
-  top: 8px;
-  right: 8px;
+  top: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 0;
+  padding: 0 8px;
+}
+div.pytooling-zoom-tools > * {
+  flex: none;
+  margin-top: 8px;
+}
+div.pytooling-zoom-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+div.pytooling-zoom-buttons {
   display: grid;
   grid-template-columns: repeat(3, var(--pyTooling-zoom-button-size));
   gap: 3px;
 }
+div.pytooling-zoom-side > button,
 div.pytooling-zoom-buttons > button {
   box-sizing: border-box;
   width: var(--pyTooling-zoom-button-size);
@@ -1420,30 +1657,73 @@ div.pytooling-zoom-buttons > button {
   color: var(--pyTooling-zoom-button-color);
   cursor: pointer;
 }
+div.pytooling-zoom-side > button > svg,
 div.pytooling-zoom-buttons > button > svg {
   display: block;
   width: 100%;
   height: 100%;
 }
+div.pytooling-zoom-tools button[aria-expanded="true"],
 div.pytooling-zoom-buttons > button[aria-pressed="true"] {
   background: var(--pyTooling-zoom-pressed-background);
 }
+div.pytooling-zoom-side > button:hover,
 div.pytooling-zoom-buttons > button:hover {
   background: var(--pyTooling-zoom-hover-background);
 }
-div.pytooling-zoom.is-full-size > div.pytooling-zoom-buttons > button.pytooling-zoom-button-enlarge {
+div.pytooling-zoom.is-full-size button.pytooling-zoom-button-enlarge {
   background: var(--pyTooling-zoom-minimize-background);
 }
 
-div.pytooling-zoom-scale {
-  position: absolute;
-  z-index: 1;
-  bottom: 6px;
-  left: 8px;
+/* The help lists what a reader can do. Below a narrow box' buttons, its texts are wrapped. */
+div.pytooling-zoom-tools > div.pytooling-zoom-help {
+  flex: 0 1 auto;
+  padding: 6px 10px;
+  border: var(--pyTooling-zoom-button-border);
+  border-radius: 4px;
+  background: var(--pyTooling-zoom-background);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
+  color: var(--pyTooling-zoom-button-color);
+  font-size: 13px;
+  line-height: 1.6;
+}
+div.pytooling-zoom-help[hidden] {
+  display: none;
+}
+div.pytooling-zoom-help > table {
+  border-collapse: collapse;
+}
+div.pytooling-zoom-help th,
+div.pytooling-zoom-help td {
+  padding: 1px 0;
+  text-align: left;
+  vertical-align: baseline;
+}
+div.pytooling-zoom-help th {
+  padding-right: 14px;
+  white-space: nowrap;
+}
+div.pytooling-zoom-help kbd {
   padding: 0 4px;
+  border: var(--pyTooling-zoom-button-border);
+  border-radius: 3px;
+  background: var(--pyTooling-zoom-bar-background);
+  font-family: monospace;
+  font-size: 12px;
+}
+div.pytooling-zoom-help > p {
+  margin: 4px 0 0 0;
+  font-size: 12px;
+}
+
+div.pytooling-zoom-scale {
+  padding: 0 4px;
+  border-radius: 4px;
   background: var(--pyTooling-zoom-button-background);
   color: var(--pyTooling-zoom-button-color);
   font-size: 80%;
+  line-height: var(--pyTooling-zoom-button-size);
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -1452,9 +1732,20 @@ div.pytooling-zoom.is-active[data-movement="limited"] {
   display: flex;
   flex-direction: column;
 }
-div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons {
-  position: static;
-  order: -1;
+div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-tools {
+  display: block;
+  height: auto;
+  padding: 0;
+}
+div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-tools > * {
+  margin: 0;
+}
+div.pytooling-zoom[data-movement="limited"] div.pytooling-zoom-help {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 8px;
+}
+div.pytooling-zoom[data-movement="limited"] div.pytooling-zoom-buttons {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1463,8 +1754,7 @@ div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons {
   border-bottom: var(--pyTooling-zoom-button-border);
   background: var(--pyTooling-zoom-bar-background);
 }
-div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons > div.pytooling-zoom-scale {
-  position: static;
+div.pytooling-zoom[data-movement="limited"] div.pytooling-zoom-buttons > div.pytooling-zoom-scale {
   order: -1;
   margin-right: auto;
   background: none;
@@ -1541,11 +1831,23 @@ div.pytooling-zoom[data-movement="limited"] > div.pytooling-zoom-buttons > div.p
   background-color: inherit !important;
 }
 
-div.pytooling-zoom-overview {
+/* The overview is at the lower edge of the box, or of the window, while the reader scrolls through a high box. It never
+   leaves the layer, which covers the box. */
+div.pytooling-zoom-layer {
   position: absolute;
   z-index: 2;
-  right: 8px;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+div.pytooling-zoom-overview {
+  position: sticky;
   bottom: 8px;
+  margin: 8px;
+  pointer-events: auto;
   border: var(--pyTooling-zoom-button-border);
   background: var(--pyTooling-zoom-background);
   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
@@ -1614,10 +1916,94 @@ div.pytooling-zoom.is-full-size > div.pytooling-zoom-view {
   touch-action: none;
 }
 
+
+/* The button saving a drawing, which the script 'SaveDrawing.js' adds, and its menu with the formats.
+
+   Without a zoom box, it's beside the drawing, while the drawing is hovered or the button has the keyboard focus. Its
+   row has no height, so the drawing stays at its place, and it doesn't move with a wide drawing. The menu has a fixed
+   position, which the script sets, as the drawing's scrollable box would cut it off. */
+div.pytooling-save > button {
+  box-sizing: border-box;
+  display: block;
+  flex: none;
+  width: var(--pyTooling-zoom-button-size);
+  height: var(--pyTooling-zoom-button-size);
+  padding: 3px;
+  border: var(--pyTooling-zoom-button-border);
+  border-radius: 4px;
+  background: var(--pyTooling-zoom-button-background);
+  color: var(--pyTooling-zoom-button-color);
+  cursor: pointer;
+}
+div.pytooling-save > button > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+div.pytooling-save > button:hover {
+  background: var(--pyTooling-zoom-hover-background);
+}
+div.pytooling-save > button[aria-expanded="true"] {
+  background: var(--pyTooling-zoom-pressed-background);
+}
+div.pytooling-save > button.save-failed {
+  color: var(--pyTooling-copy-failure-color);
+}
+div.pytooling-save-menu {
+  position: fixed;
+  z-index: 10001;
+  display: flex;
+  flex-direction: column;
+  border: var(--pyTooling-zoom-button-border);
+  border-radius: 4px;
+  background: var(--pyTooling-zoom-background);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
+}
+div.pytooling-save-menu[hidden] {
+  display: none;
+}
+div.pytooling-save-menu > button {
+  padding: 5px 12px;
+  border: none;
+  background: none;
+  color: var(--pyTooling-zoom-button-color);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+div.pytooling-save-menu > button:hover,
+div.pytooling-save-menu > button:focus-visible {
+  background: var(--pyTooling-zoom-hover-background);
+}
+div.pytooling-drawing > div.pytooling-save {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  width: 100%;
+  height: 0;
+  opacity: 0;
+}
+div.pytooling-drawing:hover > div.pytooling-save,
+div.pytooling-drawing > div.pytooling-save:focus-within,
+div.pytooling-drawing > div.pytooling-save:has(> button[aria-expanded="true"]) {
+  opacity: 1;
+}
+@media (hover: none) {
+  div.pytooling-drawing > div.pytooling-save {
+    opacity: 1;
+  }
+}
+
 /* On paper, the content is written as without the script. */
 @media print {
-  div.pytooling-zoom-buttons,
-  div.pytooling-zoom-scale,
+  div.pytooling-save,
+  div.pytooling-zoom-tools,
   div.pytooling-zoom-overview {
     display: none !important;
   }

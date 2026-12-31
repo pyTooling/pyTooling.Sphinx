@@ -66,6 +66,7 @@ document of every project. This extension declares them once:
 * the **directives**:
 
   * :rst:dir:`condensed-class` - renders a class' public interface from its source;
+  * :rst:dir:`class-diagram` - draws classes as boxes like in UML, and the references between them;
   * :rst:dir:`dependency-table` - renders a project's dependencies from its requirements files, which
     :file:`conf.py` declares under ``pyTooling_Dependency_Requirements``;
   * :rst:dir:`jsonschema-graph` - draws the types of a JSON schema as boxes with their members, connected by edges.
@@ -126,7 +127,7 @@ __author__ =            "Patrick Lehmann"
 __email__ =             "Paebbels@gmail.com"
 __copyright__ =         "2026-2026, Patrick Lehmann"
 __license__ =           "Apache License, Version 2.0"
-__version__ =           "1.5.0"
+__version__ =           "1.6.0"
 __keywords__ =          ["Sphinx", "Sphinx Extension", "Documentation", "Directive", "Role", "Domain", "docutils"]
 __project_url__ =       "https://github.com/pyTooling/pyTooling.Sphinx"
 __documentation_url__ = "https://pyTooling.github.io/pyTooling.Sphinx"
@@ -161,7 +162,8 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateDocCoverageListing as translateDocCoverageListingAsHTML, \
                                     translateAbbreviation, translateTreeItem, translateTreeLabel, \
                                     translateTreeSeparator, translateTreeDescription, translateTreeLegend, \
-                                    translateTreeLegendItem, translateCopyButton, translateEmoji, \
+                                    translateTreeLegendItem, translateCopyButton, translateReportInfo, \
+                                    translateCoverageScale, translateEmoji, \
                                     translateLineBreak as translateLineBreakAsHTML, \
                                     translateReportIndentation as translateReportIndentationAsHTML, \
                                     translateTaskListCheckbox as translateTaskListCheckboxAsHTML, \
@@ -176,14 +178,16 @@ from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLa
                                     translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX, \
                                     translateDrawing as translateDrawingAsLaTeX
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
-                                    CopyButton, CoverageListing, DocCoverageListing, TreeDescription, TreeLegend, \
+                                    CopyButton, CoverageScale, ReportInfo, CoverageListing, DocCoverageListing, \
+                                    TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
                                     FoldedDependencies, FoldedSummary, LicenseFinding, OverrideJustification, \
                                     Drawing, ZoomContainer
 
 
 __all__ = [
-	"STYLESHEET", "READ_THE_DOCS_STYLESHEET", "READ_THE_DOCS_CONFIG", "SCRIPT", "ZOOM_BOX_SCRIPT", "LATEX_PACKAGE",
+	"STYLESHEET", "READ_THE_DOCS_STYLESHEET", "READ_THE_DOCS_CONFIG", "SCRIPT", "ZOOM_BOX_SCRIPT",
+	"SAVE_DRAWING_SCRIPT", "SAVE_BUTTONS_CONFIG", "COPY_CODE_SCRIPT", "COPY_BUTTONS_CONFIG", "LATEX_PACKAGE",
 	"SUBSTITUTIONS", "NODES", "LINE_ANCHOR", "REPORT_ROLES"
 ]
 
@@ -201,8 +205,8 @@ READ_THE_DOCS_CONFIG = "pyTooling_ReadTheDocsStyle"
 
 SCRIPT = "pyTooling.js"
 """
-Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it gives the copy buttons of the ``unicode-table``
-directive their function.
+Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it gives the copy buttons their function, e.g. the ones of
+the ``unicode-table`` directive.
 """
 
 ZOOM_BOX_SCRIPT = "ZoomBox.js"
@@ -210,6 +214,18 @@ ZOOM_BOX_SCRIPT = "ZoomBox.js"
 Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it zooms and moves the content of the
 :rst:dir:`pytooling:zoom-box` directive.
 """
+
+SAVE_DRAWING_SCRIPT = "SaveDrawing.js"
+"""Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it saves a drawing as SVG or PNG image."""
+
+SAVE_BUTTONS_CONFIG = "pyTooling_SaveButtons"
+"""Name of the configuration value, which leaves out the buttons saving a drawing, if it's ``False``."""
+
+COPY_CODE_SCRIPT = "CopyCode.js"
+"""Name of the script, in :mod:`pyTooling.Sphinx.Resources`: it adds a copy button to each code block."""
+
+COPY_BUTTONS_CONFIG = "pyTooling_CopyButtons"
+"""Name of the configuration value, which leaves out the copy buttons of the code blocks, if it's ``False``."""
 
 LATEX_PACKAGE = "pyTooling.Sphinx"
 """
@@ -245,6 +261,8 @@ NODES: tuple[RegisteredNode, ...] = (
 	{"name": "TreeLegend",            "node": TreeLegend,            "html": translateTreeLegend},
 	{"name": "TreeLegendItem",        "node": TreeLegendItem,        "html": translateTreeLegendItem},
 	{"name": "CopyButton",            "node": CopyButton,            "html": translateCopyButton},
+	{"name": "ReportInfo",            "node": ReportInfo,            "html": translateReportInfo},
+	{"name": "CoverageScale",         "node": CoverageScale,         "html": translateCoverageScale},
 	{"name": "Abbreviation",          "node": Abbreviation,          "html": translateAbbreviation},
 	{"name": "Landscape",             "node": Landscape,             "html": translateLandscapeAsHTML,
 	 "latex": translateLandscapeAsLaTeX},
@@ -349,6 +367,23 @@ def stripAndNormalize(option: str) -> str:
 
 
 @export
+def parseBoolean(option: Nullable[str]) -> bool:
+	"""
+	Option converter reading a boolean value.
+
+	:param option:      The option's value as it was written; ``None`` if the option has no value.
+	:returns:           ``True`` for ``yes``, ``true``, ``on`` or no value; ``False`` for ``no``, ``false`` or ``off``.
+	:raises ValueError: If the option has another value.
+	"""
+	if option is None or (value := stripAndNormalize(option)) in ("", "yes", "true", "on"):
+		return True
+	elif value in ("no", "false", "off"):
+		return False
+
+	raise ValueError(f"'{option}' not supported for a boolean value (yes/true/on, no/false/off).")
+
+
+@export
 class BaseDirective(ObjectDescription[str]):
 	"""
 	Base-class for a directive, offering typed option access and table construction.
@@ -370,13 +405,13 @@ class BaseDirective(ObjectDescription[str]):
 
 	def _ParseBooleanOption(self, optionName: str, default: Nullable[bool] = None) -> bool:
 		"""
-		Read an option written as ``yes``/``true`` or ``no``/``false``.
+		Read an option written as ``yes``/``true``/``on`` or ``no``/``false``/``off``.
 
 		:param optionName:             Name of the option to read.
 		:param default:                Optional, the value to return when the option wasn't given.
 		:returns:                      The option's value.
 		:raises SphinxExtensionError:  If the option wasn't given and has no default.
-		:raises SphinxExtensionError:  If the option's value is neither of the two accepted spellings.
+		:raises SphinxExtensionError:  If the option's value is none of the accepted spellings.
 		"""
 		try:
 			option = self.options[optionName]
@@ -388,14 +423,10 @@ class BaseDirective(ObjectDescription[str]):
 				f"{self.directiveName}: Required option '{optionName}' not found for directive."
 			) from cause
 
-		if option in ("yes", "true"):
-			return True
-		elif option in ("no", "false"):
-			return False
-
-		raise SphinxExtensionError(
-			f"{self.directiveName}::{optionName}: '{option}' not supported for a boolean value (yes/true, no/false)."
-		)
+		try:
+			return parseBoolean(option)
+		except ValueError as cause:
+			raise SphinxExtensionError(f"{self.directiveName}::{optionName}: {cause}") from cause
 
 	def _ParseStringOption(self, optionName: str, default: Nullable[str] = None, regexp: str = "\\w+") -> str:
 		"""
@@ -587,6 +618,9 @@ def installStaticFiles(sphinx: Sphinx) -> None:
 	A file is named by the hash of its content, so a browser re-reads it when it changes and re-uses it when it doesn't.
 	Older copies are removed when the content changed.
 
+	The script :data:`COPY_CODE_SCRIPT` is left out, if extension ``sphinx_copybutton`` is loaded, as a code block would
+	have two buttons.
+
 	:param sphinx: The Sphinx application.
 	"""
 	staticDirectory = (Path(sphinx.outdir) / "_pyTooling_static").resolve()
@@ -594,12 +628,16 @@ def installStaticFiles(sphinx: Sphinx) -> None:
 	sphinx.config.html_static_path.append(str(staticDirectory))
 
 	resources = [
-		(STYLESHEET,      sphinx.add_css_file),
-		(SCRIPT,          sphinx.add_js_file),
-		(ZOOM_BOX_SCRIPT, sphinx.add_js_file)
+		(STYLESHEET,          sphinx.add_css_file),
+		(SCRIPT,              sphinx.add_js_file),
+		(ZOOM_BOX_SCRIPT,     sphinx.add_js_file),
+		(SAVE_DRAWING_SCRIPT, sphinx.add_js_file)
 	]
 	if getattr(sphinx.config, READ_THE_DOCS_CONFIG):
 		resources.append((READ_THE_DOCS_STYLESHEET, sphinx.add_css_file))
+
+	if getattr(sphinx.config, COPY_BUTTONS_CONFIG) and "sphinx_copybutton" not in sphinx.extensions:
+		resources.append((COPY_CODE_SCRIPT, sphinx.add_js_file))
 
 	for resource, addFile in resources:
 		stem, _, suffix = resource.rpartition(".")
@@ -1090,6 +1128,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	from pyTooling.Sphinx.Abbreviation      import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
 	                                               AbbreviationDomain, AbbreviationRole, Abbreviations
 	from pyTooling.Sphinx.Canvas            import Canvas
+	from pyTooling.Sphinx.ClassDiagram      import CLASS_DIAGRAM_CONFIG, ClassDiagram, checkClassDiagramConfiguration
 	from pyTooling.Sphinx.ClassTree         import ClassTree
 	from pyTooling.Sphinx.CodeCoverage      import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
 	                                               CodeCoverageBase, CodeCoverageLegend, FileCoverage
@@ -1106,8 +1145,9 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                               AddDownloadSizes, checkExternalLinkConfiguration
 	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
 	from pyTooling.Sphinx.JSONSchemaGraph   import JSONSchemaGraph
-	from pyTooling.Sphinx.Roles             import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES, breakRole, \
-	                                               doiRole, pythonCodeRole, styleRole
+	from pyTooling.Sphinx.Roles             import BREAK_ROLES, COPY_ROLE, DOI_ROLE, PYTHON_CODE_ROLE, \
+	                                               STYLE_ROLES, breakRole, copyRole, doiRole, pythonCodeRole, \
+	                                               styleRole
 	from pyTooling.Sphinx.Shields           import Shields, checkVectorBadges
 	from pyTooling.Sphinx.Tree              import RemoveTreeLegends, Tree
 	from pyTooling.Sphinx.UnicodeTable      import RemoveUnicodeGlyphs, UnicodeTable
@@ -1124,6 +1164,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.add_role(roleName, breakRole)
 
 	sphinx.add_role(PYTHON_CODE_ROLE, pythonCodeRole)
+	sphinx.add_role(COPY_ROLE, copyRole)
 	sphinx.add_role(DOI_ROLE, doiRole)
 
 	# the abbreviation roles outside their domain too, as LaTeX' 'acro' names them: ':acs:', not ':abbreviation:acs:'
@@ -1136,6 +1177,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.add_role(roleName, ReportRole(innernodeclass=nodes.inline, warn_dangling=True))
 
 	sphinx.add_directive("condensed-class", CondensedClass)
+	sphinx.add_directive("class-diagram", ClassDiagram)
 	sphinx.add_directive("dependency-table", DependencyTable)
 	sphinx.add_directive("jsonschema-graph", JSONSchemaGraph)
 	sphinx.add_directive("xmlschema-graph", XMLSchemaGraph)
@@ -1209,6 +1251,9 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 
 	sphinx.add_config_value(PROJECT_ROOT_CONFIG, None, "env", (str, Path))
 	sphinx.add_config_value(READ_THE_DOCS_CONFIG, False, "html", (bool, ))
+	sphinx.add_config_value(SAVE_BUTTONS_CONFIG, True, "html", (bool, ))
+	sphinx.add_config_value(COPY_BUTTONS_CONFIG, True, "html", (bool, ))
+	sphinx.add_config_value(CLASS_DIAGRAM_CONFIG, {}, "env", (dict, ))
 
 	sphinx.connect("config-inited", extendProlog)
 	sphinx.connect("config-inited", setLaTeXDefaults)
@@ -1217,6 +1262,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("config-inited", prepareEntrypoints)
 	sphinx.connect("config-inited", checkReportConfiguration)
 	sphinx.connect("config-inited", checkExternalLinkConfiguration)
+	sphinx.connect("config-inited", checkClassDiagramConfiguration)
 	sphinx.connect("builder-inited", readReports)
 	for reportPages in (CodeCoverageReportPages, DocCoverageReportPages, UnittestReportPages):
 		sphinx.connect("env-before-read-docs", reportPages.GenerateAll)
@@ -1229,7 +1275,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	# The extension's version is the package's, so a second number to keep in step would only ever disagree.
 	return {
 		"version":             __version__,
-		"env_version":         1,  # to be increased, if a node changes: Sphinx reads the stored documents again
+		"env_version":         2,  # to be increased, if a node changes: Sphinx reads the stored documents again
 		"parallel_read_safe":  True,
 		"parallel_write_safe": True
 	}

@@ -103,9 +103,11 @@ from pyTooling.Sphinx                              import BaseDirective, LegendS
                                                           stripAndNormalize
 from pyTooling.Sphinx.CodeCoveragePages            import tokenizeSource
 from pyTooling.Sphinx.CondensedSource              import CondensedSource, documentationState
-from pyTooling.Sphinx.Node                         import DOCUMENTATION_STATES, DocCoverageListing, ReportIndentation
+from pyTooling.Sphinx.Drawing                      import LegendPosition, legendAboveOrBelow
+from pyTooling.Sphinx.Node                         import DOCUMENTATION_STATES, CoverageScale, DocCoverageListing, \
+                                                          ReportIndentation, ReportInfo
 from pyTooling.Sphinx.Pages                        import ReportPages
-from pyTooling.Sphinx.ZoomBox                      import boxTable, cssLength
+from pyTooling.Sphinx.ZoomBox                      import boxTable, cssLength, placeLegend
 
 if TYPE_CHECKING:  # pragma: no cover
 	# pyEDAA.Reports is an optional dependency (extra 'reports'), imported where the coverage is computed.
@@ -551,13 +553,15 @@ class DocCoverage(DocCoverageBase):
 
 	has_content =        False                                    #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                        #: Number of required directive arguments.
-	optional_arguments = DocCoverageBase.optional_arguments + 2  #: Number of optional arguments.
+	optional_arguments = DocCoverageBase.optional_arguments + 3  #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = DocCoverageBase.option_spec | {  # type: ignore[misc]
+		"legend":      legendAboveOrBelow,
 		"height":      cssLength,
 		"no-zoom-box": flag
 	}  #: Mapping of option names to validator functions.
 
+	_legend:      LegendPosition       #: Where the scale of the coverage levels is drawn, by option ``:legend:``.
 	_packageName: str                  #: Name of the Python package.
 	_directory:   Path                 #: The package's source directory.
 	_failBelow:   float                #: Coverage below which the package fails.
@@ -572,6 +576,8 @@ class DocCoverage(DocCoverageBase):
 		super()._CheckOptions()
 
 		packageConfiguration = self._packageConfigurations[self._reportID]
+
+		self._legend =      self.options.get("legend", LegendPosition.DEFAULT)
 		self._packageName = packageConfiguration["name"]
 		self._directory =   packageConfiguration["directory"]
 		self._failBelow =   packageConfiguration["failBelow"]
@@ -598,6 +604,7 @@ class DocCoverage(DocCoverageBase):
 			],
 			classes=cssClasses
 		)
+		tableGroup.next_node(nodes.entry).append(self._CreateInfo())
 		tableBody = nodes.tbody()
 		tableGroup += tableBody
 
@@ -618,6 +625,24 @@ class DocCoverage(DocCoverageBase):
 		)
 
 		return tableGroup.parent
+
+	def _CreateInfo(self) -> ReportInfo:
+		"""
+		Create the button explaining the colors and the columns.
+
+		:returns: The button.
+		"""
+		return ReportInfo(
+			"",
+			summary="The color of a row is its coverage level.",
+			entries=[
+				("Total",         "Items that need documentation, e.g. classes, methods and fields."),
+				("Covered",       "Items with documentation."),
+				("Missing",       "Items without documentation."),
+				("Coverage in %", "The covered items in percent.")
+			],
+			identifier=f"report-info-{self.env.new_serialno('report-info')}"
+		)
 
 	def _RenderLevel(self, tableBody: nodes.tbody, package: Item, level: int = 0) -> None:
 		"""
@@ -713,6 +738,10 @@ class DocStrCoverage(DocCoverage):
 
 		table =      self._GenerateCoverageTable()
 		container += table if "no-zoom-box" in self.options else boxTable(table, self.options.get("height", None))
+		placeLegend(container, CoverageScale.FromLevels(
+			self._levels, self._report.Counters.Coverage, self._failBelow, "report-doccov-legend",
+			classes=[f"report-coverage-scale-{self._legend}"]
+		), self._legend)
 
 		if not DocCoverageReportPages.HasPages(self._reportID):
 			return [container]

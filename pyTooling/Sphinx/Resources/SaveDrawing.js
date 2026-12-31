@@ -1,0 +1,257 @@
+/* Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany
+   SPDX-License-Identifier: Apache-2.0 */
+
+/* Script of pyTooling.Sphinx: the button saving a drawing as SVG or PNG image.
+
+   A drawing is a '<div class="pytooling-drawing">' holding an inline SVG image or a PNG image. If it has the attribute
+   'data-save', which is the name of the file without its suffix, this script adds a button beside the image. A click
+   opens a menu with the formats: an SVG image is saved as SVG or PNG image. A PNG image is saved as it is, without a
+   menu. The images are created in the browser.
+
+   The browser asks for the place of the file, if it offers a dialog to a page (File System Access API). Else, the file
+   is a download. The script 'ZoomBox.js' moves the button of a drawing to the ones of its zoom box. */
+(() => {
+  "use strict";
+
+  /* Pixels of a PNG image per pixel of the page. */
+  const PNG_SCALE = 3;
+
+  /* The largest side and area of a PNG image in pixels: browsers can't create larger ones. */
+  const PNG_MAXIMUM_SIDE = 16384;
+  const PNG_MAXIMUM_AREA = 100000000;
+
+  /* The space between the button and its menu, and between the menu and the window's edges, in pixels. */
+  const MENU_MARGIN = 3;
+
+  /* How long a button shows a failure, and how long the browser has time to read a download, in milliseconds. */
+  const FAILURE_DURATION =  4000;
+  const DOWNLOAD_DURATION = 60000;
+
+  /* The formats by the suffix of their files. */
+  const FORMATS = {
+    svg: {label: "SVG", type: "image/svg+xml", create: createSVG},
+    png: {label: "PNG", type: "image/png",     create: createPNG}
+  };
+
+  /* An arrow down to a line. */
+  const ICON = '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+
+  function createSVG(drawing) {
+    const text = new XMLSerializer().serializeToString(drawing.querySelector(":scope > svg"));
+    return new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n', text, "\n"], {type: FORMATS.svg.type});
+  }
+
+  async function createPNG(drawing) {
+    const raster = drawing.querySelector(":scope > img");
+    if (raster !== null) {
+      return (await fetch(raster.src)).blob();
+    }
+
+    const url =   URL.createObjectURL(createSVG(drawing));
+    const image = new Image();
+    try {
+      image.src = url;
+      await image.decode();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+
+    const {width, height} = image;
+    const scale =   Math.min(
+      PNG_SCALE, PNG_MAXIMUM_SIDE / Math.max(width, height), Math.sqrt(PNG_MAXIMUM_AREA / (width * height))
+    );
+    const canvas =  document.createElement("canvas");
+    canvas.width =  Math.max(1, Math.floor(width * scale));
+    canvas.height = Math.max(1, Math.floor(height * scale));
+
+    /* The texts and lines are black in a file, so the background is white. */
+    const context =     canvas.getContext("2d");
+    context.fillStyle = "white";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    const content = await new Promise((resolve) => canvas.toBlob(resolve, FORMATS.png.type));
+    if (content === null) {
+      throw new Error("The browser can't create the PNG image.");
+    }
+
+    return content;
+  }
+
+  /* A browser, which doesn't download an image from the disk, shows it in a new tab, so the page stays open. */
+  function download(url, name) {
+    const link = document.createElement("a");
+    link.href =     url;
+    link.download = name;
+    link.target =   "_blank";
+    link.click();
+  }
+
+  /* Ask for a place, and write the file there. Returns false, if the browser can't ask. */
+  async function writeFile(content, name, suffix) {
+    if (window.showSaveFilePicker === undefined) {
+      return false;
+    }
+
+    const {label, type} = FORMATS[suffix];
+    let file;
+    try {
+      file = await window.showSaveFilePicker({
+        suggestedName: name,
+        types:         [{description: `${label} image`, accept: {[type]: [`.${suffix}`]}}]
+      });
+    } catch (error) {
+      if (error.name === "AbortError") {  /* The reader closed the dialog. */
+        return true;
+      }
+
+      return false;  /* E.g. a page in a frame of another site isn't allowed to ask. */
+    }
+
+    const stream = await file.createWritable();
+    await stream.write(content);
+    await stream.close();
+    return true;
+  }
+
+  async function save(drawing, suffix) {
+    const name = `${drawing.dataset.save}.${suffix}`;
+    let content;
+    try {
+      content = await FORMATS[suffix].create(drawing);
+    } catch (error) {
+      const raster = drawing.querySelector(":scope > img");
+      if (raster === null) {
+        throw error;
+      }
+
+      /* A page opened from a disk can't read its images, but it can link them. */
+      download(raster.src, name);
+      return;
+    }
+
+    if (!await writeFile(content, name, suffix)) {
+      const url = URL.createObjectURL(content);
+      download(url, name);
+      setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_DURATION);
+    }
+  }
+
+  /* The button of a drawing with its menu. */
+  class SaveButton {
+    constructor(drawing) {
+      this.drawing = drawing;
+      this.image =   drawing.querySelector(":scope > svg, :scope > img");
+      this.element = document.createElement("div");
+      this.element.className = "pytooling-save";
+
+      const suffixes = this.image.localName === "svg" ? ["svg", "png"] : ["png"];
+      const hasMenu =  suffixes.length > 1;
+      this.title =  hasMenu ? "Save the drawing" : `Save as ${FORMATS[suffixes[0]].label}`;
+      this.button = this.createButton("", this.title, () => hasMenu ? this.toggle() : this.save(suffixes[0]));
+      this.button.innerHTML = ICON;
+      this.element.append(this.button);
+
+      this.menu = null;
+      if (hasMenu) {
+        this.menu = document.createElement("div");
+        this.menu.className = "pytooling-save-menu";
+        this.menu.hidden =    true;
+        this.menu.append(...suffixes.map((suffix) => {
+          const {label} = FORMATS[suffix];
+          return this.createButton(label, `Save as ${label}`, () => this.save(suffix));
+        }));
+        this.button.setAttribute("aria-expanded", false);
+        this.element.append(this.menu);
+        this.addListeners();
+      }
+
+      /* The button is beside the image, also if the image gets another place, e.g. in a tab, which is opened later. */
+      drawing.prepend(this.element);
+      new ResizeObserver(() => this.place()).observe(drawing);
+    }
+
+    createButton(text, title, action) {
+      const button = document.createElement("button");
+      button.type =        "button";
+      button.title =       title;
+      button.textContent = text;
+      button.setAttribute("aria-label", title);
+      button.addEventListener("click", action);
+      return button;
+    }
+
+    /* The menu is closed by a click elsewhere, by Esc, and if the page moves, as the menu doesn't move with it. */
+    addListeners() {
+      document.addEventListener("pointerdown", (event) => {
+        if (!this.element.contains(event.target)) {
+          this.toggle(false);
+        }
+      });
+      this.element.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !this.menu.hidden) {
+          event.stopPropagation();
+          this.toggle(false);
+          this.button.focus();
+        }
+      });
+      window.addEventListener("scroll", () => this.toggle(false), {passive: true});
+      window.addEventListener("resize", () => this.toggle(false));
+    }
+
+    /* Beside the image, or above its right edge, if the page has no room beside it. */
+    place() {
+      if (this.element.parentElement !== this.drawing) {
+        return;  /* It's in a zoom box. */
+      }
+
+      const right = this.image.getBoundingClientRect().right + this.button.offsetWidth + MENU_MARGIN;
+      const free =  this.drawing.getBoundingClientRect().right - right;
+      this.element.style.paddingRight = `${Math.max(0, free)}px`;
+    }
+
+    /* The menu is below the button, or above it, if the window has no room below it. */
+    toggle(isShown = this.menu.hidden) {
+      if (this.menu.hidden === !isShown) {
+        return;
+      }
+
+      this.menu.hidden = !isShown;
+      this.button.setAttribute("aria-expanded", isShown);
+      if (isShown) {
+        const {left, top, bottom} =         this.button.getBoundingClientRect();
+        const {offsetWidth, offsetHeight} = this.menu;
+        const isBelow =   bottom + MENU_MARGIN + offsetHeight <= window.innerHeight;
+        const rightmost = document.documentElement.clientWidth - offsetWidth - MENU_MARGIN;
+        this.menu.style.left = `${Math.max(MENU_MARGIN, Math.min(left, rightmost))}px`;
+        this.menu.style.top =  `${isBelow ? bottom + MENU_MARGIN : top - MENU_MARGIN - offsetHeight}px`;
+      }
+    }
+
+    save(suffix) {
+      if (this.menu !== null) {
+        this.toggle(false);
+      }
+
+      save(this.drawing, suffix).catch((error) => {
+        const {label} = FORMATS[suffix];
+        console.error(`pyTooling.Sphinx: Saving as ${label} failed.`, error);
+        this.button.classList.add("save-failed");
+        this.button.title = `Saving as ${label} failed`;
+        setTimeout(() => {
+          this.button.classList.remove("save-failed");
+          this.button.title = this.title;
+        }, FAILURE_DURATION);
+      });
+    }
+  }
+
+  /* Before the images are loaded, as the zoom boxes are created afterwards. */
+  document.addEventListener("DOMContentLoaded", () => {
+    for (const drawing of document.querySelectorAll("div.pytooling-drawing[data-save]")) {
+      new SaveButton(drawing);
+    }
+  });
+})();

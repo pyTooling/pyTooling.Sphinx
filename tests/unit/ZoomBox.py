@@ -39,7 +39,8 @@ from unittest.mock             import MagicMock
 from pyTooling.Common          import getResourceFile
 from pyTooling.Testing         import Testcase, testsuite, testcase
 
-from pyTooling.Sphinx          import Resources, SCRIPT, STYLESHEET, ZOOM_BOX_SCRIPT, setup
+from pyTooling.Sphinx          import Resources, COPY_CODE_SCRIPT, SAVE_DRAWING_SCRIPT, SCRIPT, STYLESHEET, \
+                                      ZOOM_BOX_SCRIPT, setup
 from pyTooling.Sphinx.Node     import ZoomContainer
 from pyTooling.Sphinx.ZoomBox  import Movement, ZoomBox, cssLength, stickyCount
 
@@ -164,7 +165,7 @@ class Rendering(Project):
 		self._build("Index\n#####\n")
 
 		static = self._path / "build" / "html" / "_static"
-		for resource in (STYLESHEET, SCRIPT, ZOOM_BOX_SCRIPT):
+		for resource in (STYLESHEET, SCRIPT, ZOOM_BOX_SCRIPT, SAVE_DRAWING_SCRIPT, COPY_CODE_SCRIPT):
 			with self.subTest(resource=resource):
 				content = getResourceFile(Resources, resource).read_text(encoding="utf-8")
 				name =    Path(resource)
@@ -218,10 +219,23 @@ class Rendering(Project):
 				self.assertEqual("", self._warnings.getvalue())
 				html = self._page()
 				self.assertIn("<svg", html)
+				self.assertIn('data-save="Diagram of Table-v1.0.schema.json"', html)
 				if expected is None:
 					self.assertNotIn('class="pytooling-zoom', html)
 				else:
 					self.assertIn(expected, html)
+
+	@testcase("No save buttons")
+	def NoSaveButtons(self) -> None:
+		"""Option ':no-save-button:' leaves out the buttons saving the diagram of a schema."""
+		self._build(
+			"Index\n#####\n\n.. jsonschema-graph:: Table-v1.0.schema.json\n   :package: pyTooling.Resources\n"
+			"   :no-save-button:\n"
+		)
+
+		self.assertEqual("", self._warnings.getvalue())
+		self.assertIn("<svg", self._page())
+		self.assertNotIn("data-save", self._page())
 
 	@testcase("Automatic box in a box")
 	def Automatic_Nested(self) -> None:

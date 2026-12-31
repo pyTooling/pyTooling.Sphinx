@@ -31,11 +31,12 @@
 """
 Unit tests for the Sphinx extension :mod:`pyTooling.Sphinx`, each built in a small Sphinx project.
 """
+from html                          import unescape
 from io                            import StringIO
 from logging                       import getLogger
 from os                            import sep
 from pathlib                       import Path
-from re                            import findall, search
+from re                            import DOTALL, findall, search, sub
 from tempfile                      import TemporaryDirectory
 from textwrap                      import dedent
 from typing                        import Any, Optional as Nullable
@@ -56,7 +57,7 @@ from pyTooling.Sphinx              import __version__, LATEX_PACKAGE, NODES, REP
 from pyTooling.Sphinx.Abbreviation import ROLES as ABBREVIATION_ROLES, AbbreviationDomain
 from pyTooling.Sphinx.Drawing      import DrawingFormat
 from pyTooling.Sphinx.Node         import Drawing, Landscape
-from pyTooling.Sphinx.Roles        import BREAK_ROLES, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES
+from pyTooling.Sphinx.Roles        import BREAK_ROLES, COPY_ROLE, DOI_ROLE, PYTHON_CODE_ROLE, STYLE_ROLES
 from pyTooling.Sphinx.SchemaGraph  import DotGraph
 
 
@@ -207,13 +208,15 @@ class Registration(Project):
 		roles = {call.args[0] for call in app.add_role.call_args_list}
 		directives = {call.args[0] for call in app.add_directive.call_args_list}
 		self.assertEqual(
-			set(STYLE_ROLES) | set(BREAK_ROLES) | {PYTHON_CODE_ROLE, DOI_ROLE} | set(ABBREVIATION_ROLES) | set(REPORT_ROLES),
+			{
+				*STYLE_ROLES, *BREAK_ROLES, PYTHON_CODE_ROLE, COPY_ROLE, DOI_ROLE, *ABBREVIATION_ROLES, *REPORT_ROLES
+			},
 			roles
 		)
 		self.assertEqual(
 			{
 				"condensed-class", "dependency-table", "jsonschema-graph", "xmlschema-graph", "shields", "tree", "class-tree",
-				"unicode-table", "abbreviations"
+				"class-diagram", "unicode-table", "abbreviations"
 			},
 			directives
 		)
@@ -324,6 +327,67 @@ class Rendering(Project):
 		self.assertIn('class="colorred"', html)
 		self.assertIn("added", html)
 		self.assertIn("print", html)
+
+	@testcase("Copy role")
+	def CopyRole(self) -> None:
+		"""
+		A snippet is a literal with a button copying it; characters with a meaning in HTML and backslashes are kept.
+
+		Builds two snippets, and compares the text shown with the text copied.
+		"""
+		self._build("Index\n#####\n\n:copy:`git clone <url> \"a & b\"` and :copy:`C:\\Tools\\GHDL`\n")
+
+		self.assertEqual([], self._warningLines())
+		html =     self._html("index")
+		pattern =  r'<code[^>]*>(.*?)</code><button[^>]*aria-label="Copy to clipboard"[^>]*data-copy="([^"]*)"'
+		snippets = [
+			(unescape(sub(r"<[^>]*>", "", shown)), unescape(copied)) for shown, copied in findall(pattern, html, DOTALL)
+		]
+		self.assertListEqual([
+			('git clone <url> "a & b"', 'git clone <url> "a & b"'),
+			("C:\\Tools\\GHDL",         "C:\\Tools\\GHDL")
+		], snippets)
+
+	@testcase("Copy role in a heading")
+	def CopyRole_Heading(self) -> None:
+		"""The heading has a button, but not the link to it in the table of contents."""
+		self._build("Index\n#####\n\n.. contents::\n\nRun :copy:`make`\n****************\n")
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("index")
+		self.assertEqual(1, html.count('data-copy="make"'))
+		self.assertRegex(html, r'<h2>.*Run <code[^>]*>.*?</code><button[^>]*data-copy="make"')
+
+	@testcase("Copy role in LaTeX")
+	def CopyRole_LaTeX(self) -> None:
+		"""LaTeX has the literal without a button."""
+		self._build("Index\n#####\n\nRun :copy:`make html` now.\n", builder="latex")
+
+		self.assertEqual([], self._warningLines())
+		latex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+		self.assertIn("Run \\sphinxcode{\\sphinxupquote{make html}} now.", latex)
+
+	@testcase("Copy buttons of code blocks")
+	def CopyButtons(self) -> None:
+		"""
+		The script adding the buttons is left out by the configuration, or if extension 'sphinx_copybutton' is loaded.
+
+		Builds a page with and without the script. A module without content replaces the other extension.
+		"""
+		(self._path / "sphinx_copybutton.py").write_text("def setup(sphinx):\n\treturn {}\n", encoding="utf-8")
+		load = f"import sys\nsys.path.insert(0, {str(self._path)!r})\nextensions.append('sphinx_copybutton')\n"
+		for conf, count in (
+			("",                                1),
+			("pyTooling_CopyButtons = False\n", 0),
+			(load,                              0)
+		):
+			with self.subTest(conf=conf):
+				self._build("Index\n#####\n", conf=conf)
+
+				self.assertEqual([], self._warningLines())
+				self.assertEqual(
+					count, len(findall(r'<script src="_static/CopyCode\.[0-9a-f]{32}\.js', self._html("index")))
+				)
 
 	@testcase("DOI role")
 	def DOIRole(self) -> None:
@@ -1207,7 +1271,7 @@ class AbbreviationRendering(Project):
 	@testcase("Option error")
 	def OptionError(self) -> None:
 		"""
-		A value of ':ordered:' other than yes/true or no/false is reported at the directive's line.
+		A value of ':ordered:' which isn't a boolean value is reported at the directive's line.
 
 		Builds a list with ':ordered: maybe' and checks the message.
 		"""
@@ -1216,7 +1280,7 @@ class AbbreviationRendering(Project):
 		self.assertEqual(
 			[
 				"src/index.rst:4: ERROR: abbreviations::ordered: 'maybe' not supported for a boolean value "
-				"(yes/true, no/false). [docutils]"
+				"(yes/true/on, no/false/off). [docutils]"
 			],
 			self._warningLines()
 		)
@@ -1309,6 +1373,31 @@ class SchemaGraphRendering(Project):
 		self.assertEqual([], self._warningLines())
 		drawing = next(iter(app.env.get_doctree("index").findall(Drawing)))
 		self.assertTrue(drawing["text"].startswith("pyTooling table «object»\n  format  string = 1.0 (fixed)  required\n"))
+
+	@testcase("Search")
+	def Search(self) -> None:
+		"""
+		Sphinx' search finds the names in a diagram, and the listing isn't written twice.
+
+		Builds a document drawing 'Table-v1.0.schema.json' in HTML, LaTeX and as text, and checks the words in the search
+		index and the number of listings.
+		"""
+		document = "Index\n#####\n\n.. jsonschema-graph:: Table-v1.0.schema.json\n   :package: pyTooling.Resources\n"
+		self._build(document)
+
+		index = (self._path / "build" / "html" / "searchindex.js").read_text(encoding="utf-8")
+		for word in ("columngroup", "rowspan"):
+			with self.subTest(word=word):
+				self.assertIn(f'"{word}"', index)
+
+		listing = "pyTooling table «object»"
+		self.assertNotIn(listing, self._html("index"))
+
+		self._build(document, "latex")
+		self.assertNotIn(listing, next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8"))
+
+		self._build(document, "text")
+		self.assertEqual(1, (self._path / "build" / "text" / "index.txt").read_text(encoding="utf-8").count(listing))
 
 	@testcase("Options")
 	def Options(self) -> None:

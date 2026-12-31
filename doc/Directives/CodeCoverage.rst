@@ -29,38 +29,14 @@ report:code-coverage
 
       .. code-block:: ReST
 
-         .. grid:: 2
-
-            .. grid-item::
-               :columns: 8
-
-               .. report:code-coverage::
-                  :reportid: example
-
-            .. grid-item::
-               :columns: 4
-
-               .. report:code-coverage-legend::
-                  :reportid: example
-                  :style:    vertical-table
+         .. report:code-coverage::
+            :reportid: example
 
 This is how the example renders, from coverage.py's report of a Python package with one sub-package. The report is
 declared with :ref:`pages <DIR/CodeCoverage/Pages>`, so every directory and file links to its page:
 
-.. grid:: 2
-
-   .. grid-item::
-      :columns: 8
-
-      .. report:code-coverage::
-         :reportid: example
-
-   .. grid-item::
-      :columns: 4
-
-      .. report:code-coverage-legend::
-         :reportid: example
-         :style:    vertical-table
+.. report:code-coverage::
+   :reportid: example
 
 The same directive renders a Cobertura report of a VHDL design:
 
@@ -301,6 +277,43 @@ report without pages. Its argument is the file's path in the report:
          :reportid: example
 
 
+.. _DIR/CodeCoverage/Scale:
+
+Scale of the Coverage Levels
+****************************
+
+Below the table, a scale from 0 to 100 percent shows the colors of the coverage levels and their descriptions. Two marks
+are on it: the coverage of the whole project, and the limit ``fail_below`` of :file:`conf.py`. The coverage is computed
+from lines and branches together, as coverage.py does, so it can differ from both columns *Coverage*.
+
+Each level has the same width, as the upper levels are only a few percent wide.
+
+In HTML, the scale stays at the lower edge of the window together with the table's last row, while the page scrolls
+through the table. Every other format, e.g. LaTeX, writes the levels as a sentence. Option
+:rst:dir:`report:code-coverage:legend` draws the scale above the table instead, or leaves it out.
+
+Button *i* in the table's header explains the columns.
+
+Directive :rst:dir:`report:code-coverage-legend` renders the levels as a table of its own, e.g. on another page:
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      .. code-block:: ReST
+
+         .. report:code-coverage-legend::
+            :reportid: example
+            :style:    vertical-table
+
+   .. grid-item::
+      :columns: 6
+
+      .. report:code-coverage-legend::
+         :reportid: example
+         :style:    vertical-table
+
 .. _DIR/CodeCoverage/Options:
 
 Options
@@ -318,10 +331,15 @@ Options
 
       Leaves out the branch coverage columns.
 
+   .. rst:directive:option:: legend: top | bottom | none
+
+      Where the :ref:`scale of the coverage levels <DIR/CodeCoverage/Scale>` is drawn: above the table, below it, or not
+      at all. Default: ``bottom``.
+
    .. rst:directive:option:: height: <length>
 
-      The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the table, e.g. ``800px`` or ``70vh``. Default:
-      as high as the table, but at most 480 pixels.
+      The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the table, e.g. ``800px`` or ``70vh``. A higher
+      table has a box, too. Default: as high as the table, and only a table wider than the page's text has a box.
 
    .. rst:directive:option:: no-zoom-box
 
@@ -376,6 +394,18 @@ adds rules for a palette of its own, in a stylesheet listed in ``html_css_files`
    table.report-codecov-table > tbody > tr.report-cov-below80,
    table.report-codecov-legend > tbody > tr.report-cov-below80 {
      background: hsl(45 75% 80%);
+   }
+
+The scale is a ``<div>`` with class ``report-coverage-scale``. Its levels are the rows of a table with class
+``report-codecov-legend``, so the rules above color them, too. Colors of the text, the limit and the info button are
+custom properties:
+
+.. code-block:: CSS
+
+   :root {
+     --pyTooling-coverage-scale-color:       #404040;
+     --pyTooling-coverage-scale-limit-color: #b00020;
+     --pyTooling-report-info-color:          #2980b9;
    }
 
 A name is indented by its depth, one step per level: it is a ``<span>`` with class ``report-indentation``, which sets

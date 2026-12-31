@@ -12,7 +12,7 @@ pytooling:zoom-box
       HTML page zooms and moves: a drawing, a graph, an image or a table, which is larger than the page.
 
       The box has buttons for full size, zoom, sliding in four directions, an overview of the whole content, and for
-      restoring the start. The mouse, the keyboard and a touch screen do the same.
+      restoring the start. The mouse, the keyboard and a touch screen do the same. Button ``?`` lists how.
 
       The **options** add a caption and a target, set the box' height and the width of its content, and say how far the
       content is moved.
@@ -24,7 +24,6 @@ pytooling:zoom-box
 
          .. pytooling:zoom-box::
             :caption: The numbers from 1 to 1000 in a spiral. The prime numbers are filled.
-            :height:  400px
 
             .. pytooling:canvas::
 
@@ -53,7 +52,6 @@ This is how the example renders. Enlarge the box, or zoom into it, to read the n
 
 .. pytooling:zoom-box::
    :caption: The numbers from 1 to 1000 in a spiral. The prime numbers are filled.
-   :height:  400px
 
    .. pytooling:canvas::
 
@@ -119,8 +117,17 @@ Zooming and Moving
      - round arrow
      -
      - :kbd:`0`
+   * - :ref:`Save the drawing <STYLE/SaveButtons>`
+     - arrow down to a line
+     -
+     -
+   * - Show this list in the box
+     - ``?``
+     -
+     - :kbd:`?`, back: :kbd:`Esc`
 
 * The keys work, while the box has the focus: after a click into it, or by :kbd:`Tab`.
+* If the box is higher than the window, the buttons and the overview stay in the window, while the page scrolls.
 * On a page, the wheel and a single finger scroll the page, also above a box.
 * The overview is shown, while a part of the content is outside of the box, until the reader hides it. Its button is
   highlighted, while the overview is shown.
@@ -233,16 +240,18 @@ by themselves. Such a box is shown, if the content is larger than the page. Else
 box:
 
 * The summary table of :rst:dir:`report:unittest-summary`, :rst:dir:`report:code-coverage` and
-  :rst:dir:`report:doc-coverage` |rarr| in a box, if it's wider than the page's text or higher than 480 pixels. The
-  header rows, the first column and the last row are sticky, and keep the color of their coverage level or status. The
-  overview is hidden at first.
-* The diagram of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph` |rarr| in a box, if it's wider than the
-  page's text or higher than the window.
+  :rst:dir:`report:doc-coverage` |rarr| in a box, if it's wider than the page's text. The box is as high as the table,
+  so the page scrolls as usual. The first column is sticky, and the overview is hidden at first.
+
+  With and without a box, the header rows, the last row and a legend below the table stay in the window, while the
+  page scrolls.
+* The diagram of :rst:dir:`xmlschema-graph` and :rst:dir:`jsonschema-graph`, and the box of
+  :rst:dir:`class-diagram` |rarr| in a box, if it's wider than the page's text or higher than the window.
 
 This is decided in the browser, again after each change of the text's width.
 
-Option ``:height:`` of these directives sets the height, from which on the box is shown. Option ``:no-zoom-box:`` writes
-the content without a box. In a ``pytooling:zoom-box``, there is only this box.
+Option ``:height:`` of these directives sets the height, from which on the box is shown, also for a table. Option
+``:no-zoom-box:`` writes the content without a box. In a ``pytooling:zoom-box``, there is only this box.
 
 
 .. _DIR/ZoomBox/Output:
@@ -286,8 +295,11 @@ Options
 
    .. rst:directive:option:: height: <length>
 
-      The height of the box, e.g. ``400px`` or ``50vh``; a number without a unit is in pixels. Default: as high as the
-      content, but from 200 to 480 pixels.
+      The height of the box, e.g. ``400px`` or ``50vh``; a number without a unit is in pixels. Default: at least
+      200 pixels, and
+
+      * for a diagram as high as it is in the width of the page, so it's shown completely and as large as possible;
+      * for a table as high as the table, but at most 480 pixels.
 
    .. rst:directive:option:: width: <length>
 

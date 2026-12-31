@@ -448,7 +448,7 @@ class Rendering(Project):
 
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
-		self.assertIn('<div class="pytooling-canvas pytooling-drawing" id="plain"', html)
+		self.assertIn('<div class="pytooling-canvas pytooling-drawing" data-save="Drawing" id="plain"', html)
 		self.assertIn('<figure class="align-default" id="figure">', html)
 		self.assertIn('href="#figure"', html)
 		self.assertIn('href="#plain"', html)
@@ -511,6 +511,15 @@ class Rendering(Project):
 		self._build(self._document())
 
 		self.assertNotIn("highlight-python", self._html("index"))
+
+	@testcase("No save buttons")
+	def NoSaveButtons(self) -> None:
+		"""Option ':no-save-button:' leaves out the buttons saving the drawing."""
+		self._build(self._document(options="   :caption: A circle.\n"))
+		self.assertIn('data-save="A circle"', self._html("index"))
+
+		self._build(self._document(options="   :caption: A circle.\n   :no-save-button:\n"))
+		self.assertNotIn("data-save", self._html("index"))
 
 	@testcase("Exception in the code")
 	def Error_Exception(self) -> None:

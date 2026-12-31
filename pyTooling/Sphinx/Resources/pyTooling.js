@@ -1,9 +1,10 @@
 /* Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany
    SPDX-License-Identifier: Apache-2.0 */
 
-/* Script of pyTooling.Sphinx: the copy buttons of the 'unicode-table' directive.
+/* Script of pyTooling.Sphinx: the copy buttons of the 'copy' role, the 'unicode-table' directive and the code blocks.
 
-   A copy button is a '<button class="pytooling-copy">', whose attribute 'data-copy' holds the text it copies. A click
+   A copy button is a '<button class="pytooling-copy">', whose attribute 'data-copy' holds the text it copies. Attribute
+   'data-name' is optional: how a status message calls the text, if it's too long to be read out. A click
    copies the text into the clipboard; the button shows a check mark for a moment, or the stylesheet's failure colour,
    and a status message tells a screen reader what was copied. One listener on the document serves every button. */
 (() => {
@@ -35,24 +36,70 @@
     button.pytoolingCopyTimer = setTimeout(() => button.classList.remove(result), FEEDBACK_DURATION);
   }
 
+  /* The clipboard is available to a secure context only: a page served by HTTPS or from localhost. Elsewhere, the
+     browser copies a selected text. */
+  async function copy(text) {
+    if (navigator.clipboard !== undefined) {
+      return navigator.clipboard.writeText(text);
+    }
+
+    const active = document.activeElement;
+    const area =   document.createElement("textarea");
+    area.value =     text;
+    area.className = "pytooling-copy-status";
+    document.body.appendChild(area);
+    area.select();
+    const isCopied = document.execCommand("copy");
+    area.remove();
+    active?.focus({preventScroll: true});
+    if (!isCopied) {
+      throw new Error("The browser doesn't copy the text.");
+    }
+  }
+
   document.addEventListener("click", (event) => {
     const button = event.target.closest("button.pytooling-copy");
     if (button === null) {
       return;
     }
 
+    /* A heading can be a link to the table of contents, which a click on its button doesn't follow. */
+    event.preventDefault();
+
     const text = button.dataset.copy;
-    /* The clipboard is available to a secure context only: a page served by HTTPS or from localhost. */
-    if (navigator.clipboard === undefined) {
-      showResult(button, "copy-failed", "Copying needs a page served by HTTPS.");
+    const name = button.dataset.name ?? text;
+    copy(text).then(
+      () => showResult(button, "copied", `Copied ${name}`),
+      () => showResult(button, "copy-failed", `Copying ${name} failed.`)
+    );
+  });
+})();
+
+/* Script of pyTooling.Sphinx: the box explaining a report table.
+
+   The browser opens and closes the box '<div popover class="report-info-box">'. This script puts it below its button,
+   which is a click on '<button popovertarget="...">'; without it, the box is in the middle of the window. */
+(() => {
+  "use strict";
+
+  /* The space between a box and its button, and between a box and the window's edges, in pixels. */
+  const MARGIN = 6;
+
+  /* The event doesn't bubble, so it's caught on its way down. */
+  document.addEventListener("toggle", (event) => {
+    const box = event.target;
+    if (!(box instanceof Element) || !box.matches("div.report-info-box") || event.newState !== "open") {
       return;
     }
 
-    navigator.clipboard.writeText(text).then(
-      () => showResult(button, "copied", `Copied ${text}`),
-      () => showResult(button, "copy-failed", `Copying ${text} failed.`)
-    );
-  });
+    const button =    document.querySelector(`button[popovertarget="${box.id}"]`).getBoundingClientRect();
+    const rightmost = document.documentElement.clientWidth - box.offsetWidth - MARGIN;
+    const lowest =    window.innerHeight - box.offsetHeight - MARGIN;
+    box.style.inset =  "auto";
+    box.style.margin = "0";
+    box.style.left =   `${Math.max(MARGIN, Math.min(button.left, rightmost))}px`;
+    box.style.top =    `${Math.max(MARGIN, Math.min(button.bottom + MARGIN, lowest))}px`;
+  }, true);
 })();
 
 /* Script of pyTooling.Sphinx: the boxes of abbreviations and of a dependency table's notes.

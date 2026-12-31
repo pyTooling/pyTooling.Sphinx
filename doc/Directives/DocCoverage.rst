@@ -31,38 +31,14 @@ report:doc-coverage
 
       .. code-block:: ReST
 
-         .. grid:: 2
-
-            .. grid-item::
-               :columns: 8
-
-               .. report:doc-coverage::
-                  :reportid: example
-
-            .. grid-item::
-               :columns: 4
-
-               .. report:doc-coverage-legend::
-                  :reportid: example
-                  :style:    vertical-table
+         .. report:doc-coverage::
+            :reportid: example
 
 This is how the example renders, for a package with one sub-package. The package is declared with
 :ref:`pages <DIR/DocCoverage/Pages>`, so every package and module links to its page:
 
-.. grid:: 2
-
-   .. grid-item::
-      :columns: 8
-
-      .. report:doc-coverage::
-         :reportid: example
-
-   .. grid-item::
-      :columns: 4
-
-      .. report:doc-coverage-legend::
-         :reportid: example
-         :style:    vertical-table
+.. report:doc-coverage::
+   :reportid: example
 
 The documentation's own :doc:`documentation coverage report <../doccoverage/index>` is rendered by these directives too.
 
@@ -259,6 +235,42 @@ The packages and modules are objects of domain ``report`` of type ``module``, na
 the documentation's inventory (:file:`objects.inv`), so another documentation refers to them with ``intersphinx``.
 
 
+.. _DIR/DocCoverage/Scale:
+
+Scale of the Coverage Levels
+****************************
+
+Below the table, a scale from 0 to 100 percent shows the colors of the coverage levels and their descriptions. Two marks
+are on it: the coverage of the whole package, and the limit ``fail_below`` of :file:`conf.py`.
+
+Each level has the same width, as the upper levels are only a few percent wide.
+
+In HTML, the scale stays at the lower edge of the window together with the table's last row, while the page scrolls
+through the table. Every other format, e.g. LaTeX, writes the levels as a sentence. Option
+:rst:dir:`report:doc-coverage:legend` draws the scale above the table instead, or leaves it out.
+
+Button *i* in the table's header explains the columns.
+
+Directive :rst:dir:`report:doc-coverage-legend` renders the levels as a table of its own, e.g. on another page:
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      .. code-block:: ReST
+
+         .. report:doc-coverage-legend::
+            :reportid: example
+            :style:    vertical-table
+
+   .. grid-item::
+      :columns: 6
+
+      .. report:doc-coverage-legend::
+         :reportid: example
+         :style:    vertical-table
+
 .. _DIR/DocCoverage/Options:
 
 Options
@@ -272,10 +284,15 @@ Options
 
       The package, as declared in ``pyTooling_DocCoverage_Packages``. Required.
 
+   .. rst:directive:option:: legend: top | bottom | none
+
+      Where the :ref:`scale of the coverage levels <DIR/DocCoverage/Scale>` is drawn: above the table, below it, or not
+      at all. Default: ``bottom``.
+
    .. rst:directive:option:: height: <length>
 
-      The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the table, e.g. ``800px`` or ``70vh``. Default:
-      as high as the table, but at most 480 pixels.
+      The height of the :ref:`zoom box <DIR/ZoomBox/Automatic>` around the table, e.g. ``800px`` or ``70vh``. A higher
+      table has a box, too. Default: as high as the table, and only a table wider than the page's text has a box.
 
    .. rst:directive:option:: no-zoom-box
 
@@ -309,8 +326,8 @@ Styling
 
 The table carries the classes ``report-doccov-table`` and ``report-doccov-<identifier>``, a legend
 ``report-doccov-legend``. A row carries its kind - ``report-package``, ``report-module`` or ``report-summary`` - and the
-CSS class of its coverage level, e.g. ``report-cov-below80``. The rules of the stylesheet and the indentation of the
-names are those of the :ref:`code coverage tables <DIR/CodeCoverage/Styling>`. A page's tables carry
+CSS class of its coverage level, e.g. ``report-cov-below80``. The rules of the stylesheet, the scale and the indentation
+of the names are those of the :ref:`code coverage tables <DIR/CodeCoverage/Styling>`. A page's tables carry
 ``report-doccov-table`` too, and ``report-doccov-summary`` or ``report-doccov-children``.
 
 A condensed listing is styled like a :ref:`code coverage listing <DIR/CodeCoverage/Styling>`: a line carries

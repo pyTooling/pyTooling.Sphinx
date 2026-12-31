@@ -82,7 +82,7 @@ from pyTooling.Sphinx                   import BaseDirective, ReportExtensionErr
 from pyTooling.Sphinx.Node              import Landscape, ReportIndentation
 from pyTooling.Sphinx.Pages             import ReportPages
 from pyTooling.Sphinx.Drawing           import LegendPosition, legendAboveOrBelow
-from pyTooling.Sphinx.ZoomBox           import boxTable, cssLength
+from pyTooling.Sphinx.ZoomBox           import boxTable, cssLength, placeLegend
 
 if TYPE_CHECKING:  # pragma: no cover
 	# pyEDAA.Reports is an optional dependency (extra 'reports'), imported where a report is read.
@@ -794,7 +794,7 @@ class UnittestSummaryBase(BaseDirective):
 		Read the configured report and return it as a table, on landscape pages in LaTeX.
 
 		The legend of the status symbols is drawn below the table, or above it, as option ``:legend:`` chooses.
-		``:legend: none`` draws no legend.
+		``:legend: none`` draws no legend. In HTML, a legend below the table stays in the window with the table's last row.
 
 		A report with pages adds a hidden table of contents of its top-level testsuites, so the pages are below this
 		document in the navigation.
@@ -830,10 +830,7 @@ class UnittestSummaryBase(BaseDirective):
 			)
 			return self._internalError(container, __name__, message, ex)
 
-		if self._legend is LegendPosition.Top:
-			container.insert(0, self._CreateLegend())
-		elif self._legend is LegendPosition.Bottom:
-			container += self._CreateLegend()
+		placeLegend(container, self._CreateLegend(), self._legend)
 
 		if (pages := self._Pages()) is None:
 			return [container]

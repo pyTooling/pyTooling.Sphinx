@@ -105,8 +105,7 @@ the icon PACKAGE* -, which copies them into the clipboard. After a click, the bu
 and a status message tells a screen reader what was copied.
 
 The buttons work by the script :file:`pyTooling.js`, which the extension links into every HTML page, as it does its
-stylesheet. The browser grants a page the clipboard, if it is served by HTTPS or from ``localhost``; elsewhere, a
-button turns red.
+stylesheet. If the browser doesn't copy the text, the button turns red.
 
 
 .. _DIR/UnicodeTable/Styling:
@@ -139,6 +138,9 @@ stylesheet - in a stylesheet of its own, listed in ``html_css_files``:
    * - ``--pyTooling-copy-failure-color``
      - ``#c00``
      - the colour of a copy button, which couldn't copy its text
+   * - ``--pyTooling-copy-background``
+     - ``#fff``
+     - the background of the copy button of a :ref:`code block <STYLE/CopyButtons>`
 
 
 .. _DIR/UnicodeTable/Output:
