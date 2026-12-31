@@ -10,6 +10,14 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.7.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.7.0>`
+
+   .. rubric:: New Features
+
+   * An area of a :class:`~pyTooling.Sphinx.Node.Drawing` can be a link in HTML. An extension passes
+     :class:`~pyTooling.Sphinx.Node.DrawingLink` nodes to :meth:`Drawing.FromCanvas()
+     <pyTooling.Sphinx.Node.Drawing.FromCanvas>`.
+
 .. topic:: :gh:`v1.6.1 - 31.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.6.1>`
 
    .. rubric:: Bug Fixes

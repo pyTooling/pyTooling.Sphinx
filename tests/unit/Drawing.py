@@ -34,11 +34,14 @@ of a finished drawing.
 """
 from os                            import utime
 from pathlib                       import Path
+from re                            import search
 from tempfile                      import TemporaryDirectory
 from textwrap                      import dedent
 from unittest.mock                 import patch
 
-from pyTooling.Cartesian2D         import Point2D
+from docutils                      import nodes
+
+from pyTooling.Cartesian2D         import BoundingBox2D, Point2D
 from pyTooling.Cartesian2D.Drawing import LineSegment2D
 from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
 from pyTooling.Graph.Layout        import LayoutDirection
@@ -46,7 +49,7 @@ from pyTooling.Testing             import Testcase, testsuite, testcase
 
 from pyTooling.Sphinx.Drawing      import DiagramDirection, DrawingFormat, LegendPosition, legendAboveOrBelow
 from pyTooling.Sphinx.HTML         import createFileName
-from pyTooling.Sphinx.Node         import Drawing
+from pyTooling.Sphinx.Node         import Drawing, DrawingLink
 from pyTooling.Sphinx.Shields      import ShieldFormat
 from pyTooling.Sphinx.Tree         import LegendPosition as TreeLegendPosition
 
@@ -212,13 +215,14 @@ CONF = dedent("""\
 
 	from docutils                      import nodes
 	from docutils.parsers.rst          import directives
+	from sphinx.addnodes               import pending_xref
 	from sphinx.util.docutils          import SphinxDirective
 
-	from pyTooling.Cartesian2D         import Point2D, Size2D
+	from pyTooling.Cartesian2D         import BoundingBox2D, Point2D, Size2D
 	from pyTooling.Cartesian2D.Drawing import Rectangle
 	from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
 
-	from pyTooling.Sphinx.Node         import Drawing
+	from pyTooling.Sphinx.Node         import Drawing, DrawingLink
 	from pyTooling.Sphinx.Drawing      import DrawingFormat
 
 
@@ -231,6 +235,7 @@ CONF = dedent("""\
 			"name":         directives.unchanged,
 			"landscape":    directives.flag,
 			"no-landscape": directives.flag,
+			"links":        directives.unchanged,
 		}
 
 		def run(self):
@@ -238,9 +243,18 @@ CONF = dedent("""\
 			canvas = Canvas2D(YAxisDirection.Down, Size2D(width, height), [
 				Rectangle(Point2D(1, 1), Point2D(width - 1, 1), Point2D(width - 1, height - 1), Point2D(1, height - 1))
 			])
+			links =  []
+			for index, target in enumerate(self.options.get("links", "").split()):
+				reference = pending_xref(
+					"", nodes.inline(target, target), refdomain="std", reftype="ref", reftarget=target, refexplicit=True,
+					refdoc=self.env.docname
+				)
+				area =      BoundingBox2D(10 + 20 * index, 5, 25 + 20 * index, 17)
+				links.append(DrawingLink("", reference, area=area, tooltip=f"To \\"{target}\\" & back"))
+
 			drawing = Drawing.FromCanvas(
 				canvas, self.options.get("format", DrawingFormat.DEFAULT), "A <rectangle>.", location=self.get_location(),
-				cacheDirectory=Path(self.env.doctreedir), classes=["test"]
+				cacheDirectory=Path(self.env.doctreedir), links=links, classes=["test"]
 			)
 			self.set_source_info(drawing)
 			if "text" in self.options:
@@ -405,6 +419,77 @@ class HTML(DrawingProject):
 		self.assertRegex(
 			self._draw(options="   :name: box\n"), r'<div class="test pytooling-drawing" [^>]*id="box"'
 		)
+
+	def _drawLinks(self, options: str = "", builder: str = "html") -> str:
+		"""
+		Build a document with a drawing in line 11, whose areas are linked to a label on the page, a label on another page,
+		and a label, which doesn't exist.
+
+		:param options: Optional, the option lines, each ending in a line break. Default: ``""``.
+		:param builder: Optional, name of the builder. Default: ``"html"``.
+		:returns:       The page or document.
+		"""
+		self._build(
+			".. _top:\n\nIndex\n#####\n\n.. _here:\n\nHere\n****\n\n"
+			f".. rectangle:: 100 50\n   :links: here there missing\n{options}",
+			builder, {"other": ".. _there:\n\nOther\n#####\n"}, conf=CONF
+		)
+		self.assertEqual([], self._warningLines())
+
+		pattern = {"html": "index.html", "latex": "*.tex", "text": "index.txt"}[builder]
+		return next((self._path / "build" / builder).glob(pattern)).read_text(encoding="utf-8")
+
+	@testcase("Links")
+	def Links(self) -> None:
+		"""
+		An area is a link above the drawing, if its reference is resolved.
+
+		Builds a drawing with a reference to the same page, to another page, and an unknown one, and checks the elements.
+		"""
+		html = self._drawLinks()
+
+		self.assertEqual(
+			'<g class="pytooling-drawing-links">\n'
+			'<a class="pytooling-drawing-link" href="#here"><title>To &quot;here&quot; &amp; back</title>'
+			'<rect x="10" y="5" width="15" height="12" /></a>\n'
+			'<a class="pytooling-drawing-link" href="other.html#there"><title>To &quot;there&quot; &amp; back</title>'
+			'<rect x="30" y="5" width="15" height="12" /></a>\n'
+			"</g>\n</svg>",
+			html[html.index('<g class="pytooling-drawing-links">'):html.index("</svg>") + 6]
+		)
+
+	@testcase("Links of a PNG image")
+	def Links_Raster(self) -> None:
+		"""
+		The areas of a PNG image are an image map in pixels.
+
+		Builds the same drawing as PNG image, and checks the map.
+		"""
+		html = self._drawLinks("   :format: png\n")
+
+		mapName = search(r'<img [^>]*usemap="#(drawing-links-\d+)"', html)[1]
+		self.assertIn(
+			f'<map name="{mapName}">\n'
+			'<area alt="To &quot;here&quot; &amp; back" coords="13,7,33,23" href="#here" shape="rect" '
+			'title="To &quot;here&quot; &amp; back" />\n'
+			'<area alt="To &quot;there&quot; &amp; back" coords="40,7,60,23" href="other.html#there" shape="rect" '
+			'title="To &quot;there&quot; &amp; back" />\n'
+			"</map>",
+			html
+		)
+
+	@testcase("Links in other formats")
+	def Links_OtherFormats(self) -> None:
+		"""
+		LaTeX and text write the drawing without links.
+
+		Builds both formats, and checks that the text of the references isn't written.
+		"""
+		tex = self._drawLinks(builder="latex")
+		self.assertIn("\\begin{tikzpicture}", tex)
+		self.assertNotIn("{here}", tex)
+
+		self.assertEqual("Index\n*****\n\n\nHere\n====\n\n[image: A <rectangle>.]\n", self._drawLinks(builder="text"))
 
 	@testcase("Save buttons")
 	def SaveButtons(self) -> None:
@@ -663,6 +748,27 @@ class FromCanvas(Testcase):
 		self.assertEqual("line", drawing["text"])
 		self.assertTrue(drawing["landscape"])
 
+	@testcase("Areas of links")
+	def Links(self) -> None:
+		"""
+		The area of a link is measured from the upper left corner of the drawing, whatever the canvas' coordinates are.
+
+		Creates a node of a canvas with each direction of the y-axis and a margin, and checks the area and the origin.
+		"""
+		for direction, area, origin in (
+			(YAxisDirection.Down, (15, 10, 25, 15), (-5, -5)),
+			(YAxisDirection.Up,   (15, 15, 25, 20), (-5, -25))
+		):
+			with self.subTest(direction=direction):
+				canvas =  Canvas2D(direction, None, [LineSegment2D(Point2D(0, 0), Point2D(30, 20))])
+				link =    DrawingLink("", nodes.reference(), area=BoundingBox2D(10, 5, 20, 10), tooltip="Middle")
+				drawing = Drawing.FromCanvas(canvas, DrawingFormat.Auto, "A line.", margin=5, links=[link])
+
+				self.assertListEqual([link], drawing.children)
+				box = link["area"]
+				self.assertTupleEqual(area, (box.MinX, box.MinY, box.MaxX, box.MaxY))
+				self.assertTupleEqual(origin, (drawing["origin"].XOffset, drawing["origin"].YOffset))
+
 	@testcase("Kept PNG image")
 	def Cache(self) -> None:
 		"""
@@ -742,3 +848,15 @@ class FromCanvas(Testcase):
 			Drawing.FromCanvas(**arguments, cacheDirectory="cache")
 
 		self.assertEqual("Parameter 'cacheDirectory' is not of type 'Path'.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			Drawing.FromCanvas(**arguments, links=5)
+
+		self.assertEqual("Parameter 'links' is not iterable.", str(context.exception))
+		self.assertEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(TypeError) as context:
+			Drawing.FromCanvas(**arguments, links=["link"])
+
+		self.assertEqual("An element of parameter 'links' is not of type 'DrawingLink'.", str(context.exception))
+		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
