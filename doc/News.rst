@@ -10,12 +10,12 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
-.. topic:: :gh:`v1.7.0 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.7.0>`
+.. topic:: :gh:`v1.6.1 - 31.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.6.1>`
 
    .. rubric:: Bug Fixes
 
-   * The button saving a drawing was above the drawing instead of beside the other buttons of the zoom box, if the drawing
-     is narrower than the page, e.g. a high diagram of :rst:dir:`xmlschema-graph`.
+   * The button saving a drawing was above the drawing instead of beside the other buttons of the zoom box, if the
+     drawing is narrower than the page, e.g. a high diagram of :rst:dir:`xmlschema-graph`.
 
 .. topic:: :gh:`v1.6.0 - 31.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.6.0>`
 
