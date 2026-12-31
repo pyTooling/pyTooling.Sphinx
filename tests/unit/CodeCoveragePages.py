@@ -34,6 +34,7 @@ Unit tests for :mod:`pyTooling.Sphinx.CodeCoveragePages`: pages per directory an
 The directive ``report:file-coverage`` and the syntax highlighting are tested too, each built in a small Sphinx project.
 """
 from pathlib                           import Path
+from re                                import DOTALL, MULTILINE, findall
 from textwrap                          import dedent
 from typing                            import Any
 
@@ -298,6 +299,42 @@ class Pages(CoverageProject):
 		self.assertIn("\\sphinxcode{src/Counter.vhdl}\\hfill{}", latex)
 		self.assertIn("\\textcolor{orange}{\\texttt{\\PYGZti{}}}~partial", latex)
 		self.assertIn("\\PYG{k}{if}", latex)
+
+	@testcase("LaTeX: a long file")
+	def LaTeX_LongFile(self) -> None:
+		"""
+		A LaTeX build divides a long listing into blocks, and each line is written once.
+
+		Builds the listings of files with 200, 201 and 450 lines.
+		"""
+		block = r"\\begin\{(sphinx\w*Verbatim\w*)\}[^\n]*\n(.*?)\n\\end\{\1\}"
+		for lineCount, expected in (
+			(200, [("sphinxVerbatim", 200)]),
+			(201, [("sphinxLongVerbatimFirst", 200), ("sphinxLongVerbatimLast", 1)]),
+			(450, [("sphinxLongVerbatimFirst", 200), ("sphinxLongVerbatimMiddle", 200), ("sphinxLongVerbatimLast", 50)])
+		):
+			with self.subTest(lineCount=lineCount):
+				report = self._path / "coverage.xml"
+				report.write_text(
+					'<coverage><packages><package name="p"><classes><class filename="x.c"><lines>'
+					'<line number="1" hits="1"/></lines></class></classes></package></packages></coverage>',
+					encoding="utf-8"
+				)
+				(self._path / "x.c").write_text("".join(f"int x{i};\n" for i in range(1, lineCount + 1)), encoding="utf-8")
+
+				index = "Index\n#####\n\n.. report:code-coverage::\n   :reportid: c\n"
+				self._build(index, "latex", pyTooling_CodeCoverage_Packages={"c": {
+					"name": "C", "xml_report": str(report), "sources": str(self._path), "pages": "cov", "fail_below": 80,
+					"levels": "default"
+				}})
+
+				self.assertEqual([], self._warningLines())
+				latex =  next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
+				blocks = findall(block, latex, DOTALL)
+				self.assertListEqual(expected, [(name, text.count("\n") + 1) for name, text in blocks])
+
+				numbers = findall(r"^\\textcolor\{[^}]*\}\{ *(\d+) ", "\n".join(text for _, text in blocks), MULTILINE)
+				self.assertListEqual([str(number) for number in range(1, lineCount + 1)], numbers)
 
 
 @testsuite("Role ':cov:'")
