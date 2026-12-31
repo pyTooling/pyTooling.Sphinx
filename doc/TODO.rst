@@ -1,6 +1,0 @@
-.. _TODO:
-
-TODOs
-#####
-
-.. todolist::
