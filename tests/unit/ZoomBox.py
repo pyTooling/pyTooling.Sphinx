@@ -36,12 +36,14 @@ from pathlib                   import Path
 from re                        import search
 from unittest.mock             import MagicMock
 
+from docutils.nodes            import container
+
 from pyTooling.Common          import getResourceFile
 from pyTooling.Testing         import Testcase, testsuite, testcase
 
 from pyTooling.Sphinx          import Resources, COPY_CODE_SCRIPT, SAVE_DRAWING_SCRIPT, SCRIPT, STYLESHEET, \
                                       ZOOM_BOX_SCRIPT, setup
-from pyTooling.Sphinx.Node     import ZoomContainer
+from pyTooling.Sphinx.Node     import Drawing, ZoomContainer
 from pyTooling.Sphinx.ZoomBox  import Movement, ZoomBox, cssLength, stickyCount
 
 from tests.unit.Extension      import Project
@@ -198,6 +200,48 @@ class Rendering(Project):
 
 				self.assertEqual("", self._warnings.getvalue())
 				self.assertIn('<div class="pytooling-zoom" data-movement="limited">', self._page())
+
+	@testcase("Drawing with sticky groups")
+	def StickyGroups(self) -> None:
+		"""The movement of an inline SVG image with a sticky group is limited, unless option ':movement:' says otherwise."""
+		for attributes, options, expected in (
+			('class="pytooling-sticky-top"',                                         "",                     "limited"),
+			('class="pytooling-sticky-bottom"',                                      "",                     "limited"),
+			('id="names" class="labels pytooling-sticky-left" transform="scale(2)"', "",                     "limited"),
+			("class='pytooling-sticky-corner'",                                      "",                     "limited"),
+			('class="pytooling-sticky-top"',                                         "   :movement: free\n", "free"),
+			('class="pytooling-sticky-background"',                                  "",                     "free"),
+			('class="my-pytooling-sticky-top"',                                      "",                     "free"),
+			('class="axis" id="pytooling-sticky-top"',                               "",                     "free")
+		):
+			with self.subTest(attributes=attributes, options=options):
+				image = f"<svg><g {attributes}><text>pytooling-sticky-top</text></g></svg>"
+				self._build(self._document(f".. raw:: html\n\n   {image}", options))
+
+				self.assertEqual("", self._warnings.getvalue())
+				self.assertIn(f'<div class="pytooling-zoom" data-movement="{expected}">', self._page())
+				self.assertIn(image, self._page())
+
+	@testcase("Finished drawing with sticky groups")
+	def StickyGroups_Drawing(self) -> None:
+		"""The movement of a finished drawing is limited, if its SVG image has a sticky group and is the one on the page."""
+		sticky = '<svg><g class="pytooling-sticky-left" /></svg>'
+		for svg, png, expected in (
+			(sticky,             None,   True),
+			(sticky,             b"PNG", False),
+			("<svg><g /></svg>", None,   False)
+		):
+			with self.subTest(svg=svg, png=png):
+				content = container("", Drawing("", svg=svg, png=png))
+
+				self.assertIs(expected, ZoomBox._HasStickyGroups([content]))
+
+	@testcase("Raw text of another format")
+	def StickyGroups_OtherFormat(self) -> None:
+		"""A raw text for another output format isn't on the page, so it doesn't limit the movement."""
+		self._build(self._document('.. raw:: latex\n\n   <g class="pytooling-sticky-top">\n\nA paragraph.'))
+
+		self.assertIn('data-movement="free"', self._page())
 
 	@testcase("Automatic box")
 	def Automatic(self) -> None:

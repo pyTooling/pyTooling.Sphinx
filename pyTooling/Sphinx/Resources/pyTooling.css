@@ -1811,6 +1811,17 @@ div.pytooling-zoom[data-movement="limited"] div.pytooling-zoom-buttons > div.pyt
   border-left: 1px solid #b5bac5;
 }
 
+/* The sticky groups of an inline SVG image lie above the other ones, while they are moved. So their background is
+   filled in the box' color. It's transparent in the image itself. The outline covers the half of an axis' line, which
+   is centered on the edge of the background. */
+.pytooling-zoom-content svg .is-moved > .pytooling-sticky-background,
+.pytooling-zoom-content svg .is-moved > .pytooling-sticky-background > * {
+  fill: var(--pyTooling-zoom-background);
+  fill-opacity: 1;
+  stroke: var(--pyTooling-zoom-background);
+  stroke-width: 1px;
+}
+
 /* In a report's table, the color of a row is its coverage level or status, so the sticky cells keep it. The color has
    to be opaque: a row without a level is as the box, and the row below the mouse gets an opaque color. */
 :where(.pytooling-zoom-content table.report-unittest-table, .pytooling-zoom-content table.report-codecov-table,
@@ -2035,5 +2046,8 @@ div.pytooling-drawing > div.pytooling-save:has(> button[aria-expanded="true"]) {
   .pytooling-zoom-view svg {
     max-width: 100% !important;
     height: auto;
+  }
+  .pytooling-zoom-view svg .is-moved {
+    translate: none !important;
   }
 }

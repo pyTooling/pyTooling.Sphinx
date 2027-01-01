@@ -97,7 +97,7 @@
     ["rows",    "Fit all rows (r)",    (box) => box.fit("rows")]
   ];
 
-  /* The buttons switching the sticky parts of a table, by the part's name. Only the parts a table has get a button. */
+  /* The buttons switching the sticky parts, by the part's name. Only the parts a content has get a button. */
   const STICKY_BUTTONS = [
     ["header", "Sticky header rows",   (box) => box.toggleSticky("header")],
     ["footer", "Sticky last rows",     (box) => box.toggleSticky("footer")],
@@ -146,6 +146,15 @@
   /* The largest part of the view covered by the sticky rows, and by the sticky columns: more, and they move along. */
   const STICKY_PART = 0.5;
 
+  /* The groups of an inline SVG image, which are sticky parts, by the part's name; and the ones between two parts. */
+  const STICKY_GROUPS = {
+    header: ".pytooling-sticky-top",
+    footer: ".pytooling-sticky-bottom",
+    first:  ".pytooling-sticky-left"
+  };
+  const STICKY_CORNER =     ".pytooling-sticky-corner";
+  const STICKY_BACKGROUND = ":scope > .pytooling-sticky-background";
+
   function limit(value, minimum, maximum) {
     return Math.min(maximum, Math.max(minimum, value));
   }
@@ -162,17 +171,75 @@
       + `stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name]}"/></svg>`;
   }
 
-  /* The sticky parts of a table, which stay at the view's edges, while the table is moved:
+  /* The parts of a content, which stay at the view's edges, while the content is moved: 'header' at the upper edge,
+     'footer' at the lower one, 'first' at the left and 'last' at the right one. The reader switches each part off and
+     on again.
+
+     A derived class finds the elements of each part, measures them, and moves them by 'move(name, x, y)'. Positions and
+     sizes are the ones at scale 1. */
+  class StickyParts {
+    constructor() {
+      this.elements =        {header: [], footer: [], first: [], last: []};
+      this.sizes =           {header: 0, footer: 0, first: 0, last: 0};
+      this.distances =       {header: 0, footer: 0, first: 0, last: 0};  /* From a part to the content's edge. */
+      this.isSticky =        {};    /* The state of each part, by its name. */
+      this.hasStickyHeader = true;  /* The state of the header set by the writer. */
+
+      /* Position in the content, and the size, of the table or drawing. */
+      this.left =   0;
+      this.top =    0;
+      this.width =  0;
+      this.height = 0;
+    }
+
+    /* A part exists, if the table has a header, or if the writer marked the rows, columns or groups. */
+    has(name) {
+      return this.elements[name].length > 0;
+    }
+
+    /* The state set by the writer. */
+    reset() {
+      for (const name of Object.keys(this.elements)) {
+        this.set(name, name !== "header" || this.hasStickyHeader);
+      }
+    }
+
+    set(name, isSticky) {
+      this.isSticky[name] = isSticky && this.has(name);
+    }
+
+    /* Size of a part, which is switched on. */
+    sizeOf(name) {
+      return this.isSticky[name] ? this.sizes[name] : 0;
+    }
+
+    /* Move the parts to the edges of the view, whose size and position are given in the content's coordinates. */
+    show(left, top, width, height) {
+      const stickyHeight = this.sizeOf("header") + this.sizeOf("footer");
+      const stickyWidth =  this.sizeOf("first") + this.sizeOf("last");
+      const restHeight =   stickyHeight <= height * STICKY_PART ? this.height - stickyHeight : 0;
+      const restWidth =    stickyWidth <= width * STICKY_PART ? this.width - stickyWidth : 0;
+
+      const {header, footer, first, last} = this.distances;
+      const [right, bottom] = [this.left + this.width, this.top + this.height];
+      this.move("header", 0, limit(top - this.top - header, 0, Math.max(restHeight - header, 0)));
+      this.move("footer", 0, limit(top + height - bottom + footer, Math.min(footer - restHeight, 0), 0));
+      this.move("first", limit(left - this.left - first, 0, Math.max(restWidth - first, 0)), 0);
+      this.move("last", limit(left + width - right + last, Math.min(last - restWidth, 0), 0), 0);
+    }
+  }
+
+  /* The sticky parts of a table:
 
      header - the header rows, unless the table has the class 'no-sticky-header',
      footer - the last rows with the class 'sticky-footer',
      first  - the columns at the left with the class 'sticky-columns',
      last   - the columns at the right with the class 'sticky-right-columns'.
 
-     A number behind the class, like 'sticky-footer-2', is the number of rows or columns. The reader switches each part
-     off and on again. */
-  class StickyParts {
+     A number behind the class, like 'sticky-footer-2', is the number of rows or columns. */
+  class StickyCells extends StickyParts {
     constructor(table, content) {
+      super();
       const rows =        table.tBodies.length > 0 ? [...table.tBodies[table.tBodies.length - 1].rows] : [];
       const footerCount = this.countOf(table, "sticky-footer");
       const cells =       this.cellsOf(table);
@@ -186,7 +253,6 @@
         first:  cells.filter(({end}) => end <= firstEnd).map(({cell}) => cell),
         last:   cells.filter(({start}) => start >= lastStart).map(({cell}) => cell)
       };
-      this.isSticky =        {};  /* The state of each part, by its name. */
       this.hasStickyHeader = !table.classList.contains("no-sticky-header");
 
       /* An upper row lies above the lower ones, as one of its cells can span them. */
@@ -221,23 +287,11 @@
       }
     }
 
-    /* A part exists, if the table has a header, or if the writer marked the rows or columns. */
-    has(name) {
-      return this.elements[name].length > 0;
-    }
-
-    /* The state set by the writer. */
-    reset() {
-      for (const name of Object.keys(this.elements)) {
-        this.set(name, name !== "header" || this.hasStickyHeader);
-      }
-    }
-
     set(name, isSticky) {
       const isRow =     name === "header" || name === "footer";
       const className = isRow ? "pytooling-zoom-sticky" : "pytooling-zoom-sticky-cell";
 
-      this.isSticky[name] = isSticky && this.has(name);
+      super.set(name, isSticky);
       for (const element of this.elements[name]) {
         element.classList.toggle(className, this.isSticky[name]);
       }
@@ -288,30 +342,105 @@
       return cells;
     }
 
-    /* Size of a part, which is switched on. */
-    sizeOf(name) {
-      return this.isSticky[name] ? this.sizes[name] : 0;
-    }
-
-    /* Move the parts to the edges of the view, whose size and position are given in the content's coordinates. */
-    show(left, top, width, height) {
-      const stickyHeight = this.sizeOf("header") + this.sizeOf("footer");
-      const stickyWidth =  this.sizeOf("first") + this.sizeOf("last");
-      const restHeight =   stickyHeight <= height * STICKY_PART ? this.height - stickyHeight : 0;
-      const restWidth =    stickyWidth <= width * STICKY_PART ? this.width - stickyWidth : 0;
-
-      this.move("header", 0, limit(top - this.top, 0, restHeight));
-      this.move("footer", 0, limit(top + height - this.top - this.height, -restHeight, 0));
-      this.move("first", limit(left - this.left, 0, restWidth), 0);
-      this.move("last", limit(left + width - this.left - this.width, -restWidth, 0), 0);
-    }
-
     move(name, x, y) {
       const isMoved = this.isSticky[name] && (x !== 0 || y !== 0);
       for (const element of this.elements[name]) {
         element.style.transform = isMoved ? `translate(${x}px, ${y}px)` : "";
         element.classList.toggle("is-moved", isMoved);
       }
+    }
+  }
+
+  /* The sticky parts of an inline SVG image: groups marked by a class.
+
+     header - the groups with the class 'pytooling-sticky-top',
+     footer - the groups with the class 'pytooling-sticky-bottom',
+     first  - the groups with the class 'pytooling-sticky-left'.
+
+     A group with the class 'pytooling-sticky-corner' is beside the first part, and above or below it: it moves with
+     both parts. The first child of a group is its background with the class 'pytooling-sticky-background', which the
+     stylesheet fills, while the group is moved. The background's size is the group's size. */
+  class StickyGroups extends StickyParts {
+    constructor(image, content) {
+      super();
+
+      const contentRectangle = content.getBoundingClientRect();
+      const imageRectangle =   image.getBoundingClientRect();
+      this.left =   imageRectangle.left - contentRectangle.left;
+      this.top =    imageRectangle.top - contentRectangle.top;
+      this.width =  imageRectangle.width;
+      this.height = imageRectangle.height;
+
+      const edges = {};
+      for (const [name, selector] of Object.entries(STICKY_GROUPS)) {
+        const groups = [...image.querySelectorAll(selector)];
+        if (groups.length > 0) {
+          this.elements[name] = groups;
+          edges[name] =         this.edgesOf(groups);
+        }
+      }
+
+      if (this.has("header")) {
+        this.sizes.header =     edges.header.bottom - edges.header.top;
+        this.distances.header = edges.header.top - imageRectangle.top;
+      }
+      if (this.has("footer")) {
+        this.sizes.footer =     edges.footer.bottom - edges.footer.top;
+        this.distances.footer = imageRectangle.bottom - edges.footer.bottom;
+      }
+      if (this.has("first")) {
+        this.sizes.first =     edges.first.right - edges.first.left;
+        this.distances.first = edges.first.left - imageRectangle.left;
+      }
+
+      /* A corner belongs to the nearer one of the header and the footer. */
+      this.corners = [...image.querySelectorAll(STICKY_CORNER)].map((group) => {
+        const {top} =    this.edgesOf([group]);
+        const isBelow = this.has("footer")
+          && !(this.has("header") && Math.abs(top - edges.header.top) <= Math.abs(top - edges.footer.top));
+        return {group, row: isBelow ? "footer" : "header"};
+      });
+
+      /* A group is moved in the coordinates of its parent, which can be scaled, mirrored or rotated. */
+      this.matrices = new Map();
+      for (const group of [...Object.values(this.elements).flat(), ...this.corners.map(({group}) => group)]) {
+        this.matrices.set(group, group.parentNode.getScreenCTM().inverse());
+      }
+    }
+
+    /* The edges of the area, which the groups cover. */
+    edgesOf(groups) {
+      const areas = groups.map((group) => (group.querySelector(STICKY_BACKGROUND) ?? group).getBoundingClientRect());
+      return {
+        left:   Math.min(...areas.map(({left}) => left)),
+        top:    Math.min(...areas.map(({top}) => top)),
+        right:  Math.max(...areas.map(({right}) => right)),
+        bottom: Math.max(...areas.map(({bottom}) => bottom))
+      };
+    }
+
+    show(left, top, width, height) {
+      this.positions = {};
+      super.show(left, top, width, height);
+
+      for (const {group, row} of this.corners) {
+        this.moveGroup(group, this.positions.first.x, this.positions[row].y);
+      }
+    }
+
+    move(name, x, y) {
+      this.positions[name] = this.isSticky[name] ? {x, y} : {x: 0, y: 0};
+      for (const group of this.elements[name]) {
+        this.moveGroup(group, this.positions[name].x, this.positions[name].y);
+      }
+    }
+
+    /* The property 'translate' is applied before the attribute 'transform' of the group. */
+    moveGroup(group, x, y) {
+      const {a, b, c, d} = this.matrices.get(group);
+      const isMoved =      x !== 0 || y !== 0;
+      group.style.translate = isMoved ? `${a * x + c * y}px ${b * x + d * y}px` : "";
+      group.classList.toggle("is-moved", isMoved);
     }
   }
 
@@ -374,7 +503,7 @@
       this.element.classList.toggle("is-whole", this.isWhole);
       this.setHeight();
 
-      this.tables = [...this.content.querySelectorAll("table")].map((table) => new StickyParts(table, this.content));
+      this.stickyParts = this.findStickyParts();
       this.addButtons();
       this.addOverview();
       this.addListeners();
@@ -410,8 +539,22 @@
       return this.width <= this.view.clientWidth && this.height <= height;
     }
 
+    /* The sticky parts of each table, and of each inline SVG image with marked groups. An image, which isn't shown, has
+       no size, e.g. in a closed tab. */
+    findStickyParts() {
+      const marks =  [...Object.values(STICKY_GROUPS), STICKY_CORNER].join();
+      const tables = [...this.content.querySelectorAll("table")];
+      const images = [...this.content.querySelectorAll("svg")].filter((image) =>
+        image.ownerSVGElement === null && image.querySelector(marks) !== null && image.getBoundingClientRect().width > 0
+      );
+      return [
+        ...tables.map((table) => new StickyCells(table, this.content)),
+        ...images.map((image) => new StickyGroups(image, this.content))
+      ];
+    }
+
     addButtons() {
-      const sticky =  STICKY_BUTTONS.filter(([name]) => this.tables.some((table) => table.has(name)));
+      const sticky =  STICKY_BUTTONS.filter(([name]) => this.stickyParts.some((parts) => parts.has(name)));
       const buttons = this.isLimited ? [HELP_BUTTON, ...BUTTONS, ...FIT_BUTTONS, ...sticky] : [HELP_BUTTON, ...BUTTONS];
 
       /* The tools stay at the upper edge of the window, while the reader scrolls through a high box. */
@@ -447,8 +590,13 @@
 
       /* The button saving the drawing stays at its place, while the drawing is moved. */
       const saveButtons = this.content.querySelectorAll(".pytooling-save");
-      if (saveButtons.length === 1 && !this.isLimited) {
-        side.append(saveButtons[0]);
+      const hasGroups =   this.stickyParts.some((parts) => parts instanceof StickyGroups);
+      if (saveButtons.length === 1 && (!this.isLimited || hasGroups)) {
+        if (this.isLimited) {
+          this.buttons.overview.before(saveButtons[0]);
+        } else {
+          side.append(saveButtons[0]);
+        }
         saveButtons[0].style.removeProperty("padding-right");  /* its distance to the drawing beside it */
       }
     }
@@ -715,8 +863,8 @@
       this.overviewX =     0;
       this.overviewY =     0;
       this.overviewState = this.element.dataset.overview === "hidden" ? false : null;
-      for (const table of this.tables) {
-        table.reset();
+      for (const parts of this.stickyParts) {
+        parts.reset();
       }
 
       this.restore();
@@ -784,13 +932,13 @@
     }
 
     isStickyShown(name) {
-      return this.tables.some((table) => table.isSticky[name]);
+      return this.stickyParts.some((parts) => parts.isSticky[name]);
     }
 
     toggleSticky(name) {
       const isSticky = !this.isStickyShown(name);
-      for (const table of this.tables) {
-        table.set(name, isSticky);
+      for (const parts of this.stickyParts) {
+        parts.set(name, isSticky);
       }
 
       this.show();
@@ -896,8 +1044,8 @@
       this.content.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.scale})`;
       this.scaleLabel.textContent =  `${Math.round(this.scale * 100)} %`;
       const [first, last] = this.visibleRows();
-      for (const table of this.tables) {
-        table.show(
+      for (const parts of this.stickyParts) {
+        parts.show(
           -this.x / this.scale, (first - this.y) / this.scale, this.viewWidth / this.scale, (last - first) / this.scale
         );
       }
