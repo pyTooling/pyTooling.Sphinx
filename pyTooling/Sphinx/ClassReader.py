@@ -193,6 +193,9 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 	_OPAQUE_TYPES:        ClassVar[tuple[str, ...]] = (
 		"Callable", "Literal"
 	)  #: Types, whose brackets name no type of a stored object.
+	_UNLINKED_MODULES:    ClassVar[tuple[str, ...]] = (
+		"typing", "typing_extensions"
+	)  #: Modules, whose names describe a type rather than being one, like ``Optional``.
 
 	_dottedName: str            #: Name of the class with its module.
 	_moduleName: str            #: Name of the module.
@@ -272,7 +275,8 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 			definition.name,
 			self._FindKind(classDecorators),
 			(self.RenderExpression(base, source) for base in definition.bases),
-			isAbstract
+			isAbstract,
+			self._dottedName
 		)
 
 		for statement in definition.body:
@@ -429,12 +433,96 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 
 		return tuple(classes.values()), tuple(dict.fromkeys(missing))
 
+	def FindTypeNames(self, typeName: str) -> dict[str, tuple[str, ...]]:
+		"""
+		Find the names, by which a documentation can describe the types and classes named in a type.
+
+		Each name is followed through the imports of the modules to its definition, and through an alias. Left out are the
+		built-in types, the names of module :mod:`typing`, type variables of the class, and the values of a ``Literal``.
+
+		:param typeName:    The type or base class, as it's written in the source of this class. The name of this class is
+		                    the one of a base class of the same name.
+		:returns:           A dictionary. Its keys are names in the type. Its values are tuples containing the name with the
+		                    module defining it, the class behind an alias, and the name as this class' module imports it, if
+		                    they differ.
+		:raises ValueError: If parameter 'typeName' is None.
+		:raises TypeError:  If parameter 'typeName' is not of type :class:`str`.
+		"""
+		if typeName is None:
+			raise ValueError("Parameter 'typeName' is None.")
+		elif not isinstance(typeName, str):
+			ex = TypeError("Parameter 'typeName' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(typeName)}'.")
+			raise ex
+
+		try:
+			expression = parse(typeName, mode="eval").body
+		except SyntaxError:
+			return {}
+
+		names = {}
+		for name in self._IterateNames(expression, ("Literal", )):
+			if name not in names and len(dottedNames := self._FindDottedNames(name)) > 0:
+				names[name] = dottedNames
+
+		return names
+
+	def _FindDottedNames(self, name: str) -> tuple[str, ...]:
+		"""
+		Find the names, by which a documentation can describe a type or class.
+
+		:param name: The name, as it's written in the source of this class.
+		:returns:    A tuple containing the name with the module defining it, the class behind an alias, and the name as
+		             this class' module imports it, if they differ. It's empty for a built-in type, a name of module
+		             :mod:`typing`, a type variable of the class, and a name, which isn't found.
+		"""
+		definition = self._definition
+		firstName =  name.partition(".")[0]
+		if any(parameter.name == firstName for parameter in getattr(definition, "type_params", ())):
+			return ()
+		elif any(isinstance(statement, ClassDef) and statement.name == firstName for statement in definition.body):
+			return (f"{self._dottedName}.{name}", )
+
+		dottedNames = []
+		try:
+			dottedName, found = self._FindDefinition(f"{self._moduleName}.{name}", definition)
+			if found is not None or not hasattr(builtins, dottedName.rpartition(".")[2]):
+				dottedNames.append(dottedName)
+
+			if isinstance(found, (Name, Attribute)):
+				# an alias like '_Path = Path'
+				dottedName, _ = self._FindDefinition(f"{dottedName.rpartition('.')[0]}.{unparse(found)}")
+				dottedNames.append(dottedName)
+		except (ImportError, OSError, SyntaxError, ValueError):
+			# a package, which isn't installed, can be described in another documentation
+			pass
+
+		isPackage = self._sourceFile.name == "__init__.py"
+		package =   self._moduleName if isPackage else self._moduleName.rpartition(".")[0]
+		try:
+			if (origin := self._sources._FindImport(self._sourceFile, package, firstName)) is not None:
+				dottedNames.append(f"{origin}{name.removeprefix(firstName)}")
+		except ImportError:
+			# a relative import, which leads out of the package
+			pass
+
+		return tuple(
+			dottedName for dottedName in dict.fromkeys(dottedNames)
+			if dottedName.partition(".")[0] not in self._UNLINKED_MODULES
+		)
+
 	@classmethod
-	def _IterateNames(cls, expression: AST) -> Generator[str, None, None]:
+	def _IterateNames(
+		cls,
+		expression: AST,
+		opaque:     tuple[str, ...] = _OPAQUE_TYPES
+	) -> Generator[str, None, None]:
 		"""
 		Iterate the names, a type consists of.
 
 		:param expression: The type.
+		:param opaque:     Optional, names of types left out with what's in their brackets. Default:
+		                   :attr:`_OPAQUE_TYPES`.
 		:returns:          A generator to iterate the names, which can be dotted names.
 		"""
 		if isinstance(expression, (Name, Attribute)):
@@ -446,16 +534,16 @@ class ClassReader(metaclass=ExtendedType, slots=True):
 				except SyntaxError:
 					yield expression.value
 				else:
-					yield from cls._IterateNames(quoted)
+					yield from cls._IterateNames(quoted, opaque)
 		elif isinstance(expression, Subscript):
 			name = cls.DecoratorName(expression)
-			if name not in cls._OPAQUE_TYPES:
-				yield from cls._IterateNames(expression.value)
+			if name not in opaque:
+				yield from cls._IterateNames(expression.value, opaque)
 				isAnnotated = name == "Annotated" and isinstance(expression.slice, Tuple)
-				yield from cls._IterateNames(expression.slice.elts[0] if isAnnotated else expression.slice)
+				yield from cls._IterateNames(expression.slice.elts[0] if isAnnotated else expression.slice, opaque)
 		elif not isinstance(expression, Call):
 			for child in iter_child_nodes(expression):
-				yield from cls._IterateNames(child)
+				yield from cls._IterateNames(child, opaque)
 
 	def _FindDefinition(self, dottedName: str, ignored: Nullable[ClassDef] = None) -> tuple[str, Nullable[AST]]:
 		"""
@@ -755,35 +843,50 @@ class ClassGraphReader(metaclass=ExtendedType, slots=True):
 
 	_selection: Nullable[MemberSelection]  #: The members, whose types are read, or ``None`` for each member.
 	_inherited: bool                       #: ``True``, if the base classes are read, too.
+	_typeNames: bool                       #: ``True``, if the types' names in a documentation are found, too.
 	_sources:   ParsedSources              #: The files read so far.
 	_classes:   dict[str, ClassInterface]  #: The classes read so far by their names with their modules.
 	_problems:  list[str]                  #: A message per base class or type, which isn't found.
 
-	def __init__(self, selection: Nullable[MemberSelection] = None, inherited: bool = False) -> None:
+	def __init__(
+		self,
+		selection: Nullable[MemberSelection] = None,
+		inherited: bool = False,
+		typeNames: bool = False
+	) -> None:
 		"""
 		Initializes a reader.
 
 		:param selection:   Optional, the fields and properties, whose types are read. Default: ``None``, each of them.
 		:param inherited:   Optional, ``True``, if the base classes are read, too, so the members inherited from them are
 		                    known. Default: ``False``.
+		:param typeNames:   Optional, ``True``, if the names, by which a documentation can describe the types of the
+		                    selected members and the base classes, are found, too. Default: ``False``.
 		:raises TypeError:  If parameter 'selection' is not of type :class:`~pyTooling.Sphinx.ClassModel.MemberSelection`.
 		:raises ValueError: If parameter 'inherited' is None.
 		:raises TypeError:  If parameter 'inherited' is not of type :class:`bool`.
+		:raises ValueError: If parameter 'typeNames' is None.
+		:raises TypeError:  If parameter 'typeNames' is not of type :class:`bool`.
 		"""
 		if selection is not None and not isinstance(selection, MemberSelection):
 			ex = TypeError("Parameter 'selection' is not of type 'MemberSelection'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(selection)}'.")
 			raise ex
 
-		if inherited is None:
-			raise ValueError("Parameter 'inherited' is None.")
-		elif not isinstance(inherited, bool):
-			ex = TypeError("Parameter 'inherited' is not of type 'bool'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(inherited)}'.")
-			raise ex
+		for name, flag in (
+			("inherited", inherited),
+			("typeNames", typeNames)
+		):
+			if flag is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(flag, bool):
+				ex = TypeError(f"Parameter '{name}' is not of type 'bool'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(flag)}'.")
+				raise ex
 
 		self._selection = selection
 		self._inherited = inherited
+		self._typeNames = typeNames
 		self._sources =   ParsedSources()
 		self._classes =   {}
 		self._problems =  []
@@ -963,6 +1066,29 @@ class ClassGraphReader(metaclass=ExtendedType, slots=True):
 		"""
 		name = reader.DottedName
 		if name not in self._classes:
-			self._classes[name] = reader.Read()
+			self._classes[name] = classInterface = reader.Read()
+			if self._typeNames:
+				self._AddTypeNames(reader, classInterface)
 
 		return self._classes[name]
+
+	def _AddTypeNames(self, reader: ClassReader, classInterface: ClassInterface) -> None:
+		"""
+		Add the names, by which a documentation can describe the types of the selected members and the base classes.
+
+		:param reader:         The reader of the class.
+		:param classInterface: The model of the class.
+		"""
+		typeNames = dict.fromkeys(classInterface.Bases)
+		for member in (
+			*classInterface.Fields, *classInterface.Variables, *classInterface.Properties, *classInterface.Methods
+		):
+			if self._selection is not None and not self._selection.Selects(member):
+				continue
+
+			elements = (member, *member.Parameters) if isinstance(member, MethodMember) else (member, )
+			typeNames.update((element.TypeName, None) for element in elements if element.TypeName is not None)
+
+		for typeName in typeNames:
+			for name, dottedNames in reader.FindTypeNames(typeName).items():
+				classInterface.AddTypeName(name, dottedNames)

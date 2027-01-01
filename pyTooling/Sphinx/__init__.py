@@ -1196,7 +1196,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                                prepareEntrypoints, reportBuildTime
 	from pyTooling.Sphinx.DocCoverage        import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
 	                                                DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
-	from pyTooling.Sphinx.Drawing            import PutDrawingsOnLandscapePages, ReplaceDrawings
+	from pyTooling.Sphinx.Drawing            import PutDrawingsOnLandscapePages, ReplaceDrawings, ignoreMissingTarget
 	from pyTooling.Sphinx.ExternalLink       import CONFIG_PREFIX as EXTERNAL_LINK_PREFIX, BaseExternalLinkTransform, \
 	                                                MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
 	                                                AddDownloadSizes, checkExternalLinkConfiguration
@@ -1337,6 +1337,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("builder-inited", installStaticFiles)
 	sphinx.connect("builder-inited", installLaTeXPackage)
 	sphinx.connect("doctree-resolved", checkVectorBadges)
+	sphinx.connect("warn-missing-reference", ignoreMissingTarget)
 
 	# The extension's version is the package's, so a second number to keep in step would only ever disagree.
 	return {

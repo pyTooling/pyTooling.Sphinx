@@ -53,20 +53,75 @@ A :class:`ClassBox` shows the class' name, its base classes, and a compartment p
    :mod:`pyTooling.Sphinx.StructureGraph`
       |rarr| The graph and the drawing, which class and schema diagrams have in common.
 """
+from re                                         import compile as re_compile
 from textwrap                                   import shorten
-from typing                                     import ClassVar, Iterable, Optional as Nullable
+from typing                                     import ClassVar, Generator, Iterable, Mapping, Optional as Nullable, \
+                                                       Pattern
 
-from pyTooling.Cartesian2D.Components.Structure import Compartment, Row, TextCell
+from pyTooling.Cartesian2D                      import BoundingBox2D, Element2D
+from pyTooling.Cartesian2D.Components.Structure import Cell, Compartment, Row, TextCell
 from pyTooling.Cartesian2D.Components.Style     import StructureStyle, TextStyle
-from pyTooling.Cartesian2D.Drawing              import Fill, Font, FontStyle, RGBAColor, TextAlignment
+from pyTooling.Cartesian2D.Drawing              import Fill, Font, FontStyle, RGBAColor, Text, TextAlignment
+from pyTooling.Cartesian2D.Groups               import Group2D
 from pyTooling.Common                           import getFullyQualifiedName
-from pyTooling.Decorators                       import export, readonly
+from pyTooling.Decorators                       import InheritDocString, export, readonly
 from pyTooling.Graph                            import Graph
 from pyTooling.Sphinx.ClassModel                import BaseMember, ClassInterface, ClassKind, FieldMember, \
                                                        MemberSelection, MethodKind, MethodMember, PropertyMember, \
                                                        ReferenceMixin, Variable
 from pyTooling.Sphinx.SchemaDrawing             import SCHEMA_FONT
 from pyTooling.Sphinx.StructureGraph            import ReferenceBox, ReferenceRow, createStructureGraph
+
+
+_Links = tuple[tuple[int, int, tuple[str, ...]], ...]
+"""
+The links of a text: a tuple containing a 3-tuple per link, consisting of:
+
+* The position of the link's first character.
+* The position behind its last character.
+* A tuple containing the names, by which a documentation can describe the target, the most likely one first.
+"""
+
+
+@export
+class LinkedTextCell(TextCell):
+	"""A cell showing a text, of which parts are links. In the drawing, the cell is the value of its text."""
+
+	_links: _Links  #: The links of the text.
+
+	def __init__(self, text: str, links: Nullable[_Links] = None) -> None:
+		"""
+		Initializes a cell from a text and its links.
+
+		:param text:        The text.
+		:param links:       Optional, the :data:`links <_Links>` of the text. Default: ``None``, no links.
+		:raises ValueError: If parameter 'text' is None.
+		:raises TypeError:  If parameter 'text' is not of type :class:`str`.
+		:raises ValueError: If parameter 'text' is empty.
+		"""
+		super().__init__(text)
+
+		self._links = () if links is None else links
+
+	@readonly
+	def Links(self) -> _Links:
+		"""
+		Read-only property to access the links of the text (:attr:`_links`).
+
+		:returns: The :data:`links <_Links>`, from left to right.
+		"""
+		return self._links
+
+	@InheritDocString(Cell)
+	def _CreateElement(
+		self,
+		style:    StructureStyle,
+		rowStyle: Nullable[TextStyle]
+	) -> tuple[Element2D[float], BoundingBox2D[float]]:
+		element, box =  super()._CreateElement(style, rowStyle)
+		element.Value = self
+
+		return element, box
 
 
 @export
@@ -77,6 +132,9 @@ class ClassBox(ReferenceBox[ClassInterface]):
 	The columns are a member's name, its type or signature, and how it can be used, e.g. ``read-only``. The parameters of
 	a method with a long signature are nested rows. The row of a field or property refers to the classes of its type. If
 	the box shows a field and its property, e.g. ``_rows`` and ``Rows``, only the field refers to a class both name.
+
+	:meth:`IterateLinks` returns the areas of a drawn box, which can be links to the description of the class, a member, a
+	base class or a type.
 	"""
 
 	_MUTED:         ClassVar[TextStyle] = TextStyle(fill=Fill(RGBAColor(118, 118, 118)))  #: Texts of less importance.
@@ -93,10 +151,14 @@ class ClassBox(ReferenceBox[ClassInterface]):
 		ClassKind.CriticalWarning: Fill(RGBAColor(230, 159, 0, 0.35))
 	}  #: Color of a box' header, by the kind of the class.
 	_MAXIMUM_VALUE: ClassVar[int] = 40  #: Largest number of characters of a value.
+	_NAME:          ClassVar[Pattern[str]] = re_compile(
+		r"Literal\[[^\]]*\]|[^\W\d]\w*(?:\.[^\W\d]\w*)*"
+	)  #: A name in a type, or a ``Literal`` with its values, which are no names.
 
-	_selection:       MemberSelection                         #: Which members are drawn.
-	_width:           int                                     #: Largest number of characters of a signature in one row.
+	_selection:       MemberSelection                        #: Which members are drawn.
+	_width:           int                                    #: Largest number of characters of a signature in one row.
 	_fieldReferences: dict[str, tuple[ClassInterface, ...]]  #: Classes the drawn fields refer to, by normalized names.
+	_inherited:       dict[Compartment, ClassInterface]      #: The ancestor per compartment of inherited members.
 
 	def __init__(
 		self,
@@ -171,28 +233,30 @@ class ClassBox(ReferenceBox[ClassInterface]):
 			for field in members if isinstance(field, FieldMember) and selects(field)
 		}
 
-		isEnumeration = classInterface.Kind is ClassKind.Enumeration
+		self._inherited = {}
+		isEnumeration =   classInterface.Kind is ClassKind.Enumeration
 		for headline, rows in (
-			(None,                                             self._CreateBases(classInterface.Bases)),
+			(None,                                             self._CreateBases(classInterface)),
 			("fields",                                         self._CreateVariables(
-				field for field in classInterface.Fields if selects(field)
+				(field for field in classInterface.Fields if selects(field)), classInterface
 			)),
 			("values" if isEnumeration else "class variables", self._CreateVariables(
-				variable for variable in classInterface.Variables if selects(variable)
+				(variable for variable in classInterface.Variables if selects(variable)), classInterface
 			)),
 			("properties",                                     [
-				self._CreateMember(member) for member in classInterface.Properties if selects(member)
+				self._CreateMember(member, classInterface) for member in classInterface.Properties if selects(member)
 			]),
 			("methods",                                        [
-				self._CreateMember(method) for method in classInterface.Methods if selects(method)
-			]),
-			*(
-				(f"inherited from {ancestor.Name}", [self._CreateMember(member) for member in members if selects(member)])
-				for ancestor, members in inherited.items()
-			)
+				self._CreateMember(method, classInterface) for method in classInterface.Methods if selects(method)
+			])
 		):
 			if len(rows) > 0:
 				Compartment(headline, rows=rows, parent=self)
+
+		for ancestor, members in inherited.items():
+			rows = [self._CreateMember(member, ancestor) for member in members if selects(member)]
+			if len(rows) > 0:
+				self._inherited[Compartment(f"inherited from {ancestor.Name}", rows=rows, parent=self)] = ancestor
 
 	@readonly
 	def Selection(self) -> MemberSelection:
@@ -202,6 +266,73 @@ class ClassBox(ReferenceBox[ClassInterface]):
 		:returns: The selection.
 		"""
 		return self._selection
+
+	def IterateLinks(self, group: Group2D[float]) -> Generator[tuple[BoundingBox2D[float], tuple[str, ...]], None, None]:
+		"""
+		Iterate the areas of the drawn box, which can be links: from top to bottom, and from left to right.
+
+		The header is the area of the class, and a headline the one of the ancestor it names. The column with the names is
+		divided into the areas of the members. In the types and base classes, each name is an area of its own. The areas
+		don't overlap.
+
+		:param group: The group of the drawn box.
+		:returns:     A generator to iterate the links. The link of the class is the first one. Each is a 2-tuple consisting
+		              of:
+
+		              * The area in the coordinates of the canvas or group, which holds the group.
+		              * A tuple containing the names, by which a documentation can describe the target, the most likely one
+		                first.
+		"""
+		style =   self.Style
+		width =   self.Size.Width
+		spacing = (style.RowHeight - style.Font.Size) / 2  # above and below the text of a row
+		offset =  group.Offset
+
+		def createArea(left: float, right: float, top: float, bottom: float) -> BoundingBox2D[float]:
+			"""
+			Nested function creating an area.
+
+			:param left:   Left side in the box.
+			:param right:  Right side in the box.
+			:param top:    Upper side in the box.
+			:param bottom: Lower side in the box.
+			:returns:      The area outside of the box' group.
+			"""
+			return BoundingBox2D(
+				offset.XOffset + left, offset.YOffset + top, offset.XOffset + right, offset.YOffset + bottom
+			)
+
+		if (dottedName := self._type.DottedName) is not None:
+			yield createArea(0, width, 0, 2 * self.RowPosition(None)), (dottedName, )
+
+		texts =  [child for child in group.Children if isinstance(child, Text)]
+		boxes =  {text.Value: text.BoundingBox for text in texts}
+		second = [row.Cells[1] for row in self.IterateRows() if len(row.Cells) > 1 and row.Cells[1] is not None]
+		# the second column starts at the same position in each row
+		nameEnd = width if len(second) == 0 else boxes[second[0]].MinX - style.ColumnGap / 2
+
+		headlines = iter([text for text in texts if text.Value is None])
+		for compartment in self.Compartments:
+			if (ancestor := self._inherited.get(compartment, None)) is not None and ancestor.DottedName is not None:
+				box = next(text for text in headlines if text.Content == compartment.Headline).BoundingBox
+				yield createArea(box.MinX, box.MaxX, box.MinY - spacing, box.MaxY + spacing), (ancestor.DottedName, )
+
+			for row in compartment.IterateRows():
+				for index, cell in enumerate(row.Cells):
+					if not isinstance(cell, LinkedTextCell):
+						continue
+
+					box =            boxes[cell]
+					top =            box.MinY - spacing
+					bottom =         box.MaxY + spacing
+					characterWidth = (box.MaxX - box.MinX) / len(cell.Text)
+					for start, end, dottedNames in cell.Links:
+						if index == 0:
+							yield createArea(0, nameEnd, top, bottom), dottedNames
+						else:
+							yield createArea(
+								box.MinX + start * characterWidth, box.MinX + end * characterWidth, top, bottom
+							), dottedNames
 
 	@staticmethod
 	def _NormalizeName(name: str) -> str:
@@ -219,6 +350,8 @@ class ClassBox(ReferenceBox[ClassInterface]):
 		typeName: Nullable[str],
 		usage:    str = "",
 		*,
+		targets:  Nullable[tuple[str, ...]] = None,
+		links:    Nullable[_Links] = None,
 		types:    Nullable[Iterable[ClassInterface]] = None,
 		rows:     Nullable[Iterable[Row]] = None
 	) -> Row:
@@ -228,13 +361,15 @@ class ClassBox(ReferenceBox[ClassInterface]):
 		:param name:     Text of the first column.
 		:param typeName: Text of the second column, or ``None`` for an empty cell.
 		:param usage:    Optional, text of the third column. Default: ``""``, an empty cell.
+		:param targets:  Optional, names, by which a documentation can describe the member. Default: ``None``, no names.
+		:param links:    Optional, the :data:`links <_Links>` of the second column. Default: ``None``, no links.
 		:param types:    Optional, the classes the row refers to. Default: ``None``, no classes.
 		:param rows:     Optional, the nested rows. Default: ``None``, no rows.
 		:returns:        The row.
 		"""
 		cells = (
-			TextCell(name),
-			None if typeName is None else TextCell(typeName),
+			LinkedTextCell(name, None if targets is None or len(targets) == 0 else ((0, len(name), targets), )),
+			None if typeName is None else LinkedTextCell(typeName, links),
 			None if usage == "" else TextCell(usage, self._MUTED, alignment=TextAlignment.Right)
 		)
 		if types is None or len(references := tuple(types)) == 0:
@@ -245,59 +380,120 @@ class ClassBox(ReferenceBox[ClassInterface]):
 
 		return row
 
-	def _CreateMember(self, member: BaseMember) -> Row:
+	def _FindTargets(self, member: BaseMember, owner: ClassInterface) -> tuple[str, ...]:
+		"""
+		Find the names, by which a documentation can describe a member.
+
+		:param member: The field, class variable, property or method.
+		:param owner:  The class having the member: the drawn class or an ancestor.
+		:returns:      A tuple containing the name in the owner, and the one in the drawn class, where a documentation can
+		               describe inherited members, too.
+		"""
+		return tuple(
+			f"{classInterface.DottedName}.{member.Name}"
+			for classInterface in dict.fromkeys((owner, self._type)) if classInterface.DottedName is not None
+		)
+
+	def _FindLinks(self, typeName: str, owner: ClassInterface, position: int = 0) -> _Links:
+		"""
+		Find the names of a type, which a documentation can describe.
+
+		:param typeName: The type.
+		:param owner:    The class, in whose source the type is written.
+		:param position: Optional, position of the type in the text. Default: ``0``.
+		:returns:        The :data:`links <_Links>`.
+		"""
+		typeNames = owner.TypeNames
+		if owner.DottedName is not None:
+			typeNames[owner.Name] = (owner.DottedName, )
+
+		return self._MatchNames(typeName, typeNames, position)
+
+	@classmethod
+	def _MatchNames(cls, text: str, typeNames: Mapping[str, tuple[str, ...]], position: int = 0) -> _Links:
+		"""
+		Find known names in a text.
+
+		:param text:      The text.
+		:param typeNames: The names, by which a documentation can describe a type, by the type's name in the source.
+		:param position:  Optional, position added to the ones of the names. Default: ``0``.
+		:returns:         The :data:`links <_Links>`.
+		"""
+		return tuple(
+			(position + match.start(), position + match.end(), typeNames[match[0]])
+			for match in cls._NAME.finditer(text) if match[0] in typeNames
+		)
+
+	def _CreateMember(self, member: BaseMember, owner: ClassInterface) -> Row:
 		"""
 		Create the row of a member of any kind.
 
 		:param member: The field, class variable, property or method.
+		:param owner:  The class having the member: the drawn class or an ancestor.
 		:returns:      The row.
 		"""
 		if isinstance(member, MethodMember):
-			return self._CreateMethod(member)
+			return self._CreateMethod(member, owner)
 		elif isinstance(member, PropertyMember):
 			usage = "read-only" if member.IsReadOnly else "read/write"
 			known = self._fieldReferences.get(self._NormalizeName(member.Name), ())
 			types = (referred for referred in member.References if referred not in known)
-			return self._CreateRow(member.Name, member.TypeName, usage, types=types)
+			links = () if member.TypeName is None else self._FindLinks(member.TypeName, owner)
+			return self._CreateRow(
+				member.Name, member.TypeName, usage, targets=self._FindTargets(member, owner), links=links, types=types
+			)
 
-		return self._CreateVariables((member, ))[0]
+		return self._CreateVariables((member, ), owner)[0]
 
-	def _CreateBases(self, bases: Iterable[str]) -> list[Row]:
+	def _CreateBases(self, classInterface: ClassInterface) -> list[Row]:
 		"""
 		Create a row per base class.
 
-		:param bases: Names of the base classes.
-		:returns:     The rows.
+		:param classInterface: The drawn class.
+		:returns:              The rows.
 		"""
 		return [
-			Row((TextCell("extends", self._RELATION) if index == 0 else None, TextCell(base)))
-			for index, base in enumerate(bases)
+			Row((
+				TextCell("extends", self._RELATION) if index == 0 else None,
+				LinkedTextCell(base, self._MatchNames(base, classInterface.TypeNames))
+			))
+			for index, base in enumerate(classInterface.Bases)
 		]
 
-	def _CreateVariables(self, variables: Iterable[Variable]) -> list[Row]:
+	def _CreateVariables(
+		self,
+		variables:     Iterable[Variable],
+		owner:         ClassInterface,
+		areParameters: bool = False
+	) -> list[Row]:
 		"""
 		Create a row per variable.
 
-		:param variables: The fields or class variables, or the parameters of a method.
-		:returns:         The rows. A long value is shortened.
+		:param variables:     The fields or class variables, or the parameters of a method.
+		:param owner:         The class having them: the drawn class or an ancestor.
+		:param areParameters: Optional, ``True``, if they are parameters, whose names aren't links. Default: ``False``.
+		:returns:             The rows. A long value is shortened.
 		"""
 		rows = []
 		for variable in variables:
-			text = variable.TypeName
+			text =  variable.TypeName
+			links = () if text is None else self._FindLinks(text, owner)
 			if (value := variable.Value) is not None:
 				value = shorten(value, self._MAXIMUM_VALUE, placeholder=" …") if len(value) > self._MAXIMUM_VALUE else value
 				text =  f"= {value}" if text is None else f"{text} = {value}"
 
-			types = variable.References if isinstance(variable, ReferenceMixin) else None
-			rows.append(self._CreateRow(variable.Name, text, types=types))
+			types =   variable.References if isinstance(variable, ReferenceMixin) else None
+			targets = () if areParameters else self._FindTargets(variable, owner)
+			rows.append(self._CreateRow(variable.Name, text, targets=targets, links=links, types=types))
 
 		return rows
 
-	def _CreateMethod(self, method: MethodMember) -> Row:
+	def _CreateMethod(self, method: MethodMember, owner: ClassInterface) -> Row:
 		"""
 		Create the row of a method, and nested rows for the parameters of a long signature.
 
 		:param method: The method.
+		:param owner:  The class having the method: the drawn class or an ancestor.
 		:returns:      The row.
 		"""
 		usages = []
@@ -309,11 +505,24 @@ class ClassBox(ReferenceBox[ClassInterface]):
 
 		result =    "" if method.TypeName is None else f" → {method.TypeName}"
 		signature = f"({', '.join(str(parameter) for parameter in method.Parameters)}){result}"
+		rows:  list[Row] =                              []
+		links: list[tuple[int, int, tuple[str, ...]]] = []
 		if len(signature) <= self._width:
-			return self._CreateRow(method.Name, signature, " ".join(usages))
+			position = 1
+			for parameter in method.Parameters:
+				if parameter.TypeName is not None:
+					links.extend(self._FindLinks(parameter.TypeName, owner, position + len(f"{parameter.Name}: ")))
+
+				position += len(f"{parameter}, ")
+		else:
+			signature = f"(…){result}"
+			rows =      self._CreateVariables(method.Parameters, owner, True)
+
+		if method.TypeName is not None:
+			links.extend(self._FindLinks(method.TypeName, owner, len(signature) - len(method.TypeName)))
 
 		return self._CreateRow(
-			method.Name, f"(…){result}", " ".join(usages), rows=self._CreateVariables(method.Parameters)
+			method.Name, signature, " ".join(usages), targets=self._FindTargets(method, owner), links=tuple(links), rows=rows
 		)
 
 

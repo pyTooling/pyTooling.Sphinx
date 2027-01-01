@@ -41,6 +41,7 @@ from tempfile                        import TemporaryDirectory
 from textwrap                        import dedent
 from typing                          import Any, Generator, Optional as Nullable, get_args, get_origin, get_type_hints
 
+from pyTooling.Cartesian2D           import Offset2D
 from pyTooling.Testing               import Testcase, testsuite, testcase
 
 from pyTooling.Sphinx                import SphinxExtensionError, parseBoolean
@@ -805,6 +806,223 @@ class Box(Testcase):
 		self.assertTupleEqual((), ClassBox(ClassInterface("Empty")).Compartments)
 
 
+@testsuite("Links of a box")
+class Links(Testcase):
+	"""The areas of a drawn box, which can be links."""
+
+	@staticmethod
+	def _Classes() -> tuple[ClassInterface, ClassInterface]:
+		"""
+		Return a class and its base class with their names in a documentation.
+
+		:returns: A 2-tuple consisting of:
+
+		          * The derived class.
+		          * The base class.
+		"""
+		base = ClassInterface("Base", dottedName="zoo.Base")
+		base.AddTypeName("Food", ("shop.Food", ))
+		base.AddMember(PropertyMember("Diet", "Food"))
+
+		derived = ClassInterface("Cat", bases=("Base", "list[Base]"), dottedName="zoo.Cat")
+		derived.AddTypeName("Base", ("zoo.Base", "Base"))
+		derived.AddTypeName("os.Path", ("os.Path", ))
+		derived.AddMember(FieldMember("_cats", "dict[Cat, Base2]"))
+		derived.AddMember(MethodMember("Meow", (Variable("to", "Base", "Base()"), Variable("*")), "Optional[os.Path]"))
+		derived.AddMember(MethodMember("Hide", (Variable("Cat", 'Literal["Cat"]'), ), "Food"))
+		derived.AddAncestor(base)
+
+		return derived, base
+
+	@testcase("Areas")
+	def Areas(self) -> None:
+		"""
+		Each name of a class, member, base class and type is an area, and the areas don't overlap.
+
+		Draws a class at an offset, and compares the links with the texts. A monospaced character is 5.4 points wide, and
+		a text starts 7.2 points right of the box.
+		"""
+		derived, _ = self._Classes()
+		box =   ClassBox(derived, MemberSelection(fields=Visibility.Friend))
+		links = list(box.IterateLinks(box.Draw(Offset2D(100, 200))))
+
+		self.assertListEqual([
+			("zoo.Cat", ),
+			("zoo.Base", "Base"),
+			("zoo.Base", "Base"),
+			("zoo.Cat._cats", ),
+			("zoo.Cat", ),
+			("zoo.Cat.Meow", ),
+			("zoo.Base", "Base"),
+			("os.Path", ),
+			("zoo.Cat.Hide", ),
+			("zoo.Base", ),
+			("zoo.Base.Diet", "zoo.Cat.Diet"),
+			("shop.Food", )
+		], [dottedNames for _, dottedNames in links])
+
+		areas =  [area for area, _ in links]
+		header = areas[0]
+		self.assertTupleEqual((100, 200), (header.MinX, header.MinY))
+		self.assertAlmostEqual(box.Size.Width, header.Width)
+		self.assertAlmostEqual(2 * box.RowPosition(None), header.Height)
+
+		# the second column is behind 'extends', the longest text of the first one, and a gap of two characters
+		column = 107.2 + 7 * 5.4 + 2 * 5.4
+		for index, position, length in (
+			(1, 0,                              4),
+			(2, len("list["),                   4),
+			(4, len("dict["),                   3),
+			(6, len("(to: "),                   4),
+			(7, len("(to: Base = Base(), *) → Optional["), 7),
+			(11, 0,                             4)
+		):
+			with self.subTest(index=index):
+				self.assertAlmostEqual(column + position * 5.4, areas[index].MinX)
+				self.assertAlmostEqual(length * 5.4, areas[index].Width)
+
+		for index in (3, 5, 8, 10):
+			with self.subTest(index=index):
+				self.assertEqual(100, areas[index].MinX)
+				self.assertAlmostEqual(column - 5.4, areas[index].MaxX)
+				self.assertAlmostEqual(box.Style.RowHeight, areas[index].Height)
+
+		for index, area in enumerate(areas):
+			for other in areas[index + 1:]:
+				self.assertTrue(
+					area.MaxX <= other.MinX or other.MaxX <= area.MinX or area.MaxY <= other.MinY + 1e-9, f"{area} {other}"
+				)
+
+	@testcase("Nested parameters")
+	def Parameters(self) -> None:
+		"""The types of parameters in rows of their own are links, and the names of the parameters aren't."""
+		derived, _ = self._Classes()
+		box =   ClassBox(derived, MemberSelection(include=("Meow", ), methods=Visibility.Nothing), 10)
+		links = [dottedNames for _, dottedNames in box.IterateLinks(box.Draw())]
+
+		self.assertListEqual([("zoo.Cat.Meow", ), ("os.Path", ), ("zoo.Base", "Base")], links[3:6])
+
+	@testcase("No names")
+	def Names_None(self) -> None:
+		"""A class without a name in a documentation has no links."""
+		classInterface = ClassInterface("A", bases=("Base", ))
+		classInterface.AddMember(Variable("NAME", "A"))
+		classInterface.AddMember(MethodMember("Copy", returnType="A"))
+		box =            ClassBox(classInterface)
+
+		self.assertListEqual([], list(box.IterateLinks(box.Draw())))
+
+	@testcase("Names of types")
+	def TypeNames(self) -> None:
+		"""A type is found through the imports of the module, and built-in types and module 'typing' are left out."""
+		with writePackage({
+			"__init__.py": "from ._rows import Row\n",
+			"_rows.py":    "class Row: ...\nclass Table: ...\n",
+			"Tables.py":   dedent("""\
+				import pathlib
+				from typing import Callable, Literal, Optional as Nullable, TypeVar
+				from notInstalled.Lost import Lost
+				from ....Outside import Outside
+				from . import Row
+				from ._rows import Table
+				T =    TypeVar("T")
+				_Row = Row
+				class Table(Table):
+					class Part: ...
+			""")
+		}):
+			reader = ClassReader("classDiagramExample.Tables.Table")
+
+			for typeName, expected in (
+				("Nullable[Row]",              {"Row": ("classDiagramExample._rows.Row", "classDiagramExample.Row")}),
+				("Callable[['Row'], int]",     {"Row": ("classDiagramExample._rows.Row", "classDiagramExample.Row")}),
+				("Table",                      {"Table": ("classDiagramExample._rows.Table", )}),
+				("dict[str, pathlib.Path]",    {"pathlib.Path": ("pathlib.Path", )}),
+				("list[Lost] | Part",          {
+					"Lost": ("notInstalled.Lost.Lost", ), "Part": ("classDiagramExample.Tables.Table.Part", )
+				}),
+				("T",                          {"T": ("classDiagramExample.Tables.T", )}),
+				("_Row",                       {
+					"_Row": ("classDiagramExample.Tables._Row", "classDiagramExample._rows.Row")
+				}),
+				("Literal['Row']",             {}),
+				("Outside | Unknown",          {}),
+				("*Row",                       {})
+			):
+				with self.subTest(typeName=typeName):
+					self.assertDictEqual(expected, reader.FindTypeNames(typeName))
+
+	@testcase("Names of a class")
+	def ClassNames(self) -> None:
+		"""The reader of several classes finds the names of the selected members' types, if it's asked to."""
+		name = "classDiagramExample.Rows.Row"
+		base = {"Base": ("classDiagramExample.Rows.Base", )}
+		cell = {"Cell": ("classDiagramExample.Rows.Cell", )}
+		with writePackage({
+			"__init__.py": "",
+			"Rows.py":     dedent("""\
+				class Base: ...
+				class Cell: ...
+				class Row(Base):
+					def Find(self, cell: Cell) -> bool: ...
+			""")
+		}):
+			for typeNames, selection, expected in (
+				(False, None,                                        {}),
+				(True,  None,                                        base | cell),
+				(True,  MemberSelection(methods=Visibility.Nothing), base)
+			):
+				with self.subTest(typeNames=typeNames, selection=selection):
+					row, = ClassGraphReader(selection, typeNames=typeNames).Read((name, ))
+					self.assertEqual(name, row.DottedName)
+					self.assertDictEqual(expected, row.TypeNames)
+
+	@testcase("Wrong parameters")
+	def Parameters_Wrong(self) -> None:
+		"""Wrong names are rejected."""
+		classInterface = ClassInterface("A")
+		for name, dottedNames, exceptionType, message in (
+			(None, ("a", ), ValueError, "Parameter 'name' is None."),
+			(1,    ("a", ), TypeError,  "Parameter 'name' is not of type 'str'."),
+			("",   ("a", ), ValueError, "Parameter 'name' is empty."),
+			("A",  None,    ValueError, "Parameter 'dottedNames' is None."),
+			("A",  "a",     TypeError,  "Parameter 'dottedNames' is a string, not an iterable of names."),
+			("A",  1,       TypeError,  "Parameter 'dottedNames' is not iterable."),
+			("A",  (1, ),   TypeError,  "An element of parameter 'dottedNames' is not of type 'str'.")
+		):
+			with self.subTest(name=name, dottedNames=dottedNames):
+				with self.assertRaises(exceptionType) as context:
+					classInterface.AddTypeName(name, dottedNames)
+
+				self.assertEqual(message, str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = ClassInterface("A", dottedName=1)
+
+		self.assertEqual("Parameter 'dottedName' is not of type 'str'.", str(context.exception))
+
+		reader = ClassReader("pyTooling.URI.Host")
+		for typeName, exceptionType, message in (
+			(None, ValueError, "Parameter 'typeName' is None."),
+			(1,    TypeError,  "Parameter 'typeName' is not of type 'str'.")
+		):
+			with self.subTest(typeName=typeName):
+				with self.assertRaises(exceptionType) as context:
+					_ = reader.FindTypeNames(typeName)
+
+				self.assertEqual(message, str(context.exception))
+
+		for typeNames, exceptionType, message in (
+			(None, ValueError, "Parameter 'typeNames' is None."),
+			(1,    TypeError,  "Parameter 'typeNames' is not of type 'bool'.")
+		):
+			with self.subTest(typeNames=typeNames):
+				with self.assertRaises(exceptionType) as context:
+					_ = ClassGraphReader(typeNames=typeNames)
+
+				self.assertEqual(message, str(context.exception))
+
+
 @testsuite("Graph of classes")
 class Graphs(Testcase):
 	"""The graph of several classes, filled without reading Python code."""
@@ -1103,6 +1321,77 @@ class Rendering(Project):
 		defaults = {"inherited": "yes", "fields": "friend"}
 		self.assertIn("inherited from Base", self._Texts(defaults=defaults))
 		self.assertNotIn("inherited from Base", self._Texts("   :inherited: no\n", defaults))
+
+	def _Links(self, options: str = "", **config: Any) -> list[tuple[str, str]]:
+		"""
+		Build a page with a class and the description of some members, and return the links of the drawing.
+
+		The base class is described on another page.
+
+		:param options: Optional, the option lines of the directive.
+		:param config:  Configuration values.
+		:returns:       A list of 2-tuples consisting of:
+
+		                * The target of the link.
+		                * The attribute ``tabindex``, or an empty string.
+		"""
+		with writePackage({
+			"__init__.py": "",
+			"Animals.py":  "class Animal:\n\tage: int\n\tname: str\n",
+			"Cats.py":     dedent("""\
+				from .Animals import Animal
+				class Cat(Animal):
+					friend: Animal
+					secret: int
+					def Meow(self, to: "Cat") -> None: ...
+			""")
+		}):
+			self._build(
+				"Index\n#####\n\n.. class-diagram:: classDiagramExample.Cats.Cat\n   :fields:\n   :inherited:\n"
+				f"{options}\n"
+				".. py:class:: classDiagramExample.Cats.Cat\n\n"
+				"   .. py:method:: Meow(to)\n\n   .. py:attribute:: friend\n\n   .. py:attribute:: name\n",
+				documents={"Animals": (
+					"Animals\n#######\n\n"
+					".. py:class:: classDiagramExample.Animals.Animal\n\n   .. py:attribute:: age\n"
+				)},
+				**config
+			)
+
+		return findall(r'<a class="pytooling-drawing-link" href="([^"]*)"(?: tabindex="(-1)")?>', self._html("index"))
+
+	@testcase("Links")
+	def Links(self) -> None:
+		"""
+		The texts are links to the descriptions on the same page and on another one.
+
+		Builds a page, in which field 'secret' isn't described, and the inherited field 'name' is described in the derived
+		class. ``nitpicky`` is set, and there is no warning.
+		"""
+		cats =   "#classDiagramExample.Cats.Cat"
+		animal = "Animals.html#classDiagramExample.Animals.Animal"
+		expected = [
+			(cats,                 ""),
+			(animal,               "-1"),
+			(f"{cats}.friend",     "-1"),
+			(animal,               "-1"),
+			(f"{cats}.Meow",       "-1"),
+			(cats,                 "-1"),
+			(animal,               "-1"),
+			(f"{animal}.age",      "-1"),
+			(f"{cats}.name",       "-1")
+		]
+
+		self.assertListEqual(expected, self._Links(nitpicky=True))
+		self.assertListEqual([], self._warningLines())
+
+	@testcase("No links")
+	def Links_None(self) -> None:
+		"""The option and the configuration leave the links out, and the option has priority."""
+		defaults = {"links": "no"}
+		self.assertListEqual([], self._Links("   :links: no\n"))
+		self.assertListEqual([], self._Links(pyTooling_ClassDiagram=defaults))
+		self.assertEqual(9, len(self._Links("   :links:\n", pyTooling_ClassDiagram=defaults)))
 
 	@testcase("Wrong configuration")
 	def Configuration_Wrong(self) -> None:
