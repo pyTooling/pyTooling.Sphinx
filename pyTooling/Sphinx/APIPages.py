@@ -211,6 +211,10 @@ class APIPages(SourcePages[APIModule]):
 		if not isinstance(pages := cls._pagesOfDocument.get(docName, None), APIPages):
 			return None
 
+		# an unhashable class has no method, but Python 3.12 finds the doc-string of 'object.__hash__'
+		if name == "__hash__" and member is None:
+			return True
+
 		moduleOptions =  pages._documents[docName][1]._options
 		skippedModules = (moduleOptions._exceptions if what == "exception" else moduleOptions._classes)._skip
 		if len(skippedModules) == 0:
