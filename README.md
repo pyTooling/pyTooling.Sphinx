@@ -59,6 +59,8 @@ pip install pyTooling.Sphinx[reports]
 * [condensed-class][Directives/CondensedClass] - A class' public interface as one code block, parsed from its source.
   Deprecated by `class-diagram`.
 * [class-diagram][Directives/ClassDiagram] - Classes as boxes like in UML, parsed from their source.
+* [inheritance-diagram][Directives/InheritanceDiagram] - Classes with their base-classes as linked boxes. On
+  request, it replaces the directive of Sphinx, which needs Graphviz.
 * [dependency-table][Directives/DependencyTable] - A project's dependencies with versions and licenses, from its
   requirements files and the package index.
 * [jsonschema-graph][Directives/JSONSchemaGraph] - The types of a JSON schema as boxes, connected by edges.
@@ -85,6 +87,7 @@ pip install pyTooling.Sphinx[reports]
 [Roles/Breaks]: https://pyTooling.github.io/pyTooling.Sphinx/Roles/Breaks.html
 [Directives/CondensedClass]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/CondensedClass.html
 [Directives/ClassDiagram]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/ClassDiagram.html
+[Directives/InheritanceDiagram]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/InheritanceDiagram.html
 [Directives/DependencyTable]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/DependencyTable.html
 [Directives/JSONSchemaGraph]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/JSONSchemaGraph.html
 [Directives/XMLSchemaGraph]: https://pyTooling.github.io/pyTooling.Sphinx/Directives/XMLSchemaGraph.html

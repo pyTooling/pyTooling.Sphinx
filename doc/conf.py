@@ -168,7 +168,6 @@ extensions = [
 	"sphinx.ext.autodoc",
 	"sphinx.ext.extlinks",
 	"sphinx.ext.intersphinx",
-	"sphinx.ext.inheritance_diagram",
 	"sphinx.ext.todo",
 	"sphinx.ext.graphviz",
 	"sphinx.ext.mathjax",
@@ -247,18 +246,6 @@ mermaid_params = [
 	'--backgroundColor', 'transparent',
 ]
 mermaid_verbose = True
-
-
-# ==============================================================================
-# Sphinx.Ext.Inheritance_Diagram
-# ==============================================================================
-inheritance_node_attrs = {
-#	"shape": "ellipse",
-#	"fontsize": 14,
-#	"height": 0.75,
-	"color": "dodgerblue1",
-	"style": "filled"
-}
 
 
 # ==============================================================================
@@ -352,6 +339,12 @@ pyTooling_Dependency_Requirements = {
 	"publishing":    {"file":      "../dist/requirements.txt"},
 	"markers":       {"file":      "Directives/DependencyTable-markers.txt"},
 }
+
+
+# ==============================================================================
+# pyTooling.Sphinx - inheritance diagrams
+# ==============================================================================
+pyTooling_ReplaceInheritanceDiagram = True
 
 
 # ==============================================================================
