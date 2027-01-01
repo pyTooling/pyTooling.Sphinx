@@ -1973,6 +1973,16 @@ div.pytooling-save > button:hover {
 div.pytooling-save > button[aria-expanded="true"] {
   background: var(--pyTooling-zoom-pressed-background);
 }
+div.pytooling-save > button > svg.copied-icon,
+div.pytooling-save > button.copied > svg.save-icon {
+  display: none;
+}
+div.pytooling-save > button.copied > svg.copied-icon {
+  display: block;
+}
+div.pytooling-save > button.copied {
+  color: var(--pyTooling-copy-success-color);
+}
 div.pytooling-save > button.save-failed {
   color: var(--pyTooling-copy-failure-color);
 }
