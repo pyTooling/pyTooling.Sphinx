@@ -55,8 +55,26 @@ if __name__ == "__main__":  # pragma: no cover
 	exit(1)
 
 
-#: Extensions of the project beside pyTooling.Sphinx.
-CONF = 'extensions += ["sphinx.ext.autodoc", "sphinx.ext.inheritance_diagram"]\n'
+CONF = dedent("""\
+	from docutils             import nodes
+	from docutils.parsers.rst import Directive, directives
+
+
+	class InheritanceDiagram(Directive):
+		required_arguments = 1
+		option_spec =        {"parts": int, "private-bases": directives.flag}
+
+		def run(self):
+			return [nodes.paragraph("", f"Inheritance diagram of {self.arguments[0]}")]
+
+
+	directives.register_directive("inheritance-diagram", InheritanceDiagram)
+	extensions.append("sphinx.ext.autodoc")
+	""")
+"""
+Extension of the project beside pyTooling.Sphinx, and a directive writing a text instead of an inheritance diagram, so
+the tests don't need Graphviz.
+"""
 
 SHAPES = dedent('''\
 	"""Shapes of a drawing."""
