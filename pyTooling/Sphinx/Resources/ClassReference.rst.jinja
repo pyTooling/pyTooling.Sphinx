@@ -107,9 +107,9 @@
 {{ overview("Constants", "data", constants) -}}
 {{ overview("Variables", "data", variables) -}}
 {{ overview("Functions", "func", functions) -}}
+{{ overview("Exceptions", "exc", exceptions) -}}
 {{ overview("Critical Warnings", "exc", criticalWarnings) -}}
 {{ overview("Warnings", "exc", warnings) -}}
-{{ overview("Exceptions", "exc", exceptions) -}}
 {{ overview("Classes", "class", classes) -}}
 {% endblock %}
 {% block constants %}
@@ -121,14 +121,14 @@
 {% block functions %}
 {{ describeFunctions("Functions", functions) -}}
 {% endblock %}
+{% block exceptions %}
+{{ describeClasses("Exceptions", "autoexception", exceptions) -}}
+{% endblock %}
 {% block criticalWarnings %}
 {{ describeClasses("Critical Warnings", "autoexception", criticalWarnings) -}}
 {% endblock %}
 {% block warnings %}
 {{ describeClasses("Warnings", "autoexception", warnings) -}}
-{% endblock %}
-{% block exceptions %}
-{{ describeClasses("Exceptions", "autoexception", exceptions) -}}
 {% endblock %}
 {% block classes %}
 {{ describeClasses("Classes", "autoclass", classes) -}}

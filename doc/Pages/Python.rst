@@ -80,9 +80,9 @@ Public Members
       * **Constants** - variables named in upper case
       * **Variables** - other variables, type variables and type aliases
       * **Functions**
+      * **Exceptions**
       * **Critical Warnings** - classes derived from :class:`pyTooling.Warning.CriticalWarning`
       * **Warnings** - classes derived from :class:`pyTooling.Warning.Warning` or Python's :class:`Warning`
-      * **Exceptions**
       * **Classes**
 
    .. grid-item::
@@ -211,7 +211,7 @@ default template and replaces some of its blocks:
       :columns: 6
 
       The blocks are ``title``, ``description``, ``modules``, ``overview``, and one per kind of member: ``constants``,
-      ``variables``, ``functions``, ``criticalWarnings``, ``warnings``, ``exceptions`` and ``classes``.
+      ``variables``, ``functions``, ``exceptions``, ``criticalWarnings``, ``warnings`` and ``classes``.
       ``{{ super() }}`` writes the block of the default template.
 
       In this example, a note is added below the doc-string of each module, and the lists of the public members are left
@@ -279,7 +279,7 @@ These variables are defined by pyTooling.Sphinx for its templates. They aren't v
    * - ``functions``
      - list of :class:`~pyTooling.Sphinx.ClassReference.MemberEntry`
      - ``Value`` is ``None``.
-   * - ``criticalWarnings``, ``warnings``, ``exceptions``
+   * - ``exceptions``, ``criticalWarnings``, ``warnings``
      - list of :class:`~pyTooling.Sphinx.ClassReference.ClassEntry`
      - Classes described by the directive ``autoexception``.
    * - ``classes``

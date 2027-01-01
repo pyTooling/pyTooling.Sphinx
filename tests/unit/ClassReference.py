@@ -410,7 +410,7 @@ class Pages(Package):
 		self.assertListEqual(["Stop", "Wrong"], list(members._exceptions))
 		self.assertListEqual(["Plain"], list(members._classes))
 
-		headings = ["Constants", "Variables", "Critical Warnings", "Warnings", "Exceptions", "Classes"]
+		headings = ["Constants", "Variables", "Exceptions", "Critical Warnings", "Warnings", "Classes"]
 		self.assertListEqual(headings * 2, findall(r"<p><strong>([\w ]+)</strong></p>", self._page("kinds")))
 
 	@testcase("Members described by default")

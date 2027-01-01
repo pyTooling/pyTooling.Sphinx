@@ -96,9 +96,9 @@ class PublicMembers(metaclass=ExtendedType, slots=True):
 	_constants:        dict[str, Any]   #: Variables named in upper case, except type variables.
 	_variables:        dict[str, Any]   #: Other variables, type variables and type aliases.
 	_functions:        dict[str, Any]   #: Functions.
+	_exceptions:       dict[str, type]  #: Exceptions, which aren't warnings.
 	_criticalWarnings: dict[str, type]  #: Classes derived from pyTooling's ``CriticalWarning``.
 	_warnings:         dict[str, type]  #: Classes derived from Python's or pyTooling's ``Warning``.
-	_exceptions:       dict[str, type]  #: Other exceptions.
 	_classes:          dict[str, type]  #: Classes.
 	_missing:          list[str]        #: Names listed as public, which the module doesn't have.
 
@@ -113,9 +113,9 @@ class PublicMembers(metaclass=ExtendedType, slots=True):
 		self._constants =        constants = {}
 		self._variables =        variables = {}
 		self._functions =        functions = {}
+		self._exceptions =       exceptions = {}
 		self._criticalWarnings = criticalWarnings = {}
 		self._warnings =         warnings = {}
-		self._exceptions =       exceptions = {}
 		self._classes =          classes = {}
 		self._missing =          missing = []
 
@@ -144,12 +144,12 @@ class PublicMembers(metaclass=ExtendedType, slots=True):
 
 	def IterateBases(self) -> Iterator[type]:
 		"""
-		Iterate the classes, the warnings, the exceptions and their base-classes.
+		Iterate the classes, the exceptions, the warnings and their base-classes.
 
 		:returns: A generator of classes. A base-class of several classes is returned several times.
 		"""
 		for cls in (
-			*self._classes.values(), *self._criticalWarnings.values(), *self._warnings.values(), *self._exceptions.values()
+			*self._classes.values(), *self._exceptions.values(), *self._criticalWarnings.values(), *self._warnings.values()
 		):
 			yield from cls.__mro__
 
@@ -457,7 +457,7 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 		members = self._Import(env, docName, entity)
 		entries = {
 			name: [] for name in (
-				"constants", "variables", "functions", "criticalWarnings", "warnings", "exceptions", "classes"
+				"constants", "variables", "functions", "exceptions", "criticalWarnings", "warnings", "classes"
 			)
 		}
 		if members is not None:
@@ -469,9 +469,9 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 
 			entries["functions"] = [MemberEntry(name, self._Summary(value)) for name, value in members._functions.items()]
 			for kind, classes, classOptions in (
+				("exceptions",       members._exceptions,       options._exceptions),
 				("criticalWarnings", members._criticalWarnings, options._exceptions),
 				("warnings",         members._warnings,         options._exceptions),
-				("exceptions",       members._exceptions,       options._exceptions),
 				("classes",          members._classes,          options._classes)
 			):
 				entries[kind] = [self._Class(name, cls, classOptions) for name, cls in classes.items()]
