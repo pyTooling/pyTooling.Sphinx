@@ -119,7 +119,7 @@ Marked links
        standalone URI or e-mail address, a link of a :mod:`sphinx.ext.extlinks` role.
      - Yes, unless ``pyTooling_ExternalLink_Icons`` is ``none``.
    * - A link resolved to another project's documentation, e.g. by :mod:`sphinx.ext.intersphinx`.
-     - If ``pyTooling_ExternalLink_Icons`` is ``all``.
+     - If ``pyTooling_ExternalLink_Icons`` is ``all``, except in a Python class reference.
    * - A link within the documentation: a cross-reference, or a relative URI written by hand.
      - No.
    * - A link holding an image, e.g. a badge of the :ref:`shields <DIR/Shields>` directive, or an image with
@@ -238,7 +238,9 @@ Configuration
        ``explicit``
           The links written with their URI, also those of an extlinks role.
        ``all``
-          These, and the links resolved to another project's documentation, e.g. by intersphinx.
+          These, and the links resolved to another project's documentation, e.g. by intersphinx. A Python class
+          reference (:ref:`PAGES/Python`) has such a link for nearly each type: these get no icon, also in descriptions
+          written by :mod:`sphinx.ext.autodoc` on another page.
    * - ``pyTooling_ExternalLink_NewTab``
      - ``True``
      - Whether a link with an icon opens in a new browser tab: it gets ``target="_blank"`` and

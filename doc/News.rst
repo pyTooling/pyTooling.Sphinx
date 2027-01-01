@@ -37,9 +37,13 @@ Version 1.x (2026)
 
    * In a zoom box without a table, the buttons and the help say *Fit the width* and *Fit the height* instead of *Fit
      all columns* and *Fit all rows*.
+   * With ``pyTooling_ExternalLink_Icons = "all"``, the links of a Python class reference to other documentations get no
+     icon (:ref:`LINK/External`).
 
    .. rubric:: Bug Fixes
 
+   * In a Python class reference, type variables of other packages had the icon of an external link, if extension
+     ``sphinx_autodoc_typehints`` is used.
    * In a zoom box with ``:movement: limited``, the button saving a drawing was outside of the box, if the drawing is
      wider than the box.
    * A directive reporting an error, e.g. a missing report file, stopped the build, if Sphinx reads documents in

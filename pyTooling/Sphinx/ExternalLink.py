@@ -78,7 +78,7 @@ from weakref                           import WeakKeyDictionary
 
 from docutils                          import nodes
 from requests.exceptions               import HTTPError, RequestException, Timeout
-from sphinx.addnodes                   import download_reference
+from sphinx.addnodes                   import desc, download_reference
 from sphinx.application                import Sphinx
 from sphinx.config                     import Config
 from sphinx.environment                import BuildEnvironment
@@ -89,6 +89,7 @@ from sphinx.util.requests              import head
 from pyTooling.Common                  import StringEnum, getFullyQualifiedName, getTypeName
 from pyTooling.Decorators              import export
 from pyTooling.Sphinx                  import SphinxExtensionError
+from pyTooling.Sphinx.ClassReference   import ClassReferencePages
 
 
 __all__ = ["CONFIG_PREFIX", "HOST_ICONS", "ARCHIVE_FORMATS"]
@@ -105,7 +106,7 @@ class ExternalLinkIcons(StringEnum):
 
 	Disabled = "none"      #: No link.
 	Explicit = "explicit"  #: Links written with their URI, also those of a :mod:`sphinx.ext.extlinks` role.
-	All =      "all"       #: These, and links resolved to another project's documentation.
+	All =      "all"       #: These, and links resolved to another project's documentation, except in a class reference.
 
 	DEFAULT =  Explicit    #: Without a configuration value, the links written with their URI get an icon.
 
@@ -406,9 +407,12 @@ class MarkExternalLinks(BaseExternalLinkTransform):
 	A post-transform marking the links written with an absolute URI, before Sphinx resolves the references.
 
 	A link of a :mod:`sphinx.ext.extlinks` role, e.g. ``:gh:``, is one of them.
+
+	The references are resolved by Sphinx' ``ReferencesResolver`` (priority 10), and the ones to type aliases and type
+	variables by extension ``sphinx_autodoc_typehints`` (priority 5).
 	"""
 
-	default_priority = 5                                                    #: Before Sphinx' ``ReferencesResolver`` (10).
+	default_priority = 4                                                    #: Before the resolvers of references.
 	linkClass =        "pytooling-external-link"                            #: CSS class of a marked link.
 	selections =       (ExternalLinkIcons.Explicit, ExternalLinkIcons.All)  #: Values it runs for.
 
@@ -432,20 +436,45 @@ class MarkIntersphinxLinks(BaseExternalLinkTransform):
 	Such a link - e.g. one of :mod:`sphinx.ext.intersphinx` - is one :class:`MarkExternalLinks` didn't mark, which its
 	resolver declared not ``internal``. Its URI may be relative, for a project whose inventory is a local file; then it
 	gets the icon :attr:`LinkIcon.External`.
+
+	A Python class reference has such a link for nearly each type. So its links aren't marked: neither on a page of
+	:class:`~pyTooling.Sphinx.ClassReference.ClassReferencePages`, nor in the description of a Python object on any other
+	page.
 	"""
 
 	default_priority = 20                            #: After Sphinx' ``ReferencesResolver`` (10).
 	linkClass =        "pytooling-intersphinx-link"  #: CSS class of a marked link.
 	selections =       (ExternalLinkIcons.All, )     #: Values it runs for.
 
+	def run(self, **kwargs: Any) -> None:
+		"""
+		Mark the links of a document, unless it's a page of the Python class reference.
+
+		:param kwargs: Keyword arguments Sphinx passes to a post-transform; none is used.
+		"""
+		if not ClassReferencePages.IsPage(self.env.current_document.docname):
+			super().run(**kwargs)
+
 	def _Selects(self, reference: nodes.reference) -> bool:
 		"""
-		Select a link declared not ``internal`` by its resolver, which :class:`MarkExternalLinks` didn't mark.
+		Select a link declared not ``internal`` by its resolver, which :class:`MarkExternalLinks` didn't mark, and which
+		isn't in the description of a Python object.
 
 		:param reference: The link.
-		:returns:         ``True`` if the link's attribute ``internal`` is ``False`` and the link isn't marked yet.
+		:returns:         ``True`` if the link's attribute ``internal`` is ``False``, the link isn't marked yet, and it's
+		                  outside of such a description.
 		"""
-		return reference.get("internal", None) is False and MarkExternalLinks.linkClass not in reference["classes"]
+		if reference.get("internal", None) is not False or MarkExternalLinks.linkClass in reference["classes"]:
+			return False
+
+		node = reference.parent
+		while node is not None:
+			if isinstance(node, desc) and node.get("domain", "") == "py":
+				return False
+
+			node = node.parent
+
+		return True
 
 
 @export

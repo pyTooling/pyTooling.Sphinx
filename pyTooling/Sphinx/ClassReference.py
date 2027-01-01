@@ -354,6 +354,16 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 			cls._pages[package._name] = pages
 
 	@classmethod
+	def IsPage(cls, docName: str) -> bool:
+		"""
+		Check if a document is a page of a class reference.
+
+		:param docName: Name of the document.
+		:returns:       ``True``, if the document describes a module.
+		"""
+		return isinstance(cls._pagesOfDocument.get(docName, None), ClassReferencePages)
+
+	@classmethod
 	def SkipMember(
 		cls, sphinxApplication: Sphinx, what: str, name: str, member: Any, skip: bool, options: Any
 	) -> Nullable[bool]:
