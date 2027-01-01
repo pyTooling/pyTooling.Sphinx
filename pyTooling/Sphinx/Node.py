@@ -438,13 +438,18 @@ class FoldedSummary(nodes.paragraph):
 @export
 class DrawingLink(nodes.Inline, nodes.Element):
 	"""
-	An area of a :class:`Drawing`, which is a link in HTML. Its child is the reference, which Sphinx resolves.
+	An area of a :class:`Drawing`, which is a link in HTML. Its child is the reference, which Sphinx resolves. If it has
+	several references, the first resolved one is the link.
 
 	Attribute ``area`` is the area as :class:`~pyTooling.Cartesian2D.BoundingBox2D` in the coordinates of the canvas.
 	:meth:`Drawing.FromCanvas` replaces it by the area in points from the upper left corner of the drawing. Attribute
 	``tooltip`` is the text shown, while the mouse is above the area.
 
-	If the reference isn't resolved, the area isn't a link.
+	If no reference is resolved, the area isn't a link. Sphinx reports it like for a role, e.g. if ``nitpicky`` is set.
+	Attribute ``optional`` is optional: ``True``, if it isn't reported at all.
+
+	Attribute ``focusable`` is optional, too: ``False``, if the key :kbd:`Tab` skips the link. This keeps the way short
+	through a drawing with many links.
 	"""
 
 

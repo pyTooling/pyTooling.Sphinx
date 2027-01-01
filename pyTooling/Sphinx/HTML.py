@@ -1006,6 +1006,9 @@ def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 		if (reference := link.next_node(nodes.reference)) is not None:
 			attributes =         {name: reference[name] for name in ("target", "rel") if name in reference}
 			attributes["href"] = reference["refuri"] if "refuri" in reference else f"#{reference['refid']}"
+			if not link.get("focusable", True):
+				attributes["tabindex"] = "-1"
+
 			links.append((link, attributes))
 
 	if (source := writeRasterImage(translator.builder, node)) is None:

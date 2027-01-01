@@ -478,6 +478,48 @@ class HTML(DrawingProject):
 			html
 		)
 
+	@testcase("Attributes of links")
+	def Links_Attributes(self) -> None:
+		"""
+		The first resolved reference is the link, key :kbd:`Tab` can skip it, and a missing target can be ignored.
+
+		Creates a drawing with a link of two references, and one without a target, while ``nitpicky`` is set.
+		"""
+		directive = dedent("""
+			class LinkDirective(SphinxDirective):
+				has_content = True
+
+				def run(self):
+					canvas = Canvas2D(YAxisDirection.Down, Size2D(100, 50))
+					links =  [
+						DrawingLink(
+							"", *(
+								pending_xref("", nodes.inline(), refdomain="py", reftype="obj", reftarget=target)
+								for target in line.split()
+							),
+							area=BoundingBox2D(0, 0, 10, 10), tooltip=line, optional=line != "reported", focusable=False
+						)
+						for line in self.content
+					]
+					return [Drawing.FromCanvas(canvas, DrawingFormat.Auto, "A", links=links)]
+
+
+			def setup(sphinx):
+				sphinx.setup_extension("pyTooling.Sphinx")
+				sphinx.add_directive("links", LinkDirective)
+		""")
+		self._build(
+			"Index\n#####\n\n.. links::\n\n   missing found\n   ignored\n   reported\n\n.. py:data:: found\n",
+			conf=f"{CONF}\n{directive}", nitpicky=True
+		)
+
+		html = self._html("index")
+		self.assertEqual(1, html.count('class="pytooling-drawing-link"'))
+		self.assertIn('<a class="pytooling-drawing-link" href="#found" tabindex="-1"><title>missing found</title>', html)
+		warnings = [line for line in self._warningLines() if line != ""]
+		self.assertEqual(1, len(warnings))
+		self.assertIn("py:obj reference target not found: reported", warnings[0])
+
 	@testcase("Links in other formats")
 	def Links_OtherFormats(self) -> None:
 		"""

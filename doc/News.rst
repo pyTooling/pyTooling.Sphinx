@@ -21,6 +21,8 @@ Version 1.x (2026)
    * An area of a :class:`~pyTooling.Sphinx.Node.Drawing` can be a link in HTML. An extension passes
      :class:`~pyTooling.Sphinx.Node.DrawingLink` nodes to :meth:`Drawing.FromCanvas()
      <pyTooling.Sphinx.Node.Drawing.FromCanvas>`.
+   * In the boxes of :rst:dir:`class-diagram`, the class, its members, base classes and types are links to their
+     descriptions, also in other documentations. Option ``:links: no`` leaves them out (:ref:`DIR/ClassDiagram/Links`).
    * Groups of an inline SVG image stay in view in a zoom box, e.g. the axis and the labels of a chart. The drawing
      marks them by CSS classes like ``pytooling-sticky-top``. Such a drawing moves up to its edges, like a table
      (:ref:`DIR/ZoomBox/StickyGroups`).
