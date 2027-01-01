@@ -342,6 +342,8 @@ pyTooling.Sphinx.
 * It writes a file per page into the source directory, and writes all of them in every build.
 * It doesn't allow Sphinx to read documents in parallel.
 * A module that can't be imported has no page, and the message isn't a warning of Sphinx.
+* It knows variables, functions, exceptions and classes only. Constants are listed as variables, and Python's warnings
+  as exceptions. The warnings of pyTooling are listed as classes.
 * Classes and exceptions share the same options. Describing them differently needs an own template.
 * Its latest release is from 2020.
 
@@ -349,6 +351,15 @@ pyTooling.Sphinx.
 
 * It imports the modules, and describes the names in ``__api__`` or ``__all__``.
 * Its pages are written by a Jinja template, which a project can replace.
+
+.. rubric:: Advantages
+
+* The pages are files. With setting ``override`` set to ``False``, an existing file is kept. So a page can be generated
+  once, and then be edited by hand.
+* Each module can have another template.
+* A template reads the Python objects themselves and the tree of all modules, not prepared entries.
+* Setting ``prune`` leaves out a module, if it and its submodules have no public members.
+* It needs Sphinx only.
 
 
 .. _PAGES/Python/Competitors/apidoc:
@@ -428,6 +439,10 @@ Source: :pypi:`sphinx-autodoc2`.
 
 * It writes a file per page into the source directory.
 * It reads the list ``__all__`` from the source, like sphinx-autoapi.
+
+.. rubric:: Standoff
+
+* An incremental build analyzes only what changed.
 
 .. rubric:: Advantages
 
