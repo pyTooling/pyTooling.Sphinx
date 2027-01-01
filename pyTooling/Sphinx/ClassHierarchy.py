@@ -53,21 +53,64 @@ in Python's standard library, and the classes derived from a class are known.
 from __future__                  import annotations
 
 from builtins                    import Warning as PythonWarning
-from enum                        import Enum
+from enum                        import Enum, IntEnum
 from importlib                   import import_module
 from inspect                     import isabstract
 from pathlib                     import Path
 from re                          import sub as re_sub
-from sys                         import modules
+from sys                         import modules, stdlib_module_names
 from types                       import ModuleType
 from typing                      import Generator, Iterable, Mapping, Optional as Nullable
 
-from pyTooling.Common            import getFullyQualifiedName
+from pyTooling.Common            import StringEnum, getFullyQualifiedName
 from pyTooling.Decorators        import export, readonly
 from pyTooling.MetaClasses       import ExtendedType
 from pyTooling.Sphinx            import SphinxExtensionError
 from pyTooling.Sphinx.ClassModel import ClassInterface, ClassKind
 from pyTooling.Sphinx.ClassTree  import IGNORED_BASES, ClassTree
+
+
+@export
+class ClassOrigin(IntEnum):
+	"""How far away from the classes a hierarchy was asked for a class is defined, the closest origin first."""
+
+	OwnPackage =      0  #: The package of a class asked for: same top-level name, imported from the same directory.
+	PackageGroup =    1  #: Another package with the same top-level name as a class asked for.
+	ForeignPackage =  2  #: Any other package, which isn't part of Python's standard library.
+	StandardLibrary = 3  #: Python's standard library with its built-in classes.
+
+
+@export
+class OwnClasses(StringEnum):
+	"""
+	Up to which :class:`ClassOrigin` a class is drawn like one of the own package, as option ``:own-classes:`` states it.
+	"""
+
+	Package =      "package"        #: The own package only.
+	PackageGroup = "package-group"  #: All packages with the same top-level name, too.
+	Packages =     "packages"       #: All packages except Python's standard library.
+	All =          "all"            #: Each class.
+
+	DEFAULT =      Package          #: An option without a value distinguishes each origin.
+
+	def Includes(self, origin: ClassOrigin) -> bool:
+		"""
+		Return whether a class of an origin is an own class.
+
+		:param origin:      The origin of the class.
+		:returns:           ``True``, if the class is drawn like one of the own package.
+		:raises ValueError: If parameter 'origin' is None.
+		:raises TypeError:  If parameter 'origin' is not of type :class:`ClassOrigin`.
+		"""
+		if origin is None:
+			raise ValueError("Parameter 'origin' is None.")
+		elif not isinstance(origin, ClassOrigin):
+			ex = TypeError("Parameter 'origin' is not of type 'ClassOrigin'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(origin)}'.")
+			raise ex
+
+		# both enumerations have the same order
+		return origin <= tuple(OwnClasses).index(self)
 
 
 @export
@@ -82,7 +125,7 @@ class HierarchyClass(ClassInterface):
 	_baseClasses: list[HierarchyClass]  #: The base-classes, in the order of the source.
 	_summary:     str                   #: First sentence or line of the doc-string, or an empty string.
 	_isNamed:     bool                  #: ``True``, if the hierarchy was asked for this class.
-	_isExternal:  bool                  #: ``True``, if the class is defined in another package.
+	_origin:      ClassOrigin           #: How far away the class is defined.
 
 	def __init__(
 		self,
@@ -92,7 +135,7 @@ class HierarchyClass(ClassInterface):
 		isAbstract:  bool = False,
 		summary:     str = "",
 		isNamed:     bool = False,
-		isExternal:  bool = False
+		origin:      ClassOrigin = ClassOrigin.OwnPackage
 	) -> None:
 		"""
 		Initializes a class of a hierarchy.
@@ -103,7 +146,7 @@ class HierarchyClass(ClassInterface):
 		:param isAbstract:  Optional, ``True``, if the class can't be instantiated. Default: ``False``.
 		:param summary:     Optional, a line describing the class. Default: ``""``, no description.
 		:param isNamed:     Optional, ``True``, if the hierarchy was asked for this class. Default: ``False``.
-		:param isExternal:  Optional, ``True``, if the class is defined in another package. Default: ``False``.
+		:param origin:      Optional, how far away the class is defined. Default: ``ClassOrigin.OwnPackage``.
 		:raises ValueError: If parameter 'dottedName' is None.
 		:raises TypeError:  If parameter 'dottedName' is not of type :class:`str`.
 		:raises ValueError: If parameter 'dottedName' is empty or ends with a dot.
@@ -117,8 +160,8 @@ class HierarchyClass(ClassInterface):
 		:raises TypeError:  If parameter 'summary' is not of type :class:`str`.
 		:raises ValueError: If parameter 'isNamed' is None.
 		:raises TypeError:  If parameter 'isNamed' is not of type :class:`bool`.
-		:raises ValueError: If parameter 'isExternal' is None.
-		:raises TypeError:  If parameter 'isExternal' is not of type :class:`bool`.
+		:raises ValueError: If parameter 'origin' is None.
+		:raises TypeError:  If parameter 'origin' is not of type :class:`ClassOrigin`.
 		"""
 		if dottedName is None:
 			raise ValueError("Parameter 'dottedName' is None.")
@@ -155,22 +198,25 @@ class HierarchyClass(ClassInterface):
 			ex.add_note(f"Got type '{getFullyQualifiedName(summary)}'.")
 			raise ex
 
-		for parameterName, value in (
-			("isNamed",    isNamed),
-			("isExternal", isExternal)
-		):
-			if value is None:
-				raise ValueError(f"Parameter '{parameterName}' is None.")
-			elif not isinstance(value, bool):
-				ex = TypeError(f"Parameter '{parameterName}' is not of type 'bool'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
-				raise ex
+		if isNamed is None:
+			raise ValueError("Parameter 'isNamed' is None.")
+		elif not isinstance(isNamed, bool):
+			ex = TypeError("Parameter 'isNamed' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(isNamed)}'.")
+			raise ex
+
+		if origin is None:
+			raise ValueError("Parameter 'origin' is None.")
+		elif not isinstance(origin, ClassOrigin):
+			ex = TypeError("Parameter 'origin' is not of type 'ClassOrigin'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(origin)}'.")
+			raise ex
 
 		self._dottedName =  dottedName
 		self._baseClasses = baseClassList
 		self._summary =     summary
 		self._isNamed =     isNamed
-		self._isExternal =  isExternal
+		self._origin =      origin
 
 	@readonly
 	def DottedName(self) -> str:
@@ -209,13 +255,13 @@ class HierarchyClass(ClassInterface):
 		return self._isNamed
 
 	@readonly
-	def IsExternal(self) -> bool:
+	def Origin(self) -> ClassOrigin:
 		"""
-		Read-only property to access whether the class is defined in another package (:attr:`_isExternal`).
+		Read-only property to access how far away the class is defined (:attr:`_origin`).
 
-		:returns: ``True``, if no class the hierarchy was asked for is defined in the same top-level package.
+		:returns: The origin. A class the hierarchy was asked for is of the own package.
 		"""
-		return self._isExternal
+		return self._origin
 
 
 @export
@@ -223,12 +269,11 @@ class HierarchyReader(metaclass=ExtendedType, slots=True):
 	"""
 	Reads classes with their base-classes, up to the roots of the hierarchy.
 
-	:class:`object` and :class:`~typing.Generic` aren't base-classes a hierarchy shows. By default, these are left out,
-	too:
+	:class:`object` and :class:`~typing.Generic` aren't base-classes a hierarchy shows. By default, private base-classes
+	are left out, too, whose names start with an underscore. A class derived from one is connected with the base-classes
+	of the private one.
 
-	* the other built-in classes, e.g. :exc:`Exception`,
-	* private base-classes, whose names start with an underscore. A class derived from one is connected with the
-	  base-classes of the private one.
+	A class is built-in, if it belongs to module :mod:`builtins`, e.g. :exc:`Exception` and :class:`dict`.
 	"""
 
 	_builtins:     bool                         #: ``True``, if built-in classes are read.
@@ -240,7 +285,7 @@ class HierarchyReader(metaclass=ExtendedType, slots=True):
 
 	def __init__(
 		self,
-		builtins:     bool = False,
+		builtins:     bool = True,
 		privateBases: bool = False,
 		topClasses:   Nullable[Iterable[str]] = None,
 		aliases:      Nullable[Mapping[str, str]] = None
@@ -248,7 +293,7 @@ class HierarchyReader(metaclass=ExtendedType, slots=True):
 		"""
 		Initializes a reader.
 
-		:param builtins:     Optional, ``True``, if built-in classes are read, except :class:`object`. Default: ``False``.
+		:param builtins:     Optional, ``True``, if built-in classes are read, except :class:`object`. Default: ``True``.
 		:param privateBases: Optional, ``True``, if private base-classes are read. Default: ``False``.
 		:param topClasses:   Optional, names of classes with their modules, whose base-classes aren't read. Default:
 		                     ``None``, every hierarchy is read up to its roots.
@@ -401,7 +446,7 @@ class HierarchyReader(metaclass=ExtendedType, slots=True):
 
 			named[cls] = None
 
-		packages = {cls.__module__.partition(".")[0] for cls in named}
+		packages = {self._PackageOf(cls) for cls in named}
 		for cls in named:
 			self._ReadClass(cls, packages)
 
@@ -412,12 +457,12 @@ class HierarchyReader(metaclass=ExtendedType, slots=True):
 
 		return tuple(self._classes.values())
 
-	def _ReadClass(self, cls: type, packages: set[str]) -> HierarchyClass:
+	def _ReadClass(self, cls: type, packages: set[tuple[str, Nullable[Path]]]) -> HierarchyClass:
 		"""
 		Read a class and its base-classes, if it wasn't read before.
 
 		:param cls:      The class.
-		:param packages: Names of the top-level packages, whose classes aren't external.
+		:param packages: The packages of the classes the hierarchy was asked for (:meth:`_PackageOf`).
 		:returns:        The class of the hierarchy.
 		"""
 		if cls in self._classes:
@@ -435,11 +480,57 @@ class HierarchyReader(metaclass=ExtendedType, slots=True):
 			isabstract(cls) or getattr(cls, "__isAbstract__", False) is True,
 			self._SummaryOf(cls),
 			cls in self._named,
-			cls.__module__.partition(".")[0] not in packages
+			ClassOrigin.OwnPackage if cls in self._named else self._OriginOf(cls, packages)
 		)
 		self._classes[cls] = hierarchyClass
 
 		return hierarchyClass
+
+	@staticmethod
+	def _PackageOf(item: type) -> tuple[str, Nullable[Path]]:
+		"""
+		Return the package of a class.
+
+		:param item: The class.
+		:returns:    A 2-tuple consisting of:
+
+		             * The top-level name of the package.
+		             * The directory the package is imported from, or ``None``, if the module of the class has no file.
+		"""
+		moduleName = item.__module__
+		module =     modules.get(moduleName, None)
+		name =       moduleName.partition(".")[0]
+		if (file := getattr(module, "__file__", None)) is None:
+			return name, None
+
+		# a package is a directory with a file '__init__', any other module is a file
+		path = Path(file)
+		if hasattr(module, "__path__"):
+			path = path.parent
+
+		for _ in moduleName.split("."):
+			path = path.parent
+
+		return name, path.resolve()
+
+	@classmethod
+	def _OriginOf(cls, item: type, packages: set[tuple[str, Nullable[Path]]]) -> ClassOrigin:
+		"""
+		Return how far away a class is defined.
+
+		:param item:     The class.
+		:param packages: The packages of the classes the hierarchy was asked for (:meth:`_PackageOf`).
+		:returns:        The origin of the class.
+		"""
+		package = cls._PackageOf(item)
+		if package in packages:
+			return ClassOrigin.OwnPackage
+		elif any(package[0] == name for name, _ in packages):
+			return ClassOrigin.PackageGroup
+		elif package[0] in stdlib_module_names:
+			return ClassOrigin.StandardLibrary
+
+		return ClassOrigin.ForeignPackage
 
 	def _IterateBases(self, cls: type) -> Generator[type, None, None]:
 		"""

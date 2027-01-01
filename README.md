@@ -59,8 +59,8 @@ pip install pyTooling.Sphinx[reports]
 * [condensed-class][Directives/CondensedClass] - A class' public interface as one code block, parsed from its source.
   Deprecated by `class-diagram`.
 * [class-diagram][Directives/ClassDiagram] - Classes as boxes like in UML, parsed from their source.
-* [inheritance-diagram][Directives/InheritanceDiagram] - Classes with their base-classes as linked boxes. Replaces the
-  directive of Sphinx, which needs Graphviz.
+* [inheritance-diagram][Directives/InheritanceDiagram] - Classes with their base-classes as linked boxes. On
+  request, it replaces the directive of Sphinx, which needs Graphviz.
 * [dependency-table][Directives/DependencyTable] - A project's dependencies with versions and licenses, from its
   requirements files and the package index.
 * [jsonschema-graph][Directives/JSONSchemaGraph] - The types of a JSON schema as boxes, connected by edges.

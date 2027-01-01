@@ -67,8 +67,9 @@ document of every project. This extension declares them once:
 
   * :rst:dir:`condensed-class` - renders a class' public interface from its source;
   * :rst:dir:`class-diagram` - draws classes as boxes like in UML, and the references between them;
-  * :rst:dir:`inheritance-diagram` - draws classes with their base-classes. It replaces the directive of the same name
-    of :mod:`sphinx.ext.inheritance_diagram`, and doesn't need Graphviz.
+  * :rst:dir:`inheritance-diagram` - draws classes with their base-classes, without Graphviz. It's registered, if
+    ``pyTooling_ReplaceInheritanceDiagram`` is ``True``, and replaces the directive of the same name of
+    :mod:`sphinx.ext.inheritance_diagram`.
   * :rst:dir:`dependency-table` - renders a project's dependencies from its requirements files, which
     :file:`conf.py` declares under ``pyTooling_Dependency_Requirements``;
   * :rst:dir:`jsonschema-graph` - draws the types of a JSON schema as boxes with their members, connected by edges.
@@ -1316,7 +1317,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_config_value(COPY_BUTTONS_CONFIG, True, "html", (bool, ))
 	sphinx.add_config_value(CLASS_DIAGRAM_CONFIG, {}, "env", (dict, ))
 	sphinx.add_config_value(INHERITANCE_DIAGRAM_CONFIG, {}, "env", (dict, ))
-	sphinx.add_config_value(REPLACE_INHERITANCE_DIAGRAM_CONFIG, True, "env", (bool, ))
+	sphinx.add_config_value(REPLACE_INHERITANCE_DIAGRAM_CONFIG, False, "env", (bool, ))
 
 	sphinx.connect("config-inited", extendProlog)
 	sphinx.connect("config-inited", setLaTeXDefaults)

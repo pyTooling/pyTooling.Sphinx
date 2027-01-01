@@ -12,12 +12,17 @@ inheritance-diagram
       Each box is a link to the description of the class. The mouse above a box shows the full name of the class, and
       the first sentence of its doc-string.
 
-      The directive has the name and the options of the one in :mod:`sphinx.ext.inheritance_diagram`, and
-      :ref:`replaces it <DIR/InheritanceDiagram/Replacement>`. Pages and templates don't change, and Graphviz isn't
-      needed.
+      A setting in :file:`conf.py` switches the directive on: it :ref:`replaces <DIR/InheritanceDiagram/Replacement>`
+      the one of :mod:`sphinx.ext.inheritance_diagram`, and has the same name and options. So pages and templates don't
+      change, and Graphviz isn't needed.
 
    .. grid-item::
       :columns: 6
+
+      .. code-block:: Python
+
+         # doc/conf.py
+         pyTooling_ReplaceInheritanceDiagram = True
 
       .. code-block:: ReST
 
@@ -35,20 +40,21 @@ This is how the example renders:
 Reading a Diagram
 *****************
 
-* An **arrow** points from a class to its base-class, as in UML. The base-classes are above the class, or at its left
-  side.
+* An **arrow** points from a class to its base-class, as in UML. The base-classes are at the left side of the
+  class. Option ``:direction:`` places them elsewhere.
 * The **color** says what the class is, e.g. a mixin or an exception. The colors are the ones of
   :rst:dir:`class-diagram`.
 * The **text** at the right side of a box says it, too, if the name of the class doesn't. A class ``NamedMixin`` has no
   text, neither has an ordinary class.
 * The name of an **abstract** class is in italics.
 * The class named by the directive has a **thick outline**, if at most half of the classes are named.
-* A class of **another package** has a dashed outline and no color. The packages are compared by the first part of their
-  names.
+* **Lighter** colors, a **dashed** outline, and a box without color mark the classes of other packages and of Python.
+  See :ref:`DIR/InheritanceDiagram/OwnClasses`.
 
 .. inheritance-diagram:: pyTooling.Sphinx.SphinxExtensionError
-   :parts:   1
-   :caption: An exception with two base-classes. One of them is a class of Sphinx.
+   :parts:     1
+   :direction: top-to-bottom
+   :caption:   An exception with two base-classes. One of them is a class of Sphinx.
 
 
 .. _DIR/InheritanceDiagram/Classes:
@@ -71,9 +77,21 @@ The argument names classes, separated by whitespace. A name is looked for in the
 These are left out:
 
 * :class:`object` and :class:`~typing.Generic`.
-* Other built-in classes, like :exc:`Exception`. Option ``:builtins:`` shows them.
 * Private base-classes, whose names start with an underscore. The class is connected with the base-classes of the
   private one. Option ``:private-bases:`` shows them. A private class named by the directive is always drawn.
+
+Option ``:builtins: no`` leaves out the other built-in classes, too. These are the classes of module :mod:`builtins`,
+like :exc:`ValueError` and :class:`dict`, but not the ones of other modules, like :class:`~enum.Enum`:
+
+.. code-block:: ReST
+
+   .. inheritance-diagram:: pyTooling.Sphinx.SphinxExtensionError
+      :parts:    1
+      :builtins: no
+
+.. inheritance-diagram:: pyTooling.Sphinx.SphinxExtensionError
+   :parts:    1
+   :builtins: no
 
 ``:top-classes:`` ends the hierarchy at some classes. ``:include-subclasses:`` adds the classes derived from the named
 ones:
@@ -94,6 +112,77 @@ ones:
 
    Python knows only the derived classes of modules, which are imported already. So the diagram depends on the other
    pages. Use :rst:dir:`class-tree` for a stable result: it imports the modules named by an option.
+
+
+.. _DIR/InheritanceDiagram/OwnClasses:
+
+Own Classes and Others
+**********************
+
+A box shows, where its class is defined, seen from the classes named by the directive:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 26 40 34
+
+   * - Origin
+     - Classes
+     - Style
+   * - Own package
+     - Same top-level name, imported from the same directory.
+     - Normal colors.
+   * - Package group
+     - Other packages with the same top-level name.
+     - Lighter colors.
+   * - Foreign package
+     - All other packages.
+     - Lighter colors, dashed outline.
+   * - Standard library
+     - Python's modules and built-in classes.
+     - No color, dashed outline.
+
+This example has all four: :class:`~pyTooling.Sphinx.SphinxExtensionError` is the own class, ``DocumentationError`` and
+``ToolingException`` are classes of pyTooling, ``SphinxError`` and ``ExtensionError`` of Sphinx, ``Exception`` and
+``BaseException`` of Python:
+
+.. inheritance-diagram:: pyTooling.Sphinx.SphinxExtensionError
+   :parts:     1
+   :direction: top-to-bottom
+
+``:own-classes:`` states, which classes are drawn like the ones of the own package: ``package``, ``package-group``,
+``packages`` or ``all``. Each value includes the ones before. ``packages`` are all classes outside of the standard
+library, and ``all`` switches the distinction off. The same class with ``packages``:
+
+.. inheritance-diagram:: pyTooling.Sphinx.SphinxExtensionError
+   :parts:       1
+   :direction:   top-to-bottom
+   :own-classes: packages
+
+.. note::
+
+   The own package is told from its package group by the directory, e.g. if :mod:`pyTooling.Sphinx` is imported from its
+   source directory, and pyTooling is installed. Two packages with the same top-level name, which are installed side by
+   side, are one package.
+
+
+.. _DIR/InheritanceDiagram/Direction:
+
+Direction
+*********
+
+``:direction:`` is the direction from the base-classes to the derived classes. ``left-to-right`` is the default. A
+hierarchy with many levels is narrower with ``top-to-bottom``. ``auto`` chooses between these two: ``top-to-bottom``,
+unless the diagram is wider than a line on paper then, and narrower with ``left-to-right``.
+
+.. code-block:: ReST
+
+   .. inheritance-diagram:: pyTooling.Table.Row
+      :parts:     1
+      :direction: top-to-bottom
+
+.. inheritance-diagram:: pyTooling.Table.Row
+   :parts:     1
+   :direction: top-to-bottom
 
 
 .. _DIR/InheritanceDiagram/Names:
@@ -117,8 +206,9 @@ Two classes with the same name show as many parts as needed to distinguish them,
 A Class without Base-Classes
 ****************************
 
-If there is nothing to draw but the named class, the directive writes a line of text. It names all base-classes, also
-the ones a diagram leaves out. A template for API pages can have the directive below each class.
+If there is nothing to draw but the named class, the directive writes a line of text. By default, that's a class derived
+from :class:`object` only. The line names all base-classes, also the ones a diagram leaves out. A template for API
+pages can have the directive below each class.
 
 .. code-block:: ReST
 
@@ -151,19 +241,20 @@ Three directives show classes. Each of them answers another question:
 Replacing Sphinx' Directive
 ***************************
 
-Extension ``pyTooling.Sphinx`` replaces the directive of :mod:`sphinx.ext.inheritance_diagram`, also if :file:`conf.py`
-lists that extension. The order of the extensions doesn't matter. This setting keeps the directive of Sphinx:
+By default, :mod:`sphinx.ext.inheritance_diagram` draws the diagrams by Graphviz. This setting replaces its directive,
+also if :file:`conf.py` lists that extension. The order of the extensions doesn't matter:
 
 .. code-block:: Python
 
    # doc/conf.py
-   pyTooling_ReplaceInheritanceDiagram = False
+   pyTooling_ReplaceInheritanceDiagram = True
 
 These are the differences:
 
 * ``inheritance_graph_attrs``, ``inheritance_node_attrs`` and ``inheritance_edge_attrs`` in :file:`conf.py` are settings
   of Graphviz. They have no effect, and a warning names them. Its type is ``pyTooling.inheritance_diagram`` for
   :confval:`suppress_warnings`. ``inheritance_alias`` replaces the dotted name of a class as before.
+* Built-in base-classes are drawn, unless ``:builtins: no`` is given.
 * A class without base-classes is a line of text.
 * A private class named by the directive is drawn without option ``:private-bases:``. The base-classes of a private
   base-class are drawn, too.
@@ -184,9 +275,12 @@ directive. An option of a directive replaces the default.
 
    # doc/conf.py
    pyTooling_InheritanceDiagram = {
-     "parts":    "1",
-     "builtins": "yes"
+     "parts":       "1",
+     "direction":   "auto",
+     "own-classes": "packages"
    }
+
+It applies only, if the directive of Sphinx is replaced, which is warned about otherwise.
 
 Each option can have a default except ``:caption:``, ``:alt:``, ``:no-zoom-box:`` and ``:no-save-button:``. An unknown
 option or a wrong value ends the build.
@@ -218,17 +312,22 @@ Directive Reference
 
    .. rst:directive:option:: builtins: yes | no
 
-      Draws built-in classes except :class:`object`. Without a value, it's ``yes``. Default: ``no``.
+      Draws built-in base-classes except :class:`object`. Default: ``yes``.
 
    .. rst:directive:option:: include-subclasses: yes | no
 
       Draws the classes derived from the named ones, as far as their modules are imported. Without a value, it's
       ``yes``. Default: ``no``.
 
-   .. rst:directive:option:: direction: top-to-bottom | bottom-to-top | left-to-right | right-to-left
+   .. rst:directive:option:: own-classes: package | package-group | packages | all
 
-      The direction from the base-classes to the derived classes. By default, a diagram is drawn downwards. If it's
-      wider than a line on paper, and narrower from left to right, it's drawn from left to right.
+      The :ref:`classes drawn like the ones of the own package <DIR/InheritanceDiagram/OwnClasses>`. Default:
+      ``package``.
+
+   .. rst:directive:option:: direction: left-to-right | top-to-bottom | right-to-left | bottom-to-top | auto
+
+      The :ref:`direction <DIR/InheritanceDiagram/Direction>` from the base-classes to the derived classes. Default:
+      ``left-to-right``.
 
    .. rst:directive:option:: caption: <text>
 

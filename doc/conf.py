@@ -342,6 +342,12 @@ pyTooling_Dependency_Requirements = {
 
 
 # ==============================================================================
+# pyTooling.Sphinx - inheritance diagrams
+# ==============================================================================
+pyTooling_ReplaceInheritanceDiagram = True
+
+
+# ==============================================================================
 # pyTooling.Sphinx - external link icons
 # ==============================================================================
 pyTooling_ExternalLink_Icons = "all"

@@ -98,7 +98,8 @@ Roles and Directives
 :ref:`class-diagram <DIR/ClassDiagram>`
   |rarr| Classes as boxes like in UML, and the references between them, parsed from their source.
 :ref:`inheritance-diagram <DIR/InheritanceDiagram>`
-  |rarr| Classes with their base-classes as linked boxes. Replaces the directive of Sphinx, which needs Graphviz.
+  |rarr| Classes with their base-classes as linked boxes. On request, it replaces the directive of Sphinx, which needs
+  Graphviz.
 :ref:`dependency-table <DIR/DependencyTable>`
   |rarr| A project's dependencies with versions and licenses, from its requirements files and the package index.
 :ref:`jsonschema-graph <DIR/JSONSchemaGraph>`

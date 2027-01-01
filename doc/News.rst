@@ -15,9 +15,9 @@ Version 1.x (2026)
    .. rubric:: New Features
 
    * Directive :rst:dir:`inheritance-diagram` draws classes with their base-classes as linked boxes, without Graphviz
-     (:ref:`DIR/InheritanceDiagram`). It replaces the directive of :mod:`sphinx.ext.inheritance_diagram`, so pages and
-     templates don't change. ``pyTooling_ReplaceInheritanceDiagram = False`` in :file:`conf.py` keeps the directive of
-     Sphinx, and ``pyTooling_InheritanceDiagram`` sets the options' defaults.
+     (:ref:`DIR/InheritanceDiagram`). ``pyTooling_ReplaceInheritanceDiagram = True`` in :file:`conf.py` switches it on:
+     it replaces the directive of :mod:`sphinx.ext.inheritance_diagram`, so pages and templates don't change.
+     ``pyTooling_InheritanceDiagram`` sets the options' defaults.
    * An area of a :class:`~pyTooling.Sphinx.Node.Drawing` can be a link in HTML. An extension passes
      :class:`~pyTooling.Sphinx.Node.DrawingLink` nodes to :meth:`Drawing.FromCanvas()
      <pyTooling.Sphinx.Node.Drawing.FromCanvas>`.

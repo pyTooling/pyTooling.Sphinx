@@ -55,16 +55,16 @@ from __future__                             import annotations
 from typing                                 import ClassVar, Iterable, Optional as Nullable
 
 from pyTooling.Cartesian2D.Components.Style import StructureStyle
-from pyTooling.Cartesian2D.Drawing          import ArrowMarker, CurrentColor, Font, FontStyle, LineStyle, Marker, \
-                                                   Stroke
+from pyTooling.Cartesian2D.Drawing          import ArrowMarker, CurrentColor, Fill, Font, FontStyle, LineStyle, \
+                                                   Marker, RGBAColor, Stroke
 from pyTooling.Cartesian2D.Groups           import Canvas2D
 from pyTooling.Common                       import getFullyQualifiedName
-from pyTooling.Decorators                   import InheritDocString, export
+from pyTooling.Decorators                   import InheritDocString, export, readonly
 from pyTooling.Graph                        import Edge, Graph, Vertex
 from pyTooling.Graph.Layout                 import EdgeRoute, GraphLayout, Port, VertexPlacement
 from pyTooling.Graph.Layout.Drawing         import CanvasBuilder
 from pyTooling.Sphinx.ClassDrawing          import ClassBox
-from pyTooling.Sphinx.ClassHierarchy        import HierarchyClass
+from pyTooling.Sphinx.ClassHierarchy        import ClassOrigin, HierarchyClass, OwnClasses
 from pyTooling.Sphinx.ClassModel            import ClassKind
 from pyTooling.Sphinx.SchemaDrawing         import SCHEMA_FONT
 from pyTooling.Sphinx.StructureGraph        import ReferenceBox, StructureGraphBuilder
@@ -77,7 +77,8 @@ class HierarchyBox(ReferenceBox[HierarchyClass]):
 
 	A class, which is nothing special, has no kind. A kind, which the name ends with, isn't repeated, like ``mixin`` for
 	``NamedMixin``. The name of an abstract class is in italics. The colors are the ones of a
-	:class:`~pyTooling.Sphinx.ClassDrawing.ClassBox`; a class of another package has no color.
+	:class:`~pyTooling.Sphinx.ClassDrawing.ClassBox`, which are lighter for a class of another package. A class of
+	Python's standard library has no color.
 	"""
 
 	_KIND_SUFFIXES: ClassVar[dict[ClassKind, tuple[str, ...]]] = {
@@ -89,8 +90,19 @@ class HierarchyBox(ReferenceBox[HierarchyClass]):
 		ClassKind.Warning:         ("Warning", ),
 		ClassKind.CriticalWarning: ("CriticalWarning", )
 	}  #: Endings of a name, which state the kind of the class.
+	_LIGHT_FILLS:   ClassVar[dict[ClassKind, Fill]] = {
+		kind: Fill(RGBAColor(fill.Color.Red, fill.Color.Green, fill.Color.Blue, 0.4 * fill.Color.Alpha))
+		for kind, fill in ClassBox._HEADER_FILLS.items()
+	}  #: Color of a header, by the kind of a class of another package.
 
-	def __init__(self, hierarchyClass: HierarchyClass, parts: int = 0) -> None:
+	_origin: ClassOrigin  #: The origin, in whose style the box is drawn.
+
+	def __init__(
+		self,
+		hierarchyClass: HierarchyClass,
+		parts:          int = 0,
+		ownClasses:     OwnClasses = OwnClasses.Package
+	) -> None:
 		"""
 		Initializes the box of a class.
 
@@ -98,11 +110,16 @@ class HierarchyBox(ReferenceBox[HierarchyClass]):
 		:param parts:          Optional, number of parts of the dotted name shown, counted from its end. A negative number
 		                       is the number of parts left out at its beginning. The class' own name is always shown.
 		                       Default: ``0``, the whole name.
+		:param ownClasses:     Optional, the classes drawn like the ones of the own package. Default:
+		                       ``OwnClasses.Package``.
 		:raises ValueError:    If parameter 'hierarchyClass' is None.
 		:raises TypeError:     If parameter 'hierarchyClass' is not of type
 		                       :class:`~pyTooling.Sphinx.ClassHierarchy.HierarchyClass`.
 		:raises ValueError:    If parameter 'parts' is None.
 		:raises TypeError:     If parameter 'parts' is not of type :class:`int`.
+		:raises ValueError:    If parameter 'ownClasses' is None.
+		:raises TypeError:     If parameter 'ownClasses' is not of type
+		                       :class:`~pyTooling.Sphinx.ClassHierarchy.OwnClasses`.
 		"""
 		if hierarchyClass is None:
 			raise ValueError("Parameter 'hierarchyClass' is None.")
@@ -117,6 +134,20 @@ class HierarchyBox(ReferenceBox[HierarchyClass]):
 			ex = TypeError("Parameter 'parts' is not of type 'int'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(parts)}'.")
 			raise ex
+
+		if ownClasses is None:
+			raise ValueError("Parameter 'ownClasses' is None.")
+		elif not isinstance(ownClasses, OwnClasses):
+			ex = TypeError("Parameter 'ownClasses' is not of type 'OwnClasses'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(ownClasses)}'.")
+			raise ex
+
+		origin = ClassOrigin.OwnPackage if ownClasses.Includes(hierarchyClass.Origin) else hierarchyClass.Origin
+		if origin is ClassOrigin.StandardLibrary:
+			headerFill = None
+		else:
+			fills =      ClassBox._HEADER_FILLS if origin is ClassOrigin.OwnPackage else self._LIGHT_FILLS
+			headerFill = fills[hierarchyClass.Kind]
 
 		kind =       hierarchyClass.Kind
 		isAbstract = hierarchyClass.IsAbstract
@@ -136,14 +167,29 @@ class HierarchyBox(ReferenceBox[HierarchyClass]):
 					SCHEMA_FONT.Family, SCHEMA_FONT.Size, bold=True,
 					fontStyle=FontStyle.Italic if isAbstract else FontStyle.Upright
 				),
-				headerFill=None if hierarchyClass.IsExternal else ClassBox._HEADER_FILLS[kind],
+				headerFill=headerFill,
 				outline=None
 			)
 		)
 
+		self._origin = origin
+
+	@readonly
+	def Origin(self) -> ClassOrigin:
+		"""
+		Read-only property to access the origin, in whose style the box is drawn (:attr:`_origin`).
+
+		:returns: The origin of the class, or the own package, if it's one of the own classes.
+		"""
+		return self._origin
+
 
 @export
-def createHierarchyGraph(classes: Iterable[HierarchyClass], parts: int = 0) -> Graph:
+def createHierarchyGraph(
+	classes:    Iterable[HierarchyClass],
+	parts:      int = 0,
+	ownClasses: OwnClasses = OwnClasses.Package
+) -> Graph:
 	"""
 	Create the graph of a hierarchy: a vertex per class, and an edge from a base-class to each class derived from it.
 
@@ -153,6 +199,7 @@ def createHierarchyGraph(classes: Iterable[HierarchyClass], parts: int = 0) -> G
 	:param classes:     The classes. A base-class, which isn't one of them, isn't drawn.
 	:param parts:       Optional, number of parts of the dotted names shown, see :class:`HierarchyBox`. Default: ``0``,
 	                    the whole names.
+	:param ownClasses:  Optional, the classes drawn like the ones of the own package. Default: ``OwnClasses.Package``.
 	:returns:           The graph.
 	:raises ValueError: If parameter 'classes' is None.
 	:raises TypeError:  If parameter 'classes' is not iterable.
@@ -161,6 +208,8 @@ def createHierarchyGraph(classes: Iterable[HierarchyClass], parts: int = 0) -> G
 	                    :class:`~pyTooling.Sphinx.ClassHierarchy.HierarchyClass`.
 	:raises ValueError: If parameter 'parts' is None.
 	:raises TypeError:  If parameter 'parts' is not of type :class:`int`.
+	:raises ValueError: If parameter 'ownClasses' is None.
+	:raises TypeError:  If parameter 'ownClasses' is not of type :class:`~pyTooling.Sphinx.ClassHierarchy.OwnClasses`.
 	"""
 	if classes is None:
 		raise ValueError("Parameter 'classes' is None.")
@@ -172,7 +221,7 @@ def createHierarchyGraph(classes: Iterable[HierarchyClass], parts: int = 0) -> G
 	graph =     Graph()
 	namesakes = {}
 	for hierarchyClass in dict.fromkeys(classes):
-		box = HierarchyBox(hierarchyClass, parts)
+		box = HierarchyBox(hierarchyClass, parts, ownClasses)
 		namesakes.setdefault((box.Name, box.Description), []).append(Vertex(hierarchyClass, box, graph=graph))
 
 	for vertices in namesakes.values():
@@ -185,7 +234,7 @@ def createHierarchyGraph(classes: Iterable[HierarchyClass], parts: int = 0) -> G
 			count += 1
 
 		for vertex in vertices:
-			vertex.Value = HierarchyBox(vertex.ID, count)
+			vertex.Value = HierarchyBox(vertex.ID, count, ownClasses)
 
 	for vertex in graph.IterateVertices():
 		for baseClass in vertex.ID.BaseClasses:
@@ -201,14 +250,14 @@ class HierarchyGraphBuilder(StructureGraphBuilder):
 	Lays out a graph of :class:`HierarchyBox` objects, and draws it.
 
 	An edge has a hollow arrowhead at the base-class, as in UML. The box of a class the hierarchy was asked for has a
-	thick outline, if at most half of the classes are such ones. The box of a class of another package has a dashed
-	outline.
+	thick outline, if at most half of the classes are such ones. The box of a class has a dashed outline, if its origin is
+	a foreign package or Python's standard library.
 	"""
 
-	_CHANNEL_MARGIN:  ClassVar[float] = 14                                            #: Has room for an arrowhead.
-	_BASE_MARKER:     ClassVar[Marker] = ArrowMarker(8, 8, filled=False)              #: Arrowhead at a base-class.
-	_NAMED_STROKE:    ClassVar[Stroke] = Stroke(2, CurrentColor())                    #: Outline of a class asked for.
-	_EXTERNAL_STROKE: ClassVar[Stroke] = Stroke(1, CurrentColor(), LineStyle.Dashed)  #: Outline of an external class.
+	_CHANNEL_MARGIN: ClassVar[float] = 14                                            #: Has room for an arrowhead.
+	_BASE_MARKER:    ClassVar[Marker] = ArrowMarker(8, 8, filled=False)              #: Arrowhead at a base-class.
+	_NAMED_STROKE:   ClassVar[Stroke] = Stroke(2, CurrentColor())                    #: Outline of a class asked for.
+	_FOREIGN_STROKE: ClassVar[Stroke] = Stroke(1, CurrentColor(), LineStyle.Dashed)  #: Outline of a foreign class.
 
 	_marksNamed: bool  #: ``True``, if the outline of a class the hierarchy was asked for is thick.
 
@@ -233,8 +282,8 @@ class HierarchyGraphBuilder(StructureGraphBuilder):
 
 	@InheritDocString(CanvasBuilder)
 	def _VertexStroke(self, placement: VertexPlacement) -> Stroke:
-		hierarchyClass: HierarchyClass = placement.Vertex.ID
-		if hierarchyClass.IsNamed and self._marksNamed:
+		vertex = placement.Vertex
+		if vertex.ID.IsNamed and self._marksNamed:
 			return self._NAMED_STROKE
 
-		return self._EXTERNAL_STROKE if hierarchyClass.IsExternal else self._vertexStroke
+		return self._vertexStroke if vertex.Value.Origin <= ClassOrigin.PackageGroup else self._FOREIGN_STROKE

@@ -36,9 +36,9 @@ A Sphinx directive drawing classes with their base-classes.
    .. inheritance-diagram:: pyTooling.Table.Row
       :parts: 1
 
-The directive has the name and the options of the one in :mod:`sphinx.ext.inheritance_diagram`, and replaces it. So
-pages and templates written for that extension are drawn by pyTooling, without Graphviz.
-``pyTooling_ReplaceInheritanceDiagram = False`` in :file:`conf.py` keeps the directive of Sphinx.
+The directive has the name and the options of the one in :mod:`sphinx.ext.inheritance_diagram`.
+``pyTooling_ReplaceInheritanceDiagram = True`` in :file:`conf.py` replaces the directive of Sphinx. Then pages and
+templates written for that extension are drawn by pyTooling, without Graphviz.
 
 :mod:`pyTooling.Sphinx.ClassHierarchy` imports the classes and reads their base-classes, and
 :mod:`pyTooling.Sphinx.InheritanceDrawing` draws them. The files of the classes are dependencies of the page, so editing
@@ -49,8 +49,8 @@ Configuration value ``pyTooling_InheritanceDiagram`` sets the options' defaults 
 .. code-block:: python
 
    pyTooling_InheritanceDiagram = {
-     "parts":    "1",
-     "builtins": "yes"
+     "parts":     "1",
+     "direction": "top-to-bottom"
    }
 
 .. seealso::
@@ -59,7 +59,7 @@ Configuration value ``pyTooling_InheritanceDiagram`` sets the options' defaults 
       |rarr| The directive's options, with rendered examples.
 """
 from pathlib                             import Path
-from typing                              import Any, ClassVar, Optional as Nullable
+from typing                              import Any, ClassVar
 
 from docutils                            import nodes
 from docutils.parsers.rst                import directives
@@ -70,11 +70,12 @@ from sphinx.util.logging                 import getLogger
 
 from pyTooling.Cartesian2D               import BoundingBox2D
 from pyTooling.Cartesian2D.Groups        import Canvas2D
+from pyTooling.Common                    import StringEnum
 from pyTooling.Decorators                import export
 from pyTooling.Graph                     import Graph, Vertex
 from pyTooling.Sphinx                    import ConfigurableDirective, SphinxExtensionError, parseBoolean, strip
 from pyTooling.Sphinx.ClassDiagram       import parseNames
-from pyTooling.Sphinx.ClassHierarchy     import HierarchyClass, HierarchyReader
+from pyTooling.Sphinx.ClassHierarchy     import HierarchyClass, HierarchyReader, OwnClasses
 from pyTooling.Sphinx.ClassTree          import ClassTree
 from pyTooling.Sphinx.Drawing            import LINE_WIDTH, DiagramDirection, DrawingFormat
 from pyTooling.Sphinx.InheritanceDrawing import HierarchyGraphBuilder, createHierarchyGraph
@@ -90,11 +91,28 @@ INHERITANCE_DIAGRAM_CONFIG = "pyTooling_InheritanceDiagram"
 REPLACE_INHERITANCE_DIAGRAM_CONFIG = "pyTooling_ReplaceInheritanceDiagram"
 """
 Name of the configuration value, whether the directive of :mod:`sphinx.ext.inheritance_diagram` is replaced. Default:
-``True``.
+``False``.
 """
 
 GRAPHVIZ_CONFIGS = ("inheritance_graph_attrs", "inheritance_node_attrs", "inheritance_edge_attrs")
 """Configuration values of :mod:`sphinx.ext.inheritance_diagram` with attributes for Graphviz, which have no effect."""
+
+
+@export
+class HierarchyDirection(StringEnum):
+	"""
+	The direction from the base-classes to the derived classes, as option ``:direction:`` states it.
+
+	Each member but ``Auto`` is a member of :class:`~pyTooling.Sphinx.Drawing.DiagramDirection`, too.
+	"""
+
+	LeftToRight = "left-to-right"  #: The base-classes are at the left side.
+	TopToBottom = "top-to-bottom"  #: The base-classes are at the top.
+	RightToLeft = "right-to-left"  #: The base-classes are at the right side.
+	BottomToTop = "bottom-to-top"  #: The base-classes are at the bottom.
+	Auto =        "auto"           #: ``TopToBottom``, or ``LeftToRight`` for a wide diagram, which is narrower then.
+
+	DEFAULT =     LeftToRight      #: An option without a value has the direction of Sphinx' directive.
 
 
 @export
@@ -106,11 +124,12 @@ class InheritanceDiagram(ConfigurableDirective):
 	is looked for in the current module of the Python domain at first.
 
 	``:parts:`` is the number of parts of the dotted names shown. ``:top-classes:`` names classes, above which nothing is
-	drawn. ``:private-bases:`` adds private base-classes, ``:builtins:`` the built-in ones except :class:`object`, and
-	``:include-subclasses:`` the classes derived from the named ones.
+	drawn. ``:private-bases:`` adds private base-classes, ``:include-subclasses:`` the classes derived from the named
+	ones. ``:builtins: no`` leaves out built-in base-classes; :class:`object` is never drawn.
 
-	``:direction:`` is the :class:`~pyTooling.Sphinx.Drawing.DiagramDirection` from the base-classes to the derived ones.
-	Without it, the diagram is drawn downwards, or to the right, if that's narrower and the diagram is wider than a line.
+	``:direction:`` is the :class:`HierarchyDirection` from the base-classes to the derived ones. ``:own-classes:``
+	are the :class:`~pyTooling.Sphinx.ClassHierarchy.OwnClasses`. All others have a style for their
+	:class:`~pyTooling.Sphinx.ClassHierarchy.ClassOrigin`: lighter colors, a dashed outline, or no color.
 
 	``:caption:`` writes a caption below the drawing, ``:alt:`` is its alternative text, and ``:format:`` its
 	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`. A drawing larger than the page is in a zoom box, whose height
@@ -135,7 +154,8 @@ class InheritanceDiagram(ConfigurableDirective):
 		"builtins":           parseBoolean,
 		"include-subclasses": parseBoolean,
 		"top-classes":        parseNames,
-		"direction":          DiagramDirection.Parse,
+		"own-classes":        OwnClasses.Parse,
+		"direction":          HierarchyDirection.Parse,
 		"format":             DrawingFormat.Parse,
 		"height":             cssLength
 	}
@@ -162,7 +182,7 @@ class InheritanceDiagram(ConfigurableDirective):
 		names =   self.arguments[0].split()
 		caption = options.get("caption", None)
 		reader =  HierarchyReader(
-			options.get("builtins", False), options.get("private-bases", False), options.get("top-classes", None),
+			options.get("builtins", True), options.get("private-bases", False), options.get("top-classes", None),
 			self.config["inheritance_alias"]
 		)
 		try:
@@ -189,8 +209,8 @@ class InheritanceDiagram(ConfigurableDirective):
 		if len(classes) == 1 and caption is None:
 			return [self._DescribeBases(named[0])]
 
-		graph =  createHierarchyGraph(classes, options.get("parts", 0))
-		canvas = self._Draw(graph, options.get("direction", None))
+		graph =  createHierarchyGraph(classes, options.get("parts", 0), options.get("own-classes", OwnClasses.DEFAULT))
+		canvas = self._Draw(graph, options.get("direction", HierarchyDirection.DEFAULT))
 		drawing = Drawing.FromCanvas(
 			canvas,
 			options.get("format", DrawingFormat.DEFAULT),
@@ -210,16 +230,16 @@ class InheritanceDiagram(ConfigurableDirective):
 		return [node if caption is None else figure_wrapper(self, node, caption)]
 
 	@staticmethod
-	def _Draw(graph: Graph, direction: Nullable[DiagramDirection]) -> Canvas2D:
+	def _Draw(graph: Graph, direction: HierarchyDirection) -> Canvas2D:
 		"""
 		Draw a hierarchy.
 
 		:param graph:     The graph of the hierarchy.
-		:param direction: The direction from the base-classes to the derived ones, or ``None`` to choose it by the width.
+		:param direction: The direction from the base-classes to the derived ones.
 		:returns:         The drawing.
 		"""
-		if direction is not None:
-			return HierarchyGraphBuilder(direction.ToLayoutDirection()).Draw(graph)
+		if direction is not HierarchyDirection.Auto:
+			return HierarchyGraphBuilder(DiagramDirection(direction.value).ToLayoutDirection()).Draw(graph)
 
 		canvas = HierarchyGraphBuilder(DiagramDirection.TopToBottom.ToLayoutDirection()).Draw(graph)
 		if canvas.Size.Width > LINE_WIDTH:
@@ -294,9 +314,11 @@ class InheritanceDiagram(ConfigurableDirective):
 @export
 def replaceInheritanceDiagram(sphinx: Sphinx, config: Config) -> None:
 	"""
-	Call-back for Sphinx' ``config-inited`` event, replacing the directive of :mod:`sphinx.ext.inheritance_diagram`.
+	Call-back for Sphinx' ``config-inited`` event, replacing the directive of :mod:`sphinx.ext.inheritance_diagram`, if
+	the configuration says so.
 
-	A setting for Graphviz has no effect on the drawings, which is warned about.
+	A setting without effect is warned about: the ones for Graphviz, if the directive is replaced, else the defaults of
+	the options.
 
 	:param sphinx:                The Sphinx application.
 	:param config:                The configuration.
@@ -305,13 +327,20 @@ def replaceInheritanceDiagram(sphinx: Sphinx, config: Config) -> None:
 	"""
 	InheritanceDiagram.CheckConfiguration(config)
 	if not config[REPLACE_INHERITANCE_DIAGRAM_CONFIG]:
+		if len(config[INHERITANCE_DIAGRAM_CONFIG]) > 0:
+			getLogger(__name__).warning(
+				f"conf.py: '{INHERITANCE_DIAGRAM_CONFIG}' has no effect, as Sphinx' directive draws the inheritance diagrams. "
+				f"Set '{REPLACE_INHERITANCE_DIAGRAM_CONFIG} = True' to replace it.",
+				type="pyTooling", subtype="inheritance_diagram"
+			)
+
 		return
 
 	sphinx.add_directive(InheritanceDiagram.directiveName, InheritanceDiagram, override=True)
 	for name in GRAPHVIZ_CONFIGS:
 		if len(config[name]) > 0:
 			getLogger(__name__).warning(
-				f"conf.py: '{name}' has no effect, as Graphviz doesn't draw the inheritance diagrams. Remove it, or set "
-				f"'{REPLACE_INHERITANCE_DIAGRAM_CONFIG} = False' to use Graphviz.",
+				f"conf.py: '{name}' has no effect, as Graphviz doesn't draw the inheritance diagrams. Remove it, or "
+				f"remove '{REPLACE_INHERITANCE_DIAGRAM_CONFIG}' to use Graphviz.",
 				type="pyTooling", subtype="inheritance_diagram"
 			)

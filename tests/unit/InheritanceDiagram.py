@@ -32,11 +32,14 @@
 Unit tests for :mod:`pyTooling.Sphinx.InheritanceDiagram`: reading a hierarchy, its drawing, and the directive.
 """
 from abc                                 import ABC, abstractmethod
+from collections                         import OrderedDict
 from dataclasses                         import dataclass
 from enum                                import Enum
 from pathlib                             import Path
 from re                                  import findall, search
+from sys                                 import modules
 from typing                              import Any, Generic, TypeVar
+from unittest.mock                       import patch
 
 from sphinx.ext.inheritance_diagram      import InheritanceGraph
 
@@ -48,7 +51,7 @@ from pyTooling.Testing                   import Testcase, testsuite, testcase
 from pyTooling.Warning                   import CriticalWarning, Warning
 
 from pyTooling.Sphinx                    import SphinxExtensionError
-from pyTooling.Sphinx.ClassHierarchy     import HierarchyClass, HierarchyReader
+from pyTooling.Sphinx.ClassHierarchy     import ClassOrigin, HierarchyClass, HierarchyReader, OwnClasses
 from pyTooling.Sphinx.ClassModel         import ClassKind
 from pyTooling.Sphinx.InheritanceDrawing import HierarchyBox, HierarchyGraphBuilder, createHierarchyGraph
 
@@ -150,7 +153,10 @@ class Reader(Testcase):
 		self.assertDictEqual({"ABC": (), "Root": ("ABC", ), "Child": ("Root", )}, names(classes))
 		self.assertTupleEqual((classes[1], ), classes[2].BaseClasses)
 		self.assertListEqual([False, False, True], [hierarchyClass.IsNamed for hierarchyClass in classes])
-		self.assertListEqual([True, False, False], [hierarchyClass.IsExternal for hierarchyClass in classes])
+		self.assertListEqual(
+			[ClassOrigin.StandardLibrary, ClassOrigin.OwnPackage, ClassOrigin.OwnPackage],
+			[hierarchyClass.Origin for hierarchyClass in classes]
+		)
 		self.assertEqual(f"{MODULE}.Child", classes[2].DottedName)
 		self.assertIn(Path(__file__), reader.SourceFiles)
 
@@ -164,8 +170,7 @@ class Reader(Testcase):
 
 	@testcase("Built-in classes")
 	def Builtins(self) -> None:
-		"""Built-in classes are read on demand, except 'object'."""
-		self.assertDictEqual({"Exceptional": ()}, names(HierarchyReader().Read((Exceptional, ))))
+		"""Built-in classes are read, except 'object'. They can be left out, unlike classes of other modules."""
 		self.assertDictEqual(
 			{
 				"BaseException": (),
@@ -174,8 +179,71 @@ class Reader(Testcase):
 				"LookupError":   ("Exception", ),
 				"Exceptional":   ("ValueError", "LookupError")
 			},
-			names(HierarchyReader(builtins=True).Read((Exceptional, )))
+			names(HierarchyReader().Read((Exceptional, )))
 		)
+		self.assertDictEqual({"Exceptional": ()}, names(HierarchyReader(builtins=False).Read((Exceptional, ))))
+		self.assertDictEqual(
+			{"Enum": (), "Color": ("Enum", )}, names(HierarchyReader(builtins=False).Read((Color, )))
+		)
+
+	@testcase("Origins")
+	def Origins(self) -> None:
+		"""
+		The origin of a class is known from the top-level name of its package, and the directory it's imported from.
+
+		Reads an exception of package 'pyTooling.Sphinx', which pretends to be imported from another directory. Its
+		base-classes are in 'pyTooling.Common', Sphinx and Python.
+		"""
+		origins = {
+			"SphinxExtensionError": ClassOrigin.OwnPackage,
+			"DocumentationError":   ClassOrigin.PackageGroup,
+			"ToolingException":     ClassOrigin.PackageGroup,
+			"ExtensionError":       ClassOrigin.ForeignPackage,
+			"SphinxError":          ClassOrigin.ForeignPackage,
+			"Exception":            ClassOrigin.StandardLibrary,
+			"BaseException":        ClassOrigin.StandardLibrary
+		}
+		for file, group in (
+			("/other/pyTooling/Sphinx/__init__.py",                               ClassOrigin.PackageGroup),
+			(modules["pyTooling.Common"].__file__.replace("Common", "Sphinx"),    ClassOrigin.OwnPackage)
+		):
+			with self.subTest(file=file), patch.object(modules["pyTooling.Sphinx"], "__file__", file):
+				classes = HierarchyReader().Read((SphinxExtensionError, ))
+
+				self.assertDictEqual(
+					{name: group if origin is ClassOrigin.PackageGroup else origin for name, origin in origins.items()},
+					{hierarchyClass.Name: hierarchyClass.Origin for hierarchyClass in classes}
+				)
+
+	@testcase("Origin of a class asked for")
+	def Origins_Named(self) -> None:
+		"""A class asked for is of the own package, also one of Python. So are the modules of its package."""
+		classes = HierarchyReader().Read((OrderedDict, HierarchyClass))
+
+		self.assertDictEqual(
+			{
+				"dict":           ClassOrigin.StandardLibrary,
+				"OrderedDict":    ClassOrigin.OwnPackage,
+				"BaseMember":     ClassOrigin.OwnPackage,
+				"ClassInterface": ClassOrigin.OwnPackage,
+				"HierarchyClass": ClassOrigin.OwnPackage
+			},
+			{hierarchyClass.Name: hierarchyClass.Origin for hierarchyClass in classes}
+		)
+
+	@testcase("Own classes")
+	def Own(self) -> None:
+		"""Each value includes the origins of the values before."""
+		for ownClasses, count in (
+			(OwnClasses.Package,      1),
+			(OwnClasses.PackageGroup, 2),
+			(OwnClasses.Packages,     3),
+			(OwnClasses.All,          4)
+		):
+			with self.subTest(ownClasses=ownClasses):
+				self.assertListEqual(
+					list(ClassOrigin)[:count], [origin for origin in ClassOrigin if ownClasses.Includes(origin)]
+				)
 
 	@testcase("Top classes and aliases")
 	def TopClasses(self) -> None:
@@ -195,7 +263,8 @@ class Reader(Testcase):
 			{"ABC": (), "Root": ("ABC", ), "Child": ("Root", )}, names(HierarchyReader().Read((Root, ), derived=True))
 		)
 		self.assertDictEqual(
-			{"Meta": (), "DerivedColorMeta": ("Meta", )}, names(HierarchyReader().Read((Meta, ), derived=True))
+			{"type": (), "Meta": ("type", ), "DerivedColorMeta": ("Meta", )},
+			names(HierarchyReader().Read((Meta, ), derived=True))
 		)
 
 	@testcase("Kinds")
@@ -242,7 +311,7 @@ class Reader(Testcase):
 		"""
 		for name in ("pyTooling.Exceptions", "pyTooling.Sphinx.ClassModel", "pyTooling.Cartesian2D.Drawing", "argparse"):
 			with self.subTest(module=name):
-				reader =   HierarchyReader(privateBases=True)
+				reader =   HierarchyReader(builtins=False, privateBases=True)
 				actual =   {
 					hierarchyClass.DottedName: {base.DottedName for base in hierarchyClass.BaseClasses}
 					for hierarchyClass in reader.Read(reader.Find(name))
@@ -264,8 +333,9 @@ class Reader(Testcase):
 		self.assertTupleEqual((Child, ), reader.Find("Child", MODULE))
 		self.assertTupleEqual((Child.Root, ), reader.Find("Child.Root", MODULE))
 		self.assertTupleEqual((HierarchyClass, ), reader.Find("pyTooling.Sphinx.ClassHierarchy.HierarchyClass", MODULE))
-		self.assertTupleEqual((HierarchyClass, HierarchyReader), reader.Find("pyTooling.Sphinx.ClassHierarchy"))
-		self.assertTupleEqual((HierarchyClass, HierarchyReader), reader.Find("ClassHierarchy", "pyTooling.Sphinx"))
+		moduleClasses = (ClassOrigin, OwnClasses, HierarchyClass, HierarchyReader)
+		self.assertTupleEqual(moduleClasses, reader.Find("pyTooling.Sphinx.ClassHierarchy"))
+		self.assertTupleEqual(moduleClasses, reader.Find("ClassHierarchy", "pyTooling.Sphinx"))
 		self.assertNotIn(_Private, reader.Find(MODULE))
 		self.assertIn(_Private, HierarchyReader(privateBases=True).Find(MODULE))
 
@@ -301,6 +371,14 @@ class Reader(Testcase):
 			(
 				lambda: HierarchyReader(aliases=1), TypeError,
 				"Parameter 'aliases' is not a mapping.", "Got type 'int'."
+			),
+			(
+				lambda: OwnClasses.All.Includes(None), ValueError,
+				"Parameter 'origin' is None.", None
+			),
+			(
+				lambda: OwnClasses.All.Includes(1), TypeError,
+				"Parameter 'origin' is not of type 'ClassOrigin'.", "Got type 'int'."
 			),
 			(
 				lambda: HierarchyReader().Find(None), ValueError,
@@ -359,8 +437,16 @@ class Reader(Testcase):
 				"Parameter 'isNamed' is None.", None
 			),
 			(
-				lambda: HierarchyClass("a", isExternal=1), TypeError,
-				"Parameter 'isExternal' is not of type 'bool'.", "Got type 'int'."
+				lambda: HierarchyClass("a", isNamed=1), TypeError,
+				"Parameter 'isNamed' is not of type 'bool'.", "Got type 'int'."
+			),
+			(
+				lambda: HierarchyClass("a", origin=None), ValueError,
+				"Parameter 'origin' is None.", None
+			),
+			(
+				lambda: HierarchyClass("a", origin=1), TypeError,
+				"Parameter 'origin' is not of type 'ClassOrigin'.", "Got type 'int'."
 			)
 		):
 			with self.subTest(message=message):
@@ -381,7 +467,7 @@ class Drawing(Testcase):
 
 	def setUp(self) -> None:
 		"""Create the classes."""
-		self._base =  HierarchyClass("library.core.Base", isAbstract=True, isExternal=True)
+		self._base =  HierarchyClass("library.core.Base", isAbstract=True, origin=ClassOrigin.StandardLibrary)
 		self._mixin = HierarchyClass("example.Mixins.NamedMixin", ClassKind.Mixin)
 		self._node =  HierarchyClass("example.Node", baseClasses=(self._base, self._mixin), isNamed=True)
 
@@ -410,6 +496,38 @@ class Drawing(Testcase):
 				self.assertTupleEqual((hierarchyClass.Name, kind, description), (box.Name, box.Kind, box.Description))
 				self.assertIs(hierarchyClass, box.Type)
 				self.assertEqual(hierarchyClass is self._base, box.Style.HeaderFill is None)
+
+	@testcase("Styles of the origins")
+	def Origins(self) -> None:
+		"""
+		Each origin has a style: normal, lighter, lighter and dashed, dashed without color. Own classes are normal.
+
+		Draws a class of each origin with each value of the own classes, and checks the colors and the outlines.
+		"""
+		base =    HierarchyClass("a.Base")
+		classes = [
+			HierarchyClass(f"a.{origin.name}Mixin", ClassKind.Mixin, (base, ), origin=origin) for origin in ClassOrigin
+		]
+		styles =  [(0.35, LineStyle.Solid), (0.14, LineStyle.Solid), (0.14, LineStyle.Dashed), (None, LineStyle.Dashed)]
+		for count, ownClasses in enumerate(OwnClasses, start=1):
+			with self.subTest(ownClasses=ownClasses):
+				graph =  createHierarchyGraph((base, *classes), 1, ownClasses)
+				canvas = HierarchyGraphBuilder().Draw(graph)
+				lines =  {
+					shape.Value.ID: shape.Stroke.LineStyle for shape in canvas.Children if isinstance(shape.Value, Vertex)
+				}
+				fills =  [graph.GetVertexByID(item).Value.Style.HeaderFill for item in classes]
+
+				self.assertListEqual(
+					[styles[0]] * count + styles[count:],
+					[
+						(None if fill is None else round(fill.Color.Alpha, 2), lines[item])
+						for item, fill in zip(classes, fills)
+					]
+				)
+				for fill in fills:
+					if fill is not None:
+						self.assertTupleEqual((204, 121, 167), (fill.Color.Red, fill.Color.Green, fill.Color.Blue))
 
 	@testcase("Graph")
 	def Graph(self) -> None:
@@ -442,7 +560,7 @@ class Drawing(Testcase):
 	@testcase("Outlines and arrows")
 	def Canvas(self) -> None:
 		"""
-		The named class has a thick outline, an external one a dashed outline, and the arrows are at the base-classes.
+		The named class has a thick outline, one of Python a dashed outline, and the arrows are at the base-classes.
 
 		Draws a hierarchy to the bottom and to the right, and checks the outlines and the places of the boxes.
 		"""
@@ -472,6 +590,8 @@ class Drawing(Testcase):
 			),
 			(lambda: HierarchyBox(self._node, None),   ValueError, "Parameter 'parts' is None."),
 			(lambda: HierarchyBox(self._node, "1"),    TypeError,  "Parameter 'parts' is not of type 'int'."),
+			(lambda: HierarchyBox(self._node, 1, None), ValueError, "Parameter 'ownClasses' is None."),
+			(lambda: HierarchyBox(self._node, 1, 1),   TypeError,  "Parameter 'ownClasses' is not of type 'OwnClasses'."),
 			(lambda: createHierarchyGraph(None),       ValueError, "Parameter 'classes' is None."),
 			(lambda: createHierarchyGraph(1),          TypeError,  "Parameter 'classes' is not iterable."),
 			(lambda: createHierarchyGraph((None, )),   ValueError, "Parameter 'hierarchyClass' is None.")
@@ -501,7 +621,7 @@ class Rendering(Project):
 		self._build(
 			"Index\n#####\n\n.. py:currentmodule:: pyTooling.Table\n\n.. py:class:: RowGroup\n\n\n"
 			f".. inheritance-diagram:: {arguments}\n{options}",
-			**config
+			**{"pyTooling_ReplaceInheritanceDiagram": True, **config}
 		)
 
 		return findall(r"<text[^>]*>([^<]*)</text>", self._html("index"))
@@ -545,13 +665,13 @@ class Rendering(Project):
 		arguments = "pyTooling.Sphinx.SphinxExtensionError"
 		texts =     self._Draw(arguments, "   :parts: 1\n")
 		self.assertIn("ToolingException", texts)
-		self.assertNotIn("BaseException", texts)
+		self.assertIn("BaseException", texts)
 		self.assertNotIn("ReportExtensionError", texts)
 
-		self.assertIn("BaseException", self._Draw(arguments, "   :builtins:\n"))
-		self.assertIn("BaseException", self._Draw(arguments, pyTooling_InheritanceDiagram={"builtins": "yes"}))
-		self.assertNotIn(
-			"BaseException", self._Draw(arguments, "   :builtins: no\n", pyTooling_InheritanceDiagram={"builtins": "yes"})
+		self.assertNotIn("BaseException", self._Draw(arguments, "   :builtins: no\n"))
+		self.assertNotIn("BaseException", self._Draw(arguments, pyTooling_InheritanceDiagram={"builtins": "no"}))
+		self.assertIn(
+			"BaseException", self._Draw(arguments, "   :builtins:\n", pyTooling_InheritanceDiagram={"builtins": "no"})
 		)
 		self.assertIn("ReportExtensionError", self._Draw(arguments, "   :include-subclasses:\n"))
 
@@ -570,18 +690,52 @@ class Rendering(Project):
 
 	@testcase("Direction")
 	def Direction(self) -> None:
-		"""A diagram is drawn downwards, unless it's wide and narrower to the right, or an option states the direction."""
-		for arguments, options, isHigh in (
-			("RowGroup",             "",                              True),
-			("RowGroup",             "   :direction: left-to-right\n", False),
-			("pyTooling.Exceptions", "",                              True),
-			("pyTooling.Exceptions", "   :direction: top-to-bottom\n", False)
-		):
-			with self.subTest(arguments=arguments, options=options):
-				self._Draw(arguments, f"   :parts: 1\n{options}")
+		"""
+		A diagram is drawn to the right, unless an option or the configuration states another direction.
 
-				size = search(r'<svg[^>]*viewBox="0 0 ([\d.]+) ([\d.]+)"', self._html("index"))
-				self.assertEqual(isHigh, float(size[2]) > float(size[1]) / 2)
+		With 'auto', it's drawn downwards, unless it's wide and narrower to the right.
+		"""
+		def isHigh(arguments: str, options: str = "", **config: Any) -> bool:
+			"""
+			Nested function returning whether a diagram is higher than half of its width.
+
+			:param arguments: The names of the classes.
+			:param options:   Optional, the option lines. Default: ``""``.
+			:param config:    Configuration values.
+			:returns:         ``True``, if it's high.
+			"""
+			self._Draw(arguments, f"   :parts: 1\n{options}", **config)
+			size = search(r'<svg[^>]*viewBox="0 0 ([\d.]+) ([\d.]+)"', self._html("index"))
+			return float(size[2]) > float(size[1]) / 2
+
+		wide = "pyTooling.Exceptions"
+		self.assertFalse(isHigh("RowGroup"))
+		self.assertTrue(isHigh(wide))
+		for direction, rowGroup, exceptions in (
+			("left-to-right", False, True),
+			("top-to-bottom", True,  False),
+			("right-to-left", False, True),
+			("bottom-to-top", True,  False),
+			("auto",          True,  True)
+		):
+			with self.subTest(direction=direction):
+				self.assertEqual(rowGroup, isHigh("RowGroup", f"   :direction: {direction}\n"))
+				self.assertEqual(exceptions, isHigh(wide, pyTooling_InheritanceDiagram={"direction": direction}))
+
+	@testcase("Own classes")
+	def OwnClasses(self) -> None:
+		"""The option and the configuration state, which classes aren't drawn with a dashed outline."""
+		arguments = "pyTooling.Sphinx.SphinxExtensionError"
+		for options, config, count in (
+			("",                               {},                            4),
+			("   :own-classes: packages\n",    {},                            2),
+			("",                               {"own-classes": "all"},        0),
+			("   :own-classes: packages\n",    {"own-classes": "all"},        2)
+		):
+			with self.subTest(options=options, config=config):
+				self._Draw(arguments, options, pyTooling_InheritanceDiagram=config)
+
+				self.assertEqual(count, self._html("index").count("stroke-dasharray"))
 
 	@testcase("Class without base-classes")
 	def NoBases(self) -> None:
@@ -591,7 +745,7 @@ class Rendering(Project):
 			(f"{MODULE}.Exceptional",                    r"<p>Base-classes: .*>ValueError<.*, .*>LookupError<")
 		):
 			with self.subTest(arguments=arguments):
-				self.assertListEqual([], self._Draw(arguments))
+				self.assertListEqual([], self._Draw(arguments, "   :builtins: no\n"))
 				self.assertRegex(self._html("index"), pattern)
 
 		self.assertIn("ClassReader", self._Draw("pyTooling.Sphinx.ClassReader.ClassReader", "   :caption: Alone.\n"))
@@ -614,7 +768,8 @@ class Rendering(Project):
 	def Text(self) -> None:
 		"""A text document has a list of the classes with their base-classes, and the page depends on the source files."""
 		app = self._build(
-			"Index\n#####\n\n.. inheritance-diagram:: pyTooling.Sphinx.ClassModel.FieldMember\n", "text"
+			"Index\n#####\n\n.. inheritance-diagram:: pyTooling.Sphinx.ClassModel.FieldMember\n", "text",
+			pyTooling_ReplaceInheritanceDiagram=True
 		)
 
 		self.assertEqual(
@@ -640,17 +795,17 @@ class Replacement(Project):
 			["sphinx.ext.inheritance_diagram", "pyTooling.Sphinx"]
 		):
 			with self.subTest(extensions=extensions):
-				self._build(self._DOCUMENT, conf=f"extensions = {extensions}\n")
+				self._build(
+					self._DOCUMENT, conf=f"extensions = {extensions}\n", pyTooling_ReplaceInheritanceDiagram=True
+				)
 
 				self.assertListEqual([], self._warningLines())
 				self.assertIn("pytooling-drawing", self._html("index"))
 
 	@testcase("Keeping Sphinx' directive")
 	def Keep(self) -> None:
-		"""A configuration value keeps Sphinx' directive, whose node holds its graph. The text of it is empty."""
-		self._build(
-			self._DOCUMENT, "text", pyTooling_ReplaceInheritanceDiagram=False, inheritance_node_attrs={"color": "red"}
-		)
+		"""By default, Sphinx' directive isn't replaced. The text of it is empty."""
+		self._build(self._DOCUMENT, "text", inheritance_node_attrs={"color": "red"})
 
 		self.assertListEqual([], self._warningLines())
 		self.assertEqual("Index\n*****\n", (self._path / "build" / "text" / "index.txt").read_text(encoding="utf-8"))
@@ -658,13 +813,28 @@ class Replacement(Project):
 	@testcase("Settings of Graphviz")
 	def GraphvizSettings(self) -> None:
 		"""A setting for Graphviz is warned about."""
-		self._build(self._DOCUMENT, inheritance_node_attrs={"color": "red"})
+		self._build(
+			self._DOCUMENT, pyTooling_ReplaceInheritanceDiagram=True, inheritance_node_attrs={"color": "red"}
+		)
 
 		self.assertListEqual(
 			[
 				"WARNING: conf.py: 'inheritance_node_attrs' has no effect, as Graphviz doesn't draw the inheritance diagrams. "
-				"Remove it, or set 'pyTooling_ReplaceInheritanceDiagram = False' to use Graphviz. "
+				"Remove it, or remove 'pyTooling_ReplaceInheritanceDiagram' to use Graphviz. "
 				"[pyTooling.inheritance_diagram]"
+			],
+			self._warningLines()
+		)
+
+	@testcase("Defaults without the directive")
+	def UnusedDefaults(self) -> None:
+		"""Defaults of the options are warned about, if the directive isn't replaced."""
+		self._build(self._DOCUMENT, "text", pyTooling_InheritanceDiagram={"parts": "1"})
+
+		self.assertListEqual(
+			[
+				"WARNING: conf.py: 'pyTooling_InheritanceDiagram' has no effect, as Sphinx' directive draws the inheritance "
+				"diagrams. Set 'pyTooling_ReplaceInheritanceDiagram = True' to replace it. [pyTooling.inheritance_diagram]"
 			],
 			self._warningLines()
 		)
