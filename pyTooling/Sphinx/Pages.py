@@ -131,9 +131,11 @@ class GeneratedPages(Generic[EntityType], metaclass=ExtendedType, slots=True):
 		An object whose qualified name is already taken by another of the same kind gets no page; this is logged as a
 		warning.
 
-		:param pagesID:  Identifier of the pages, e.g. a report's identifier.
+		For the pages of a report, the identifier is the report's one, and the source is the report file.
+
+		:param pagesID:  Identifier of the pages.
 		:param prefix:   Document name the pages are generated below.
-		:param source:   The file Sphinx regards as the pages' source, e.g. the report file.
+		:param source:   The file Sphinx regards as the pages' source.
 		:param topLevel: The top-level objects as ``(role name, object)`` pairs, in the order of their pages.
 		"""
 		self._pagesID =   pagesID
@@ -218,8 +220,10 @@ class GeneratedPages(Generic[EntityType], metaclass=ExtendedType, slots=True):
 		"""
 		Check if a model has pages.
 
-		:param pagesID: Identifier of the pages, e.g. a report's identifier.
-		:returns:       ``True``, if the model was declared with pages, e.g. a report with the key ``pages``.
+		A report has pages, if its configuration has the key ``pages``.
+
+		:param pagesID: Identifier of the pages.
+		:returns:       ``True``, if the model was declared with pages.
 		"""
 		return pagesID in cls._pages
 
@@ -228,7 +232,7 @@ class GeneratedPages(Generic[EntityType], metaclass=ExtendedType, slots=True):
 		"""
 		Return the pages of a model.
 
-		:param pagesID:   Identifier of the pages, e.g. a report's identifier.
+		:param pagesID:   Identifier of the pages.
 		:returns:         The model's pages.
 		:raises KeyError: If the model has no pages.
 		"""
@@ -279,7 +283,9 @@ class GeneratedPages(Generic[EntityType], metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to access the pages' identifier (:attr:`_pagesID`).
 
-		:returns: The identifier of the pages, e.g. a report's identifier.
+		For the pages of a report, it's the report's identifier.
+
+		:returns: The identifier of the pages.
 		"""
 		return self._pagesID
 
@@ -753,7 +759,7 @@ class ReportPages(GeneratedPages[EntityType]):
 		"""
 		Create a reference to an object's page, showing its name or a text.
 
-		:param roleName: The role referring to the object, e.g. ``tc`` for a testcase.
+		:param roleName: Name of the role referring to the object.
 		:param entry:    The object.
 		:param docname:  Name of the document holding the reference.
 		:param text:     Optional, the text shown instead of the object's name. Default: ``None``.
@@ -816,7 +822,7 @@ class ReportPages(GeneratedPages[EntityType]):
 
 		:param domain:   Domain ``report``.
 		:param docName:  Name of the page's document.
-		:param roleName: The role referring to the object, e.g. ``tc`` for a testcase.
+		:param roleName: Name of the role referring to the object.
 		:param entity:   The object.
 		"""
 		domain.AddEntry(roleName, self._entries[id(entity)])  # type: ignore[attr-defined]

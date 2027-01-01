@@ -284,7 +284,7 @@ class Canvas(BaseDirective):
 		:param message: What went wrong, in one sentence.
 		:param source:  The file, which the mistake is reported in: the document, or the file of ``:file:``.
 		:param line:    The line in the file, which the mistake is reported at.
-		:param notes:   Lines logged below the message, e.g. the notes of the exception that was caught.
+		:param notes:   Lines logged below the message.
 		:returns:       A container holding the message, as the list a directive's ``run`` returns.
 		"""
 		paragraph =        nodes.paragraph(text=message)

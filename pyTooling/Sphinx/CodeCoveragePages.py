@@ -269,8 +269,10 @@ class CodeCoverageReportPages(ReportPages["BaseWithPath"]):
 		"""
 		Return the name a directory or file is shown with; a compacted directory's includes its parents' names.
 
+		A file is shown as ``Counter.vhdl``, a compacted directory as ``pyTooling/Sphinx``.
+
 		:param entity: The directory or file.
-		:returns:      The name, e.g. ``Counter.vhdl`` or ``pyTooling/Sphinx``.
+		:returns:      The name.
 		"""
 		return compactedName(entity)
 
@@ -422,8 +424,10 @@ class CodeCoverageReportPages(ReportPages["BaseWithPath"]):
 		"""
 		Return a file's lines, which never ran, as ranges of consecutive executable lines, as coverage.py writes them.
 
+		Line 8 and lines 14 to 17 are written as ``8, 14-17``.
+
 		:param file: The source file.
-		:returns:    The ranges, e.g. ``8, 14-17``; empty if every executable line ran.
+		:returns:    The ranges; empty if every executable line ran.
 		"""
 		ranges: list[str] = []
 		start = end = None

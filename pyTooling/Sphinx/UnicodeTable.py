@@ -192,8 +192,9 @@ class CodePoint(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the code point's general category, as :mod:`unicodedata` knows it.
 
-		:returns: The general category's abbreviation, e.g. ``Lu`` for an uppercase letter or ``Cn`` for an unassigned
-		          code point.
+		An uppercase letter has category ``Lu``, an unassigned code point has ``Cn``.
+
+		:returns: The general category's abbreviation.
 		"""
 		return category(self._character)
 
@@ -277,7 +278,9 @@ class CodePoint(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the code point in the standard's notation: ``U+<hex>`` with at least four digits.
 
-		:returns: The code point, e.g. ``U+2699``.
+		The gear ``⚙`` is written as ``U+2699``.
+
+		:returns: The code point.
 		"""
 		return f"U+{self._value:04X}"
 
@@ -285,7 +288,7 @@ class CodePoint(metaclass=ExtendedType, slots=True):
 		"""
 		Return the code point's character.
 
-		:returns: The character, e.g. ``⚙``.
+		:returns: The character.
 		"""
 		return self._character
 
@@ -293,7 +296,9 @@ class CodePoint(metaclass=ExtendedType, slots=True):
 		"""
 		Return a representation of the code point for debugging.
 
-		:returns: The code point and its name, e.g. ``<CodePoint U+2699 GEAR>``.
+		It's written as ``<CodePoint U+2699 GEAR>``.
+
+		:returns: The code point and its name.
 		"""
 		return f"<CodePoint {self.Notation} {self.Name}>"
 
@@ -365,9 +370,9 @@ class UnicodeEntry(NamedTuple):
 
 		Variation selectors and the zero width joiner select how the characters are drawn and aren't named, unless the
 		icon consists of nothing else: ``U+2699 U+FE0F`` is named ``GEAR``. A character without a name contributes its
-		label - see :attr:`CodePoint.Name`.
+		label - see :attr:`CodePoint.Name`. An icon of two named characters is named ``MAN + PERSONAL COMPUTER``.
 
-		:returns: The name, e.g. ``GEAR`` or ``MAN + PERSONAL COMPUTER``.
+		:returns: The name.
 		"""
 		codePoints = self.CodePoints
 		named = [codePoint for codePoint in codePoints if not codePoint.IsSelector]
@@ -378,7 +383,9 @@ class UnicodeEntry(NamedTuple):
 		"""
 		Read-only property to return the icon's code points, as the icon options of the ``tree`` directive take them.
 
-		:returns: The code points ``U+<hex>`` with at least four digits, separated by spaces, e.g. ``U+2699 U+FE0F``.
+		The colored gear is written as ``U+2699 U+FE0F``.
+
+		:returns: The code points ``U+<hex>`` with at least four digits, separated by spaces.
 		"""
 		return " ".join(codePoint.Notation for codePoint in self.CodePoints)
 

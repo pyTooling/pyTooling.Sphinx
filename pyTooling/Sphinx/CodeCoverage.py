@@ -146,8 +146,10 @@ def compactedName(entity: BaseWithPath) -> str:
 	Return the name a directory or file is shown with: a directory's name is joined with those of the parent
 	directories it was compacted with by :func:`compactDirectory`.
 
+	A directory ``Sphinx`` compacted with its parent is shown as ``pyTooling/Sphinx``.
+
 	:param entity: The directory or file.
-	:returns:      The name, e.g. ``pyTooling/Sphinx``.
+	:returns:      The name.
 	"""
 	names = [entity._name]
 	parent = entity._parent
@@ -910,8 +912,10 @@ class FileCoverage(CodeCoverageBase):
 		"""
 		Find a file of a report by its path.
 
+		The path is written as in the report, e.g. ``src/Counter.vhdl``.
+
 		:param coverage:              The report's root directory.
-		:param path:                  The file's path in the report, e.g. ``src/Counter.vhdl``.
+		:param path:                  The file's path in the report.
 		:returns:                     The file.
 		:raises ReportExtensionError: If the report has no such file.
 		"""

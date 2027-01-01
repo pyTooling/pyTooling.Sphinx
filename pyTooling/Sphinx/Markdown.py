@@ -752,10 +752,12 @@ class MarkdownSubset(metaclass=ExtendedType, slots=True):
 		"""
 		Convert a text of the Markdown subset into paragraphs and bullet lists.
 
+		A warning starts with the subject, e.g. ``Package 'colorama', note 'Finding'``. A location is written like
+		``index.rst:12``.
+
 		:param markdown:    The text.
-		:param subject:     What the text belongs to, which a warning starts with, e.g. ``Package 'colorama', note
-		                    'Finding'``.
-		:param location:    Optional, location the warnings are reported at, e.g. ``index.rst:12``. Default: ``None``.
+		:param subject:     What the text belongs to, which a warning starts with.
+		:param location:    Optional, location the warnings are reported at. Default: ``None``.
 		:returns:           The paragraphs and bullet lists; none for an empty text.
 		:raises ValueError: If parameter ``markdown`` is ``None``.
 		:raises TypeError:  If parameter ``markdown`` isn't of type :class:`str`.

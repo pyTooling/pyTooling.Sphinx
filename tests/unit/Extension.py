@@ -102,8 +102,7 @@ class Project(Testcase):
 		:param builder:          Optional, name of the builder. Default: ``"html"``.
 		:param documents:        Optional, more documents, keyed by name; ``index`` lists them in a hidden toctree.
 		:param parallel:         Optional, number of processes reading in parallel; ``0`` reads serially.
-		:param conf:             Optional, Python code appended to :file:`conf.py`, e.g. a directive of the test. Default:
-		                         ``""``.
+		:param conf:             Optional, Python code appended to :file:`conf.py`. Default: ``""``.
 		:param freshEnvironment: Optional, ``False`` reads only the documents changed since the last build of the
 		                         testcase. Default: ``True``.
 		:param config:           Configuration values overriding the defaults.

@@ -282,12 +282,14 @@ class HierarchyReader(metaclass=ExtendedType, slots=True):
 		"""
 		Initializes a reader.
 
+		Parameter ``aliases`` is needed, e.g. if a class is documented in the package importing it.
+
 		:param builtins:     Optional, ``True``, if built-in classes are read, except :class:`object`. Default: ``True``.
 		:param privateBases: Optional, ``True``, if private base-classes are read. Default: ``False``.
 		:param topClasses:   Optional, names of classes with their modules, whose base-classes aren't read. Default:
 		                     ``None``, every hierarchy is read up to its roots.
-		:param aliases:      Optional, the names with a module replacing the ones of classes, e.g. if a class is documented
-		                     in the package importing it. Default: ``None``, no aliases.
+		:param aliases:      Optional, the names with a module replacing the ones of classes. Default: ``None``, no
+		                     aliases.
 		:raises ValueError:  If parameter 'builtins' is None.
 		:raises TypeError:   If parameter 'builtins' is not of type :class:`bool`.
 		:raises ValueError:  If parameter 'privateBases' is None.

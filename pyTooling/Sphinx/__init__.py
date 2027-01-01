@@ -329,7 +329,9 @@ class ReportsPackageMissingError(ReportExtensionError):
 		"""
 		Initialize the exception with what was attempted and the packages it needs.
 
-		:param task:     What needs the packages, e.g. ``Reading a unit test report``.
+		The message starts with the task, e.g. ``Reading a unit test report needs 'pyEDAA.Reports'``.
+
+		:param task:     What needs the packages.
 		:param packages: Optional, the packages needed, quoted. Default: ``'pyEDAA.Reports'``.
 		"""
 		super().__init__(f"{task} needs {packages}, which isn't installed.")
@@ -802,7 +804,9 @@ class ReportEntry(NamedTuple):
 		"""
 		Read-only property to return the qualified name: the names of :attr:`path` joined by :attr:`separator`.
 
-		:returns: The qualified name, e.g. ``pytest.tests.unit.Arithmetic.Addition.test_Positive``.
+		A testcase of pytest is named ``pytest.tests.unit.Arithmetic.Addition.test_Positive``.
+
+		:returns: The qualified name.
 		"""
 		return self.separator.join(self.path)
 
@@ -859,7 +863,7 @@ class ReportRole(XRefRole):
 		Initializes a role of domain ``report``, or of a domain derived from :class:`ReportDomain`.
 
 		:param domain:      Optional, name of the domain resolving the role's references. Default: ``"report"``.
-		:param kwargs:      The parameters of :class:`~sphinx.roles.XRefRole`, e.g. ``innernodeclass``.
+		:param kwargs:      The parameters of :class:`~sphinx.roles.XRefRole`.
 		:raises ValueError: If parameter 'domain' is None.
 		:raises TypeError:  If parameter 'domain' is not of type :class:`str`.
 		"""
@@ -932,7 +936,7 @@ class ReportDomain(Domain):
 		"""
 		Register an object, which has a generated page.
 
-		:param roleName: The role referring to the object, e.g. ``tc`` for a testcase.
+		:param roleName: Name of the role referring to the object.
 		:param entry:    The object.
 		"""
 		self.data[roleName].setdefault(entry.reportID, {})[entry.QualifiedName] = entry
@@ -946,7 +950,7 @@ class ReportDomain(Domain):
 		parametrized testcase's name may contain a colon. A name is a qualified name or a suffix of one (see
 		:meth:`ReportEntry.Matches`); an exact qualified name wins over suffixes.
 
-		:param roleName: The role referring to the object, e.g. ``tc`` for a testcase.
+		:param roleName: Name of the role referring to the object.
 		:param target:   The reference's target.
 		:returns:        The matching entries: none, one, or several if the name is ambiguous.
 		"""
@@ -1012,7 +1016,7 @@ class ReportDomain(Domain):
 		:param env:         The build environment.
 		:param fromdocname: Name of the document holding the reference.
 		:param builder:     The builder writing the documents.
-		:param typ:         The role's name, e.g. ``tc``.
+		:param typ:         The role's name.
 		:param target:      The object referred to.
 		:param node:        The reference.
 		:param contnode:    The reference's text.
