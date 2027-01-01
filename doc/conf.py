@@ -373,3 +373,19 @@ pyTooling_ClassReference_Packages = {
 		}
 	}
 }
+
+
+# ==============================================================================
+# References in doc-strings and signatures inherited from docutils
+# ==============================================================================
+def _qualifyDocutilsElement(app, doctree):
+	"""docutils' annotations name 'Element' without module, which Sphinx finds as 'TypeKind.Element'."""
+	from sphinx.addnodes import pending_xref
+
+	for reference in doctree.findall(pending_xref):
+		if reference.get("refdomain") == "py" and reference["reftarget"] == "Element":
+			reference["reftarget"] = "docutils.nodes.Element"
+
+
+def setup(app):
+	app.connect("doctree-read", _qualifyDocutilsElement)

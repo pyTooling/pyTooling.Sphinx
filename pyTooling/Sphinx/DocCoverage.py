@@ -553,7 +553,7 @@ class DocCoverage(DocCoverageBase):
 
 	has_content =        False                                    #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                        #: Number of required directive arguments.
-	optional_arguments = DocCoverageBase.optional_arguments + 3  #: Number of optional arguments.
+	optional_arguments = DocCoverageBase.optional_arguments + 3   #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = DocCoverageBase.option_spec | {  # type: ignore[misc]
 		"legend":      legendAboveOrBelow,
@@ -762,7 +762,7 @@ class DocCoverageLegend(DocCoverageBase):
 
 	has_content =        False                                    #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                        #: Number of required directive arguments.
-	optional_arguments = DocCoverageBase.optional_arguments + 1  #: Number of optional arguments.
+	optional_arguments = DocCoverageBase.optional_arguments + 1   #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = DocCoverageBase.option_spec | {  # type: ignore[misc]
 		"style": LegendStyle.Parse

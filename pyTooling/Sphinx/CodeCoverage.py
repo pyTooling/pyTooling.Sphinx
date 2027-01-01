@@ -539,7 +539,7 @@ class CodeCoverage(CodeCoverageBase):
 
 	has_content =        False                                     #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                         #: Number of required directive arguments.
-	optional_arguments = CodeCoverageBase.optional_arguments + 4  #: Number of optional arguments.
+	optional_arguments = CodeCoverageBase.optional_arguments + 4   #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = CodeCoverageBase.option_spec | {  # type: ignore[misc]
 		"no-branch-coverage": flag,
@@ -756,7 +756,7 @@ class CodeCoverageLegend(CodeCoverageBase):
 
 	has_content =        False                                     #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                         #: Number of required directive arguments.
-	optional_arguments = CodeCoverageBase.optional_arguments + 1  #: Number of optional arguments.
+	optional_arguments = CodeCoverageBase.optional_arguments + 1   #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = CodeCoverageBase.option_spec | {  # type: ignore[misc]
 		"style": LegendStyle.Parse

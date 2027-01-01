@@ -50,7 +50,7 @@ from pyTooling.Sphinx.Node            import CoverageScale
 from pyTooling.Sphinx.Tree            import RemoveTreeLegends
 from pyTooling.Sphinx.UnicodeTable    import RemoveUnicodeGlyphs
 from pyTooling.Sphinx.Unittest        import UnittestSummary
-from pyTooling.Sphinx.Workaround      import FixLatexTableWidths
+from pyTooling.Sphinx.Workaround      import FixLatexTableWidths, FixTextTables
 from pyTooling.Testing                import Testcase, testsuite, testcase
 
 from tests.unit.Extension             import Project
@@ -149,8 +149,8 @@ class Registration(ReportProject):
 		)
 		self.assertEqual(
 			[
-				ReplaceDrawings, PutDrawingsOnLandscapePages, FixLatexTableWidths, RemoveTreeLegends,
-				ReplaceFoldedDependencies, ReplaceOverrideNotes, RemoveUnicodeGlyphs, RasterizeShieldsBadges,
+				ReplaceDrawings, PutDrawingsOnLandscapePages, FixLatexTableWidths, FixTextTables,
+				RemoveTreeLegends, ReplaceFoldedDependencies, ReplaceOverrideNotes, RemoveUnicodeGlyphs, RasterizeShieldsBadges,
 				MarkExternalLinks, MarkIntersphinxLinks, MarkDownloadLinks, AddDownloadSizes
 			],
 			[call.args[0] for call in app.add_post_transform.call_args_list]

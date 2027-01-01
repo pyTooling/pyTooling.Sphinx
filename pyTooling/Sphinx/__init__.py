@@ -1228,7 +1228,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	from pyTooling.Sphinx.UnicodeTable       import RemoveUnicodeGlyphs, UnicodeTable
 	from pyTooling.Sphinx.Unittest           import CONFIG_PREFIX as UNITTEST_PREFIX, UnittestSummary
 	from pyTooling.Sphinx.UnittestPages      import UnittestReportPages
-	from pyTooling.Sphinx.Workaround         import FixLatexTableWidths
+	from pyTooling.Sphinx.Workaround         import FixLatexTableWidths, FixTextTables
 	from pyTooling.Sphinx.XMLSchemaGraph     import XMLSchemaGraph
 	from pyTooling.Sphinx.ZoomBox            import ZoomBox
 
@@ -1290,6 +1290,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		ReplaceDrawings,
 		PutDrawingsOnLandscapePages,
 		FixLatexTableWidths,
+		FixTextTables,
 		RemoveTreeLegends,
 		ReplaceFoldedDependencies,
 		ReplaceOverrideNotes,
