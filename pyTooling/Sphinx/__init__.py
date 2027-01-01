@@ -136,6 +136,7 @@ __issue_tracker_url__ = "https://GitHub.com/pyTooling/pyTooling.Sphinx/issues"
 from hashlib                 import md5
 from pathlib                 import Path
 from re                      import MULTILINE, compile as re_compile, match as re_match
+from traceback               import format_exception, format_tb
 from typing                  import Any, ClassVar, Iterable, Iterator, NamedTuple, Optional as Nullable
 
 from docutils                import nodes
@@ -602,7 +603,15 @@ class BaseDirective(ObjectDescription[str]):
 
 		if exception.__cause__ is not None:
 			logger.error(f"    {getTypeName(exception.__cause__)}: {exception.__cause__}")
-		logger.exception(exception)
+
+		# the traceback as text: an exception's traceback can't be sent from a process reading documents in parallel
+		try:
+			lines = format_exception(exception)
+		except ImportError:
+			# Python 3.15 describes a ModuleNotFoundError by searching the missing module's package, which may fail, too
+			lines = format_tb(exception.__traceback__)
+
+		logger.error(f"{exception}\n{''.join(lines).rstrip()}")
 
 		container += nodes.paragraph(text=message)
 

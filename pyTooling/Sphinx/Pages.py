@@ -318,6 +318,8 @@ class GeneratedPages(Generic[EntityType], metaclass=ExtendedType, slots=True):
 		"""
 		env = sphinxApplication.env
 		domain = env.domains[self._DOMAIN]
+		# Sphinx copies the current document per written page, and a page's one refers to the whole environment
+		currentDocument = env.current_document
 
 		self.Register(env)
 		for docName, (roleName, entity) in self._documents.items():
@@ -331,7 +333,7 @@ class GeneratedPages(Generic[EntityType], metaclass=ExtendedType, slots=True):
 				self._Fill(sphinxApplication, document, docName, roleName, entity)
 				sphinxApplication.events.emit("doctree-read", document)
 			finally:
-				env.prepare_settings("")
+				env.current_document = currentDocument
 				env.ref_context.clear()
 
 			pageEntry = env.tocs[docName][0]
