@@ -59,7 +59,7 @@ sphinx-copybutton
 =================
 
 Source: :gh:`sphinx-copybutton <executablebooks/sphinx-copybutton>`, on PyPI as :pypi:`sphinx-copybutton` (last release
-2023).
+2023). Version 0.5.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -75,6 +75,7 @@ Source: :gh:`sphinx-copybutton <executablebooks/sphinx-copybutton>`, on PyPI as 
 .. rubric:: Advantages
 
 * The labels are translated into six further languages.
-* The prompts are configurable, e.g. as a regular expression. So a session is recognized in a block of any language,
-  not only in ``console`` and ``pycon``.
+* The prompts are configurable, e.g. as a regular expression. So a session is recognized in a block of any language, not
+  only in ``console`` and ``pycon``.
+* If it's configured, a here document in a session is copied, too.
 * A CSS selector chooses the blocks, which get a button.

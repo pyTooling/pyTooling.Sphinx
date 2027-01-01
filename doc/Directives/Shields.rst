@@ -272,18 +272,22 @@ sphinx-toolbox
 ==============
 
 Source: extension ``sphinx_toolbox.shields`` of :gh:`sphinx-toolbox <sphinx-toolbox/sphinx-toolbox>`, on PyPI as
-:pypi:`sphinx-toolbox`.
+:pypi:`sphinx-toolbox`. Version 4.4.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* Every badge is a directive of its own - ``pypi-shield``, ``github-shield``, ``actions-shield`` and others - so the
-  project's coordinates are repeated per badge, and the rows are laid out by hand.
+* Every badge is a directive of its own - ``pypi-shield``, ``github-shield``, ``actions-shield`` and others. So several
+  badges in a row need a substitution each.
+* It writes SVG images only, which a PDF can't embed without a converter.
 
 .. rubric:: Standoff
 
 * Both show badges of `shields.io <https://shields.io>`__, which are links to the service.
+* The GitHub repository is stated once: in :file:`conf.py`, or as an option of ``shields``.
 
 .. rubric:: Advantages
 
 * Badges of services ``shields`` doesn't know, e.g. Read the Docs, Coveralls, CodeFactor and pre-commit.
+* More badges of GitHub and PyPI, e.g. the number of contributors or downloads.
+* As substitution, a badge can be used within a text. Its size can be changed.
 * It is one extension of a larger collection.

@@ -76,7 +76,8 @@ Competing Solutions
 sphinx.ext.autodoc and autosummary
 ==================================
 
-Source: :mod:`sphinx.ext.autodoc` and :mod:`sphinx.ext.autosummary`, which are part of Sphinx.
+Source: :mod:`sphinx.ext.autodoc` and :mod:`sphinx.ext.autosummary`, which are part of Sphinx. Sphinx 9.2, compared in
+January 2027.
 
 .. rubric:: Disadvantages
 
@@ -98,7 +99,8 @@ Source: :mod:`sphinx.ext.autodoc` and :mod:`sphinx.ext.autosummary`, which are p
 sphinx-autoapi
 ==============
 
-Source: :pypi:`sphinx-autoapi` of :gh:`Read the Docs <readthedocs/sphinx-autoapi>`.
+Source: :pypi:`sphinx-autoapi` of :gh:`Read the Docs <readthedocs/sphinx-autoapi>`. Version 3.9.0, compared in January
+2027.
 
 .. rubric:: Disadvantages
 
@@ -111,3 +113,4 @@ Source: :pypi:`sphinx-autoapi` of :gh:`Read the Docs <readthedocs/sphinx-autoapi
 .. rubric:: Advantages
 
 * Complete API documentation of modules, classes and functions, cross-referenced, not just one class' interface.
+* It creates the pages by itself, without a directive per class.

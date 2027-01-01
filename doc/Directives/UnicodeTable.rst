@@ -188,7 +188,7 @@ Competing Solutions
 sphinxemoji
 ===========
 
-Source: :gh:`sphinxemoji <sphinx-contrib/emojicodes>`.
+Source: :gh:`sphinxemoji <sphinx-contrib/emojicodes>`. Version 0.3.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -201,3 +201,4 @@ Source: :gh:`sphinxemoji <sphinx-contrib/emojicodes>`.
 .. rubric:: Advantages
 
 * An emoji is written by its name as a substitution, e.g. ``|:package:|``, in any text.
+* A setting replaces the characters by pictures of Twemoji, which look the same in each browser.

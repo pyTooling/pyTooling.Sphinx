@@ -297,7 +297,7 @@ sphinx.ext.inheritance_diagram
 ==============================
 
 Source: :mod:`sphinx.ext.inheritance_diagram`, which is part of Sphinx, and draws the diagrams by `Graphviz
-<https://graphviz.org/>`__.
+<https://graphviz.org/>`__. Sphinx 9.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -313,8 +313,10 @@ Source: :mod:`sphinx.ext.inheritance_diagram`, which is part of Sphinx, and draw
 
 .. rubric:: Standoff
 
-* Names, options and the classes found are the same. So a page or template works with both.
-* Both link a box to the description of its class.
+* Names and options are the same. So a page or template works with both. The classes drawn differ in a :ref:`few cases
+  <DIR/InheritanceDiagram/Replacement>`.
+* Both link a box to the description of its class, and show the first line of its doc-string, while the mouse is above
+  it.
 * Drawing takes about the same time. 789 diagrams of pyTooling took 8.3 s with Graphviz and 5.0 s with
   pyTooling.Sphinx, 623 diagrams of pyVHDLModel took 6.5 s and 6.7 s.
 
@@ -322,6 +324,7 @@ Source: :mod:`sphinx.ext.inheritance_diagram`, which is part of Sphinx, and draw
 
 * It's part of Sphinx, and needs no other Python package.
 * Graphviz has many attributes for shapes, colors and the layout, which can be set in :file:`conf.py`.
+* Texinfo has a diagram, too. ``inheritance-diagram`` of pyTooling.Sphinx writes a list there.
 
 
 .. _DIR/InheritanceDiagram/Competitors/mermaid:
@@ -329,11 +332,15 @@ Source: :mod:`sphinx.ext.inheritance_diagram`, which is part of Sphinx, and draw
 sphinxcontrib-mermaid
 =====================
 
-Source: directive ``autoclasstree`` of :gh:`sphinxcontrib-mermaid <mgaitan/sphinxcontrib-mermaid>`.
+Source: directive ``autoclasstree`` of :gh:`sphinxcontrib-mermaid <mgaitan/sphinxcontrib-mermaid>`. Version 2.1.1,
+compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* The diagram is drawn by Mermaid in the reader's browser.
+* By default, the diagram is drawn by Mermaid in the reader's browser. Drawing it, while the documentation is built,
+  needs the program :program:`mmdc` of Node.js, as does LaTeX.
+* The boxes aren't links.
+* A box has no module name, and two classes with the same name are one box.
 
 .. rubric:: Standoff
 
@@ -341,7 +348,9 @@ Source: directive ``autoclasstree`` of :gh:`sphinxcontrib-mermaid <mgaitan/sphin
 
 .. rubric:: Advantages
 
-* We found none. If one is missing, please :gh:`open an issue <pyTooling/pyTooling.Sphinx/issues>`.
+* Option ``:namespace:`` leaves out the base-classes of other packages.
+* Without option ``:full:``, it draws only the direct base-classes, so a diagram stays small.
+* Mermaid has many themes and settings for colors and the layout, for a project or a single diagram.
 
 
 .. _DIR/InheritanceDiagram/Competitors/pyreverse:
@@ -349,12 +358,14 @@ Source: directive ``autoclasstree`` of :gh:`sphinxcontrib-mermaid <mgaitan/sphin
 pyreverse
 =========
 
-Source: program ``pyreverse`` of :gh:`pylint <pylint-dev/pylint>`.
+Source: program ``pyreverse`` of :gh:`pylint <pylint-dev/pylint>`. Version 4.2.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
   outdated.
+* It needs a further program: Graphviz or PlantUML, or Mermaid in the reader's browser.
+* The boxes aren't links.
 
 .. rubric:: Standoff
 
@@ -363,6 +374,7 @@ Source: program ``pyreverse`` of :gh:`pylint <pylint-dev/pylint>`.
 .. rubric:: Advantages
 
 * It draws the inheritance of a whole package. ``inheritance-diagram`` draws the one of modules and classes.
+* It parses the source instead of importing it.
 
 
 .. _DIR/InheritanceDiagram/Reference:

@@ -249,7 +249,8 @@ Competing Solutions
 Roles and Directives of Sphinx
 ==============================
 
-Source: the role :rst:role:`abbr` and the directive :rst:dir:`glossary`, which are part of Sphinx.
+Source: the role :rst:role:`abbr` and the directive :rst:dir:`glossary`, which are part of Sphinx. Sphinx 9.2, compared
+in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -264,6 +265,9 @@ Source: the role :rst:role:`abbr` and the directive :rst:dir:`glossary`, which a
 .. rubric:: Advantages
 
 * No extension is needed.
+* In LaTeX, :rst:role:`abbr` writes the long form behind the short form at its first use. So a printed document explains
+  the abbreviation, where it's needed.
+* The terms of a :rst:dir:`glossary` are in the general index, and several terms can share a description.
 
 
 .. _DIR/Abbreviations/Competitors/sphinx-tippy:
@@ -271,11 +275,12 @@ Source: the role :rst:role:`abbr` and the directive :rst:dir:`glossary`, which a
 sphinx-tippy
 ============
 
-Source: :gh:`sphinx-tippy <sphinx-extensions2/sphinx-tippy>`.
+Source: :gh:`sphinx-tippy <sphinx-extensions2/sphinx-tippy>`. Version 0.4.3, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * A box shows the target of a link. So an abbreviation needs an entry to link to, e.g. in a :rst:dir:`glossary`.
+* By default, the reader's browser loads the library Tippy.js from another server.
 
 .. rubric:: Standoff
 
@@ -285,3 +290,4 @@ Source: :gh:`sphinx-tippy <sphinx-extensions2/sphinx-tippy>`.
 
 * It shows a box for each kind of link, e.g. to a section, a class or an article of Wikipedia, not only for an
   abbreviation.
+* The box shows the target with its formatting, e.g. a picture or a table. The box of ``abbreviations`` is plain text.
