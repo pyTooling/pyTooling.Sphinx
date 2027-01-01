@@ -29,9 +29,13 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for :class:`pyTooling.Sphinx.Pages.GeneratedPages`: pages generated for a model of another domain, built as
-nodes or written as reStructuredText, each in a small Sphinx project.
+Unit tests for :mod:`pyTooling.Sphinx.Pages`: pages generated for a model of another domain.
+
+Each testcase builds a small Sphinx project. The pages are built as nodes, written as reStructuredText, or read by
+Sphinx.
 """
+from os                     import utime
+from sys                    import platform
 from textwrap               import dedent
 
 from pyTooling.Sphinx.Pages import GeneratedPages
@@ -188,3 +192,174 @@ class Generated(Project):
 
 		self.assertEqual([], self._warningLines())
 		self.assertFalse(GeneratedPages.HasPages("tree"))
+
+
+#: Code appended to :file:`conf.py`: a page per file of directory ``notes`` and the page ``all`` listing them, below
+#: document ``notes``. The names of the documents Sphinx reads are written into a file.
+SOURCE_CONF = dedent("""\
+	from pathlib                import Path
+
+	from pyTooling.Sphinx.Pages import SourcePages
+
+	NOTES = Path(__file__).parent.parent / "notes"
+	FILES = sorted(NOTES.glob("*.txt"))
+
+
+	class NotePages(SourcePages[Path]):
+		_DOMAIN = "py"
+		_pages =  {}
+
+		def _Name(self, entity):
+			return entity.stem
+
+		def _Children(self, roleName, entity):
+			return [("note", file) for file in FILES] if entity is NOTES else []
+
+		def _Source(self, entity):
+			return NOTES.parent / "all.txt" if entity is NOTES else entity
+
+		def _ChildrenDirectory(self, docName, directory):
+			return directory
+
+		def _Text(self, env, docName, roleName, entity):
+			env.note_dependency(NOTES.parent / "shared.dat")
+			text = f"{entity.stem}\\n{'#' * 30}\\n\\n.. py:function:: read_{entity.stem}()\\n\\n:unknown:`role`\\n"
+			if entity is NOTES:
+				children = "\\n".join(f"   /{self._docNames[id(file)]}" for file in FILES)
+				text += f"\\n.. toctree::\\n\\n{children}\\n"
+			return text
+
+
+	def createPages(app):
+		pages = NotePages("notes", "notes", NOTES, [("note", NOTES)])
+		pages.Register(app.env)
+		NotePages._pages = {"notes": pages}
+
+
+	def noteReading(app, doctree):
+		with (NOTES.parent / "read.log").open("a", encoding="utf-8") as file:
+			file.write(f"{app.env.current_document.docname}\\n")
+
+
+	def setup(app):
+		app.connect("builder-inited", createPages)
+		app.connect("env-get-outdated", NotePages.RegisterAll)
+		app.connect("env-before-read-docs", NotePages.StartReading)
+		app.connect("env-updated", NotePages.FinishReading)
+		app.connect("html-page-context", NotePages.HideSource)
+		app.connect("doctree-read", noteReading)
+""")
+
+
+@testsuite("Pages read by Sphinx")
+class Source(Project):
+	"""A page per file of a directory: the file is the source of the page, which Sphinx reads as a document."""
+
+	def setUp(self) -> None:
+		super().setUp()
+		(self._path / "notes").mkdir()
+		for name in ("notes/a.txt", "notes/b.txt", "all.txt", "shared.dat"):
+			(self._path / name).write_text("Text", encoding="utf-8")
+
+	def _buildNotes(self, parallel: int = 0, freshEnvironment: bool = False) -> list[str]:
+		"""
+		Build the project with a page per file.
+
+		:param parallel:         Number of processes reading in parallel.
+		:param freshEnvironment: ``False`` reads only the outdated documents.
+		:returns:                Names of the documents Sphinx read, sorted.
+		"""
+		log = self._path / "read.log"
+		log.write_text("", encoding="utf-8")
+		self._build(
+			"Index\n#####\n\n.. toctree::\n\n   notes/notes\n\nSee :py:func:`read_a`.\n", conf=SOURCE_CONF, parallel=parallel,
+			freshEnvironment=freshEnvironment
+		)
+
+		return sorted(log.read_text(encoding="utf-8").splitlines())
+
+	def _touch(self, name: str) -> None:
+		"""
+		Set the time of the last change of a file into the future, so it's newer than the last build.
+
+		:param name: Name of the file.
+		"""
+		time = (self._path / name).stat().st_mtime + 60
+		utime(self._path / name, (time, time))
+
+	@testcase("Read by Sphinx")
+	def Reading(self) -> None:
+		"""
+		The pages are documents side by side; their text is parsed, not the content of their files.
+
+		Builds the project, resolves a function described on a page, and checks a page has no link to its source.
+		"""
+		self.assertListEqual(["index", "notes/a", "notes/b", "notes/notes"], self._buildNotes(freshEnvironment=True))
+
+		self.assertIn('href="notes/a.html#read_a"', self._html("index"))
+		self.assertIn('href="a.html"', self._html("notes/notes"))
+		self.assertNotIn("_sources", self._html("notes/a"))
+		self.assertFalse((self._path / "build" / "html" / "_sources" / "notes").exists())
+
+	@testcase("Location of a message")
+	def Location(self) -> None:
+		"""
+		A message about a page's text names the source file, that the page is generated, and the line in its text.
+
+		Builds pages using an unknown role and checks the location of the messages.
+		"""
+		self._buildNotes(freshEnvironment=True)
+
+		self.assertIn(
+			'notes/a.txt:generated page:6: ERROR: Unknown interpreted text role "unknown". [docutils]', self._warningLines()
+		)
+
+	@testcase("Read in parallel")
+	def Parallel(self) -> None:
+		"""
+		The pages are read by several processes, if Sphinx reads in parallel.
+
+		Builds the project with two processes and checks each page is read once and the function is found.
+		"""
+		if platform == "win32":
+			self.skipTest("Sphinx reads documents in parallel only on platforms with fork().")
+
+		self.assertListEqual(
+			["index", "notes/a", "notes/b", "notes/notes"], self._buildNotes(parallel=2, freshEnvironment=True)
+		)
+		self.assertIn('href="notes/a.html#read_a"', self._html("index"))
+
+	@testcase("Incremental build")
+	def Incremental(self) -> None:
+		"""
+		A page is read again, if its source file or a dependency changed.
+
+		Builds the project again without a change, after a change of a page's source file, and after a change of the file
+		every page depends on.
+		"""
+		self._buildNotes(freshEnvironment=True)
+		self.assertListEqual([], self._buildNotes())
+
+		self._touch("notes/a.txt")
+		self.assertListEqual(["notes/a"], self._buildNotes())
+
+		self._touch("notes/a.txt")
+		self._touch("shared.dat")
+		self.assertListEqual(["notes/a", "notes/b", "notes/notes"], self._buildNotes())
+
+	@testcase("New and removed page")
+	def Children(self) -> None:
+		"""
+		A new page is read, and so is the page listing it; a page whose source file was removed isn't listed anymore.
+
+		Builds the project, adds a file and builds again, then removes a file and builds again.
+		"""
+		self._buildNotes(freshEnvironment=True)
+
+		(self._path / "notes" / "c.txt").write_text("Text", encoding="utf-8")
+		self.assertListEqual(["notes/c", "notes/notes"], self._buildNotes())
+		self.assertIn('href="c.html"', self._html("notes/notes"))
+
+		(self._path / "notes" / "a.txt").unlink()
+		self.assertListEqual(["notes/notes"], self._buildNotes())
+		self.assertNotIn('href="a.html"', self._html("notes/notes"))

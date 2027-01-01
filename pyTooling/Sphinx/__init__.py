@@ -1154,6 +1154,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                               AddDownloadSizes, checkExternalLinkConfiguration
 	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
 	from pyTooling.Sphinx.JSONSchemaGraph   import JSONSchemaGraph
+	from pyTooling.Sphinx.Pages             import SourcePageParser
 	from pyTooling.Sphinx.Roles             import BREAK_ROLES, COPY_ROLE, DOI_ROLE, PYTHON_CODE_ROLE, \
 	                                               STYLE_ROLES, breakRole, copyRole, doiRole, pythonCodeRole, \
 	                                               styleRole
@@ -1276,6 +1277,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	for reportPages in (CodeCoverageReportPages, DocCoverageReportPages, UnittestReportPages):
 		sphinx.connect("env-before-read-docs", reportPages.GenerateAll)
 		sphinx.connect("html-page-context", reportPages.HideSource)
+	sphinx.add_source_parser(SourcePageParser)
 	sphinx.connect("build-finished", reportBuildTime)
 	sphinx.connect("builder-inited", installStaticFiles)
 	sphinx.connect("builder-inited", installLaTeXPackage)
