@@ -53,8 +53,8 @@ from sphinx.util.console           import strip_colors
 from pyTooling.Common              import readResourceFile
 from pyTooling.Testing             import Testcase, testsuite, testcase
 
-from pyTooling.Sphinx              import __version__, LATEX_PACKAGE, NODES, REPORT_ROLES, SUBSTITUTIONS, setup, HTML, \
-                                          LaTeX, Resources
+from pyTooling.Sphinx              import __version__, LATEX_PACKAGE, NODES, REPORT_ROLES, SUBSTITUTIONS, \
+                                          scaleColumnWidths, setup, HTML, LaTeX, Resources
 from pyTooling.Sphinx.Abbreviation import ROLES as ABBREVIATION_ROLES, AbbreviationDomain
 from pyTooling.Sphinx.Drawing      import DrawingFormat
 from pyTooling.Sphinx.Node         import Drawing, Landscape
@@ -173,6 +173,32 @@ class Project(Testcase):
 			lines.append(line.replace("\\", "/") if sep == "\\" else line)
 
 		return lines
+
+
+@testsuite("Widths of columns")
+class ColumnWidths(Testcase):
+	"""The relative widths of a table's columns as numbers of characters."""
+
+	@testcase("Scaled")
+	def Scaled(self) -> None:
+		"""
+		Relative widths are scaled by a common factor, so the longest title in relation to its width fits.
+
+		Scales widths 5 and 1, with and without a column leaving its width to the writer.
+		"""
+		self.assertEqual([40, 8], scaleColumnWidths((("Name", 5), ("Coverage", 1))))
+		self.assertEqual([40, None, 8], scaleColumnWidths((("Name", 5), ("Description", None), ("Coverage", 1))))
+
+	@testcase("Wide enough")
+	def Unchanged(self) -> None:
+		"""
+		Widths, into which each title fits, aren't changed.
+
+		Checks two wide columns, no column, and a column without a title.
+		"""
+		self.assertEqual([10, 45], scaleColumnWidths((("Icon", 10), ("Name", 45))))
+		self.assertEqual([], scaleColumnWidths(()))
+		self.assertEqual([2], scaleColumnWidths((("", 2), )))
 
 
 @testsuite("Extension registration")
@@ -1002,8 +1028,8 @@ class UnicodeTableRendering(Project):
 		html = self._html("index")
 		self.assertIn('<table class="pytooling-unicode-table icons docutils align-default">', html)
 		self.assertIn(
-			'<th class="head">Icon</th>\n<th class="head">Name</th>\n<th class="head">Code points</th>\n'
-			'<th class="head">Description</th>',
+			'<th class="head"><p>Icon</p></th>\n<th class="head"><p>Name</p></th>\n'
+			'<th class="head"><p>Code points</p></th>\n<th class="head"><p>Description</p></th>',
 			html
 		)
 		self.assertIn(
@@ -1033,7 +1059,7 @@ class UnicodeTableRendering(Project):
 
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
-		self.assertIn('<th class="head">Code points</th>\n</tr>', html)
+		self.assertIn('<th class="head"><p>Code points</p></th>\n</tr>', html)
 		self.assertNotIn("Description", html)
 
 	@testcase("Unassigned character")
@@ -1084,8 +1110,8 @@ class UnicodeTableRendering(Project):
 		self.assertEqual([], self._warningLines())
 		latex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
 		self.assertIn("\\begin{tabulary}{\\linewidth}[t]{TTT}", latex)
-		self.assertIn("\\sphinxstyletheadfamily Name", latex)
-		self.assertNotIn("\\sphinxstyletheadfamily Icon", latex)
+		self.assertIn("\\sphinxstyletheadfamily \\sphinxAtStartPar\nName", latex)
+		self.assertNotIn("\\sphinxstyletheadfamily \\sphinxAtStartPar\nIcon", latex)
 		self.assertIn("PACKAGE", latex)
 		self.assertIn("\\sphinxcode{\\sphinxupquote{U+2699 U+FE0F}}", latex)
 		self.assertIn("the \\sphinxstyleemphasis{package}", latex)

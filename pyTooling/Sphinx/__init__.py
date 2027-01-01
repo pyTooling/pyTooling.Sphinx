@@ -137,6 +137,7 @@ __documentation_url__ = "https://pyTooling.github.io/pyTooling.Sphinx"
 __issue_tracker_url__ = "https://GitHub.com/pyTooling/pyTooling.Sphinx/issues"
 
 from hashlib                 import md5
+from math                    import ceil
 from pathlib                 import Path
 from re                      import MULTILINE, compile as re_compile, match as re_match
 from traceback               import format_exception, format_tb
@@ -398,6 +399,22 @@ def parseBoolean(option: Nullable[str]) -> bool:
 
 
 @export
+def scaleColumnWidths(columns: Iterable[tuple[str, Nullable[int]]]) -> list[Nullable[int]]:
+	"""
+	Scale the relative widths of a table's columns by a common factor, so each title fits into its column.
+
+	The text builder takes a column's width as a number of characters. HTML and LaTeX use the proportions of the widths,
+	which stay the same.
+
+	:param columns: One ``(title, width)`` pair per column; a width of ``None`` leaves it to the writer.
+	:returns:       The widths of the columns, in their order.
+	"""
+	pairs =  list(columns)
+	factor = max((ceil(len(title) / width) for title, width in pairs if width is not None), default=1)
+	return [None if width is None else width * max(factor, 1) for _, width in pairs]
+
+
+@export
 class BaseDirective(ObjectDescription[str]):
 	"""
 	Base-class for a directive, offering typed option access and table construction.
@@ -490,7 +507,7 @@ class BaseDirective(ObjectDescription[str]):
 		table += (tableGroup := nodes.tgroup(cols=(len(columns))))
 
 		# Setup column specifications
-		for _, width in columns:
+		for width in scaleColumnWidths(columns):
 			tableGroup += nodes.colspec(colwidth=width)
 
 		tableGroup += (tableHeader := nodes.thead())
@@ -498,7 +515,7 @@ class BaseDirective(ObjectDescription[str]):
 
 		# Setup header row
 		for columnTitle, _ in columns:
-			headerRow += nodes.entry("", nodes.Text(columnTitle))
+			headerRow += nodes.entry("", nodes.paragraph(text=columnTitle))
 
 		return tableGroup
 
@@ -526,12 +543,15 @@ class BaseDirective(ObjectDescription[str]):
 		table += (tableGroup := nodes.tgroup(cols=columnCount))
 
 		# Setup column specifications
-		for _, more, width in columns:
+		columnWidths: list[tuple[str, Nullable[int]]] = []
+		for columnTitle, more, width in columns:
 			if more is None:
-				tableGroup += nodes.colspec(colwidth=width)
+				columnWidths.append((columnTitle, width))
 			else:
-				for _, width in more:
-					tableGroup += nodes.colspec(colwidth=width)
+				columnWidths.extend(more)
+
+		for width in scaleColumnWidths(columnWidths):
+			tableGroup += nodes.colspec(colwidth=width)
 
 		tableGroup += (tableHeader := nodes.thead())
 		tableHeader += (headerRow1 := nodes.row())
@@ -539,9 +559,9 @@ class BaseDirective(ObjectDescription[str]):
 		# Setup primary header row
 		for columnTitle, more, _ in columns:
 			if more is None:
-				headerRow1 += nodes.entry("", nodes.Text(columnTitle), morerows=1)
+				headerRow1 += nodes.entry("", nodes.paragraph(text=columnTitle), morerows=1)
 			else:
-				headerRow1 += nodes.entry("", nodes.Text(columnTitle), morecols=(morecols := len(more) - 1))
+				headerRow1 += nodes.entry("", nodes.paragraph(text=columnTitle), morecols=(morecols := len(more) - 1))
 				for _ in range(morecols):
 					headerRow1 += None
 
@@ -552,7 +572,7 @@ class BaseDirective(ObjectDescription[str]):
 				headerRow2 += None
 			else:
 				for columnTitle, _ in more:
-					headerRow2 += nodes.entry("", nodes.Text(columnTitle))
+					headerRow2 += nodes.entry("", nodes.paragraph(text=columnTitle))
 
 		return tableGroup
 
@@ -583,7 +603,7 @@ class BaseDirective(ObjectDescription[str]):
 		# Setup header row
 		for columnTitle, columnClasses in columns:
 			span = nodes.inline("", text=columnTitle)
-			div = nodes.container("", span)
+			div =  nodes.container("", nodes.paragraph("", "", span))
 			headerRow += nodes.entry("", div, classes=[] if columnClasses is None else columnClasses)
 
 		return tableGroup
@@ -1228,7 +1248,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	from pyTooling.Sphinx.UnicodeTable       import RemoveUnicodeGlyphs, UnicodeTable
 	from pyTooling.Sphinx.Unittest           import CONFIG_PREFIX as UNITTEST_PREFIX, UnittestSummary
 	from pyTooling.Sphinx.UnittestPages      import UnittestReportPages
-	from pyTooling.Sphinx.Workaround         import FixLatexTableWidths, FixTextTables
+	from pyTooling.Sphinx.Workaround         import FixLatexTableWidths
 	from pyTooling.Sphinx.XMLSchemaGraph     import XMLSchemaGraph
 	from pyTooling.Sphinx.ZoomBox            import ZoomBox
 
@@ -1290,7 +1310,6 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		ReplaceDrawings,
 		PutDrawingsOnLandscapePages,
 		FixLatexTableWidths,
-		FixTextTables,
 		RemoveTreeLegends,
 		ReplaceFoldedDependencies,
 		ReplaceOverrideNotes,

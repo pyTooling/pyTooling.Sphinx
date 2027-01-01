@@ -264,13 +264,15 @@ class Column(metaclass=ExtendedType, slots=True):
 		:returns:        The cell.
 		"""
 		if function is None:
-			return nodes.entry("", nodes.Text(""))
+			return nodes.entry("", nodes.paragraph(text=""))
 
 		content = function(entity)
 		if isinstance(content, nodes.entry):
 			return content
 		elif isinstance(content, str):
-			return nodes.entry("", nodes.Text(content))
+			return nodes.entry("", nodes.paragraph(text=content))
+		elif isinstance(content, (nodes.Text, nodes.Inline)):
+			return nodes.entry("", nodes.paragraph("", "", content))
 
 		return nodes.entry("", content)
 
@@ -705,7 +707,7 @@ class UnittestSummaryBase(BaseDirective):
 			tableBody += tableRow
 
 			name = testsuiteSummary.Name if testsuiteSummaryName == "" else testsuiteSummaryName
-			tableRow += nodes.entry("", nodes.Text(f"{state}{name}"))
+			tableRow += nodes.entry("", nodes.paragraph(text=f"{state}{name}"))
 			for column in columns:
 				tableRow += column.TestsuiteCell(testsuiteSummary)
 
@@ -768,11 +770,12 @@ class UnittestSummaryBase(BaseDirective):
 		:returns:        The table cell.
 		"""
 		if (pages := self._Pages()) is not None and (entry := pages.Entry(entity)) is not None:
-			# a reference has to be inside a text element; an inline keeps the cell free of a paragraph, as the others are
 			reference = pages.CreateReference(roleName, entry, self.env.docname)
-			return nodes.entry("", ReportIndentation("", "", nodes.Text(state), reference, level=level))
+			name =      ReportIndentation("", "", nodes.Text(state), reference, level=level)
+		else:
+			name = ReportIndentation("", f"{state}{entity.Name}", level=level)
 
-		return nodes.entry("", ReportIndentation("", f"{state}{entity.Name}", level=level))
+		return nodes.entry("", nodes.paragraph("", "", name))
 
 	def _RenderSummary(self, tableBody: nodes.tbody, columns: list[Column], testsuiteSummary: TestsuiteSummary) -> None:
 		"""
@@ -789,7 +792,7 @@ class UnittestSummaryBase(BaseDirective):
 		)
 		tableBody += tableRow
 
-		tableRow += nodes.entry("", nodes.Text(f"{state} {testsuiteSummary.Status.name.upper()}"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"{state} {testsuiteSummary.Status.name.upper()}"))
 		for column in columns:
 			tableRow += column.TestsuiteCell(testsuiteSummary)
 

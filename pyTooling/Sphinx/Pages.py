@@ -87,7 +87,7 @@ from pyTooling.Common               import getFullyQualifiedName
 from pyTooling.Decorators           import export, notimplemented, readonly
 from pyTooling.MetaClasses          import ExtendedType, abstractmethod
 
-from pyTooling.Sphinx               import ReportDomain, ReportEntry, ReportExtensionError
+from pyTooling.Sphinx               import ReportDomain, ReportEntry, ReportExtensionError, scaleColumnWidths
 
 
 __all__ = ["UNSAFE_CHARACTERS", "SOURCE_PAGE_FILE_TYPE", "EntityType"]
@@ -407,7 +407,7 @@ class GeneratedPages(Generic[EntityType], metaclass=ExtendedType, slots=True):
 		"""
 		table = nodes.table("", classes=classes)
 		table += (tableGroup := nodes.tgroup(cols=len(columns)))
-		for _, width in columns:
+		for width in scaleColumnWidths(columns):
 			tableGroup += nodes.colspec(colwidth=width)
 
 		tableGroup += (tableHeader := nodes.thead())

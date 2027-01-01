@@ -791,7 +791,7 @@ button.report-info {
   vertical-align: middle;
   cursor: pointer;
 }
-div.report-info-box {
+span.report-info-box {
   max-width: min(640px, 90vw);
   padding: 10px 14px;
   border: var(--pyTooling-zoom-button-border);
@@ -805,11 +805,12 @@ div.report-info-box {
   text-align: left;
   white-space: normal;
 }
-div.report-info-box > p {
+span.report-info-box > span.report-info-summary {
+  display: block;
   margin: 0 0 6px 0;
   font-size: inherit;
 }
-div.report-info-box > div.report-info-entries {
+span.report-info-box > span.report-info-entries {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 2px 14px;

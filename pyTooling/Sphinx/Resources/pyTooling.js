@@ -77,7 +77,7 @@
 
 /* Script of pyTooling.Sphinx: the box explaining a report table.
 
-   The browser opens and closes the box '<div popover class="report-info-box">'. This script puts it below its button,
+   The browser opens and closes the box '<span popover class="report-info-box">'. This script puts it below its button,
    which is a click on '<button popovertarget="...">'; without it, the box is in the middle of the window. */
 (() => {
   "use strict";
@@ -88,7 +88,7 @@
   /* The event doesn't bubble, so it's caught on its way down. */
   document.addEventListener("toggle", (event) => {
     const box = event.target;
-    if (!(box instanceof Element) || !box.matches("div.report-info-box") || event.newState !== "open") {
+    if (!(box instanceof Element) || !box.matches("span.report-info-box") || event.newState !== "open") {
       return;
     }
 

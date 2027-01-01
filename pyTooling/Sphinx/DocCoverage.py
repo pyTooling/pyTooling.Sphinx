@@ -607,7 +607,7 @@ class DocCoverage(DocCoverageBase):
 			],
 			classes=cssClasses
 		)
-		tableGroup.next_node(nodes.entry).append(self._CreateInfo())
+		tableGroup.next_node(nodes.entry)[0].append(self._CreateInfo())
 		tableBody = nodes.tbody()
 		tableGroup += tableBody
 
@@ -616,11 +616,11 @@ class DocCoverage(DocCoverageBase):
 		# Add a summary row
 		tableBody += nodes.row(
 			"",
-			nodes.entry("", nodes.Text(f"Overall ({self._report.FileCount} files):")),
-			nodes.entry("", nodes.Text(f"{self._report.Counters.Expected}")),
-			nodes.entry("", nodes.Text(f"{self._report.Counters.Covered}")),
-			nodes.entry("", nodes.Text(f"{self._report.Counters.Uncovered}")),
-			nodes.entry("", nodes.Text(f"{self._report.Counters.Coverage:.1%}")),
+			nodes.entry("", nodes.paragraph(text=f"Overall ({self._report.FileCount} files):")),
+			nodes.entry("", nodes.paragraph(text=f"{self._report.Counters.Expected}")),
+			nodes.entry("", nodes.paragraph(text=f"{self._report.Counters.Covered}")),
+			nodes.entry("", nodes.paragraph(text=f"{self._report.Counters.Uncovered}")),
+			nodes.entry("", nodes.paragraph(text=f"{self._report.Counters.Coverage:.1%}")),
 			classes=[
 				"report-summary",
 				self._ConvertToColor(self._report.Counters.Coverage, "class")
@@ -672,11 +672,11 @@ class DocCoverage(DocCoverageBase):
 			coverage, levelClass = coverageCell(unit, counters.Coverage, self._levels)
 			tableBody.append(nodes.row(
 				"",
-				nodes.entry("", self._NameCell(unit, indentation, icon)),
-				nodes.entry("", nodes.Text(f"{counters.Expected}")),
-				nodes.entry("", nodes.Text(f"{counters.Covered}")),
-				nodes.entry("", nodes.Text(f"{counters.Uncovered}")),
-				nodes.entry("", nodes.Text(coverage)),
+				nodes.entry("", nodes.paragraph("", "", self._NameCell(unit, indentation, icon))),
+				nodes.entry("", nodes.paragraph(text=f"{counters.Expected}")),
+				nodes.entry("", nodes.paragraph(text=f"{counters.Covered}")),
+				nodes.entry("", nodes.paragraph(text=f"{counters.Uncovered}")),
+				nodes.entry("", nodes.paragraph(text=coverage)),
 				classes=[cssClass, levelClass],
 			))
 
@@ -838,7 +838,7 @@ class DocCoverageLegend(DocCoverageBase):
 			if isinstance(level, int):
 				tableBody += nodes.row(
 					"",
-					nodes.entry("", nodes.Text(f"≤{level} %")),
+					nodes.entry("", nodes.paragraph(text=f"≤{level} %")),
 					nodes.entry("", nodes.paragraph(text=config["desc"])),
 					classes=["report-doccov-legend-row", self._ConvertToColor((level - 1) / 100, "class")]
 				)
