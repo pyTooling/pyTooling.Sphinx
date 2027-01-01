@@ -38,10 +38,21 @@
     + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
     + '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
 
-  /* The links are relative to the page, so they don't work in a file. */
   function createSVG(drawing) {
     const image = drawing.querySelector(":scope > svg").cloneNode(true);
+
+    /* The links are relative to the page, so they don't work in a file. */
     image.querySelector(".pytooling-drawing-links")?.remove();
+
+    /* The script 'ZoomBox.js' moves the sticky groups: the file shows them at their place. */
+    for (const group of image.querySelectorAll("[class*='pytooling-sticky-'][style]")) {
+      group.classList.remove("is-moved");
+      group.style.removeProperty("translate");
+      if (group.style.length === 0) {
+        group.removeAttribute("style");
+      }
+    }
+
     const text = new XMLSerializer().serializeToString(image);
     return new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n', text, "\n"], {type: FORMATS.svg.type});
   }
