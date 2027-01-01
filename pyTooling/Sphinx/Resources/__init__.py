@@ -53,6 +53,11 @@ Resources shipped for :mod:`pyTooling.Sphinx`.
 * :file:`pyTooling.Sphinx.sty` - the commands LaTeX writes for the style roles ``:strike:`` and ``:underline:``, which
   draw their lines with package ``ulem``.
 
+.. rubric:: Templates
+
+* :file:`ClassReference.rst.jinja` - the Jinja template of a Python module's page, see
+  :mod:`pyTooling.Sphinx.ClassReference`.
+
 .. rubric:: Data Files
 
 * :file:`GitHubEmoji.txt` - GitHub's emoji, their code points and shortcodes, which
