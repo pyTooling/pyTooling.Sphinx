@@ -70,7 +70,8 @@ from pyTooling.Common              import getTypeName
 from pyTooling.Decorators          import export
 
 from pyTooling.Sphinx              import ReportExtensionError
-from pyTooling.Sphinx.CodeCoverage import CodeCoverageBase, compactDirectory, compactedName, isCompacted
+from pyTooling.Sphinx.CodeCoverage import CodeCoverageBase, compactDirectory, compactedName, isCompacted, \
+                                           lowerCoverage
 from pyTooling.Sphinx.Node         import CoverageListing
 from pyTooling.Sphinx.Pages        import ReportPages
 
@@ -323,7 +324,8 @@ class CodeCoverageReportPages(ReportPages["BaseWithPath"]):
 
 	def _SummarySection(self, docName: str, entity: BaseWithPath) -> tuple[nodes.section, nodes.field_list]:
 		"""
-		Create a page's section *Summary*: the line and branch counters, the coverage, and the parent directory.
+		Create a page's section *Summary*: the line and branch counters, the coverage deciding the coverage level, and the
+		parent directory.
 
 		:param docName: Name of the page's document.
 		:param entity:  The directory or file.
@@ -343,7 +345,7 @@ class CodeCoverageReportPages(ReportPages["BaseWithPath"]):
 				f"{entity.CoveredBranches} of {entity.TotalBranches} taken ({entity.BranchCoverage:.1%}), "
 				f"{entity.PartialLines} lines partially"
 			))
-		self._Field(fieldList, "Coverage", nodes.Text(f"{entity.Coverage:.1%}"))
+		self._Field(fieldList, "Coverage", nodes.Text(f"{lowerCoverage(entity):.1%}"))
 
 		parent = entity._parent
 		while isCompacted(parent):
@@ -384,12 +386,13 @@ class CodeCoverageReportPages(ReportPages["BaseWithPath"]):
 			)
 			section += table
 			for entity in entities:
-				level = CodeCoverageBase.LevelOf(self._levels, entity.Coverage, "class")
+				coverage = lowerCoverage(entity)
+				level =    CodeCoverageBase.LevelOf(self._levels, coverage, "class")
 				tableBody += (row := nodes.row("", classes=[level]))
 				row += nodes.entry("", nodes.paragraph("", "", self._Reference("cov", entity, docName)))
 				row += nodes.entry("", nodes.paragraph("", f"{entity.CoveredLines} of {entity.TotalLines}"))
 				row += nodes.entry("", nodes.paragraph("", f"{entity.CoveredBranches} of {entity.TotalBranches}"))
-				row += nodes.entry("", nodes.paragraph("", f"{entity.Coverage:.1%}"))
+				row += nodes.entry("", nodes.paragraph("", f"{coverage:.1%}"))
 				if (entry := self.Entry(entity)) is not None:
 					children.append(entry.docName)
 

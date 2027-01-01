@@ -10,7 +10,8 @@ report:code-coverage
 
       The ``report:code-coverage`` directive renders a code coverage report as a table: a row per directory and source
       file, with the line and branch coverage. The hierarchy is shown by indentation, a directory by 📁 and a file by
-      📄, and each row is coloured by its coverage level. ``report:code-coverage-legend`` renders the coverage levels.
+      📄, and each row is coloured by its :ref:`coverage level <DIR/CodeCoverage/Scale>`.
+      ``report:code-coverage-legend`` renders the coverage levels.
 
       A report is a :ref:`Cobertura XML file <DIR/CodeCoverage/Formats>` - written for any language, e.g. by
       coverage.py or gcovr - or coverage.py's JSON report. Report files are declared in :file:`conf.py`, each with an
@@ -162,7 +163,8 @@ the report, e.g. ``coverage/vhdl/src/Counter.vhdl``. A chain of directories hold
 one page, e.g. ``coverage/src/pyTooling_Sphinx``.
 
 A **directory's page** shows its line and branch coverage and its parent directory; then a table of its directories
-and a table of its files, each linked to its page.
+and a table of its files, each linked to its page. Field and column *Coverage* show the lower one of line coverage and
+branch coverage, which decides the :ref:`coverage level <DIR/CodeCoverage/Scale>`.
 
 A **source file's page** shows its line and branch coverage, its parent directory and its missed lines, e.g.
 ``8, 14-17``; then its **listing**. The source is read from the report's ``sources`` directory, and syntax highlighted
@@ -283,8 +285,12 @@ Scale of the Coverage Levels
 ****************************
 
 Below the table, a scale from 0 to 100 percent shows the colors of the coverage levels and their descriptions. Two marks
-are on it: the coverage of the whole project, and the limit ``fail_below`` of :file:`conf.py`. The coverage is computed
-from lines and branches together, as coverage.py does, so it can differ from both columns *Coverage*.
+are on it: the coverage of the whole project, and the limit ``fail_below`` of :file:`conf.py`.
+
+The coverage of the whole project, a directory or a file is the lower one of its line coverage and its branch coverage.
+It's marked on the scale and decides the color of a row. Without branches, or with option
+:rst:dir:`report:code-coverage:no-branch-coverage`, it's the line coverage. coverage.py adds lines and branches instead,
+so its total is between both values.
 
 Each level has the same width, as the upper levels are only a few percent wide.
 
@@ -329,7 +335,8 @@ Options
 
    .. rst:directive:option:: no-branch-coverage
 
-      Leaves out the branch coverage columns.
+      Leaves out the branch coverage columns. The colors and the mark on the
+      :ref:`scale of the coverage levels <DIR/CodeCoverage/Scale>` show the line coverage.
 
    .. rst:directive:option:: legend: top | bottom | none
 
