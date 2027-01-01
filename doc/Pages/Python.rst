@@ -1,7 +1,7 @@
 .. _PAGES/Python:
 
-Pages of Python Modules
-#######################
+Python Class Reference Documentation
+####################################
 
 .. grid:: 2
 
@@ -64,10 +64,55 @@ A role links to a described object, e.g. ``:class:`myPackage.Module.MyClass```.
 Public Members
 **************
 
-A page describes the names in the module's list ``__all__``. The decorator :deco:`~pyTooling.Decorators.export` adds a
-class or function to this list. If a module has a list ``__api__``, that list is used instead.
+.. grid:: 2
 
-A module without these lists has a page with its doc-string.
+   .. grid-item::
+      :columns: 6
+
+      A page describes the names in the module's list ``__all__``. The decorator :deco:`~pyTooling.Decorators.export`
+      adds a class or function to this list. A variable has no decorator, so its name is written into the list.
+
+      If a module has a list ``__api__``, that list is used instead. A module without these lists has a page with its
+      doc-string.
+
+      The members are grouped by their kind:
+
+      * **Constants** - variables named in upper case
+      * **Variables** - other variables, type variables and type aliases
+      * **Functions**
+      * **Critical Warnings** - classes derived from :class:`pyTooling.Warning.CriticalWarning`
+      * **Warnings** - classes derived from :class:`pyTooling.Warning.Warning` or Python's :class:`Warning`
+      * **Exceptions**
+      * **Classes**
+
+   .. grid-item::
+      :columns: 6
+
+      .. code-block:: Python
+
+         """Measuring of temperatures."""
+         from pyTooling.Decorators import export
+
+         __all__ = ["ABSOLUTE_ZERO"]
+
+         ABSOLUTE_ZERO = -273.15
+         """Lowest temperature in °C."""
+
+         _CACHE = {}  # not listed: no description
+
+
+         @export
+         def toKelvin(temperature: float) -> float:
+           """Convert a temperature from °C to K."""
+           return temperature - ABSOLUTE_ZERO
+
+
+         @export
+         class Thermometer:
+           """A device measuring a temperature."""
+
+           def Measure(self) -> float:
+             """Measure the temperature in °C."""
 
 
 .. _PAGES/Python/Configuration:
@@ -127,7 +172,8 @@ Options of the Members
 ``value``
   |rarr| Show the value of a variable. Default: ``True``.
 
-``classes`` and ``exceptions`` have these options. By default, the public members are described, as autodoc does:
+``classes`` and ``exceptions`` have these options. The ones of ``exceptions`` are used for warnings, too. By default,
+the public members are described, as autodoc does:
 
 ``members``
   |rarr| Describe the members of a class. Default: ``True``.
@@ -155,17 +201,18 @@ Options of the Members
 Template
 ********
 
-A page is written by a `Jinja <https://jinja.palletsprojects.com/>`__ template. pyTooling.Sphinx ships the default
-template :file:`ClassReference.rst`. ``pyTooling_ClassReference_Template`` names another one. It either writes the whole
-page, or extends the default template and replaces some of its blocks:
+A page is written by a `Jinja <https://jinja.palletsprojects.com/>`__ template. pyTooling.Sphinx ships a default
+template. ``pyTooling_ClassReference_Template`` names another one. It either writes the whole page, or extends the
+default template and replaces some of its blocks:
 
 .. grid:: 2
 
    .. grid-item::
       :columns: 6
 
-      The blocks are ``title``, ``description``, ``modules``, ``overview``, ``variables``, ``functions``, ``exceptions``
-      and ``classes``. ``{{ super() }}`` writes the block of the default template.
+      The blocks are ``title``, ``description``, ``modules``, ``overview``, and one per kind of member: ``constants``,
+      ``variables``, ``functions``, ``criticalWarnings``, ``warnings``, ``exceptions`` and ``classes``.
+      ``{{ super() }}`` writes the block of the default template.
 
       In this example, a note is added below the doc-string of each module, and the lists of the public members are left
       out.
@@ -176,11 +223,11 @@ page, or extends the default template and replaces some of its blocks:
       .. code-block:: Python
 
          # conf.py
-         pyTooling_ClassReference_Template = "_templates/Module.rst"
+         pyTooling_ClassReference_Template = "_templates/Module.rst.jinja"
 
       .. code-block:: jinja
 
-         {% extends "pyTooling.Sphinx/ClassReference.rst" %}
+         {% extends "pyTooling.Sphinx/ClassReference.rst.jinja" %}
 
          {% block description %}
          {{ super() }}
@@ -191,22 +238,74 @@ page, or extends the default template and replaces some of its blocks:
          {% block overview %}
          {% endblock %}
 
-A template has these variables:
+.. hint::
 
-``name``, ``title``
-  |rarr| The full name of the module, and the title of its page.
-``isImported``
-  |rarr| ``False``, if the module can't be imported. Then it has no members.
-``modules``
-  |rarr| The document names of a package's modules.
-``variables``, ``functions``
-  |rarr| The public members. Each is a :class:`~pyTooling.Sphinx.ClassReference.MemberEntry` with the properties
-  ``Name``, ``Summary`` and ``Value``. The value of a variable is ``None``, if it isn't shown.
-``exceptions``, ``classes``
-  |rarr| Each is a :class:`~pyTooling.Sphinx.ClassReference.ClassEntry`, which also has the properties ``Options`` and
-  ``HasDiagram``. ``Options`` are the options of the directive ``autoclass`` or ``autoexception``.
+   Name the file ``*.rst.jinja``. Editors like PyCharm know this double extension, and highlight both languages.
 
 An unknown variable in a template is an error. If a template changes, all pages are read again.
+
+
+.. _PAGES/Python/Template/Variables:
+
+Variables
+=========
+
+These variables are defined by pyTooling.Sphinx for its templates. They aren't variables of Sphinx or autodoc:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 30 45
+
+   * - Variable
+     - Type
+     - Content
+   * - ``name``
+     - :class:`str`
+     - Full name of the module.
+   * - ``title``
+     - :class:`str`
+     - Title of the page.
+   * - ``isImported``
+     - :class:`bool`
+     - ``False``, if the module can't be imported. Then it has no members.
+   * - ``modules``
+     - list of :class:`str`
+     - Document names of a package's modules. |br|
+       In a ``toctree``, a slash is written before each name.
+   * - ``constants``, ``variables``
+     - list of :class:`~pyTooling.Sphinx.ClassReference.MemberEntry`
+     - ``Value`` is ``None``, if the value isn't shown. ``Summary`` is empty, as a variable has no doc-string at
+       runtime.
+   * - ``functions``
+     - list of :class:`~pyTooling.Sphinx.ClassReference.MemberEntry`
+     - ``Value`` is ``None``.
+   * - ``criticalWarnings``, ``warnings``, ``exceptions``
+     - list of :class:`~pyTooling.Sphinx.ClassReference.ClassEntry`
+     - Classes described by the directive ``autoexception``.
+   * - ``classes``
+     - list of :class:`~pyTooling.Sphinx.ClassReference.ClassEntry`
+     - Classes described by the directive ``autoclass``.
+
+The entries of the lists have these properties. Their descriptions are linked:
+
+.. class-diagram::
+   :inherited:
+
+   pyTooling.Sphinx.ClassReference.MemberEntry
+   pyTooling.Sphinx.ClassReference.ClassEntry
+
+
+.. _PAGES/Python/Template/Default:
+
+Default Template
+================
+
+To change more than some blocks, copy this template:
+
+.. dropdown:: ClassReference.rst.jinja
+
+   .. literalinclude:: ../../pyTooling/Sphinx/Resources/ClassReference.rst.jinja
+      :language: jinja
 
 
 .. _PAGES/Python/Build:
@@ -220,3 +319,117 @@ Build
 * A module that can't be imported gets a page with its name, and a warning is logged.
 * A warning is logged, if Python imports a module from another directory than ``directory``, e.g. an installed copy.
 * The warnings have the type ``pyTooling.class_reference`` for ``suppress_warnings``.
+
+
+.. _PAGES/Python/Competitors:
+
+Competing Solutions
+*******************
+
+These extensions create pages for the modules of a Python package, too. Programs creating a documentation without
+Sphinx, like :pypi:`pdoc` and :pypi:`mkdocstrings`, aren't compared.
+
+.. _PAGES/Python/Competitors/autoapi:
+
+autoapi
+=======
+
+Source: :pypi:`autoapi` by Carlos Jenkins. The names and the layout of its pages are the model for the pages of
+pyTooling.Sphinx.
+
+.. rubric:: Disadvantages
+
+* It writes a file per page into the source directory, and writes all of them in every build.
+* It doesn't allow Sphinx to read documents in parallel.
+* A module that can't be imported has no page, and the message isn't a warning of Sphinx.
+* Classes and exceptions share the same options. Describing them differently needs an own template.
+* Its latest release is from 2020.
+
+.. rubric:: Standoff
+
+* It imports the modules, and describes the names in ``__api__`` or ``__all__``.
+* Its pages are written by a Jinja template, which a project can replace.
+
+
+.. _PAGES/Python/Competitors/apidoc:
+
+sphinx.ext.apidoc
+=================
+
+Source: :mod:`sphinx.ext.apidoc`, which is part of Sphinx.
+
+.. rubric:: Disadvantages
+
+* It writes a file per page into the source directory.
+* All classes and exceptions share the same options.
+* A page has no list of its members, and no inheritance diagrams.
+
+.. rubric:: Standoff
+
+* The names of the pages are the same.
+
+.. rubric:: Advantages
+
+* It's part of Sphinx, and needs no other Python package.
+
+
+.. _PAGES/Python/Competitors/autosummary:
+
+sphinx.ext.autosummary
+======================
+
+Source: :mod:`sphinx.ext.autosummary`, which is part of Sphinx.
+
+.. rubric:: Disadvantages
+
+* It writes a file per page into the source directory.
+* It lists the names found in a module, and ignores ``__all__``, unless ``autosummary_ignore_module_all`` is ``False``.
+
+.. rubric:: Standoff
+
+* Its pages are written by Jinja templates, which a project can replace.
+
+.. rubric:: Advantages
+
+* It's part of Sphinx, and needs no other Python package.
+* It can write a page per class or function, too.
+
+
+.. _PAGES/Python/Competitors/sphinx-autoapi:
+
+sphinx-autoapi
+==============
+
+Source: :pypi:`sphinx-autoapi` of :gh:`Read the Docs <readthedocs/sphinx-autoapi>`.
+
+.. rubric:: Disadvantages
+
+* It writes a file per page into the source directory.
+* It reads the list ``__all__`` from the source. If a module has this list, a name added to it by a decorator like
+  :deco:`~pyTooling.Decorators.export` isn't described.
+
+.. rubric:: Standoff
+
+* Its pages are written by Jinja templates, which a project can replace.
+
+.. rubric:: Advantages
+
+* It parses the source instead of importing it: a package can be described without its dependencies.
+
+
+.. _PAGES/Python/Competitors/sphinx-autodoc2:
+
+sphinx-autodoc2
+===============
+
+Source: :pypi:`sphinx-autodoc2`.
+
+.. rubric:: Disadvantages
+
+* It writes a file per page into the source directory.
+* It reads the list ``__all__`` from the source, like sphinx-autoapi.
+
+.. rubric:: Advantages
+
+* It parses the source instead of importing it: a package can be described without its dependencies.
+* It can write MyST Markdown, too.

@@ -353,7 +353,7 @@ pyTooling_ExternalLink_Icons = "all"
 
 
 # ==============================================================================
-# pyTooling.Sphinx - pages of Python modules
+# pyTooling.Sphinx - Python class reference
 # ==============================================================================
 pyTooling_ClassReference_Packages = {
 	project: {

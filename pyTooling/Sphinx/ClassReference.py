@@ -53,7 +53,8 @@ from pathlib                         import Path
 from pprint                          import pformat
 from re                              import compile as re_compile
 from types                           import ModuleType
-from typing                          import Any, ClassVar, Iterable, Iterator, Optional as Nullable
+from typing                          import Any, ClassVar, Iterable, Iterator, Optional as Nullable, ParamSpec, \
+                                            TypeVar, TypeVarTuple
 
 from jinja2                          import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, \
                                             StrictUndefined, Template, TemplateError
@@ -66,6 +67,7 @@ from sphinx.util.logging             import getLogger
 from pyTooling.Common                import getResourceFile, getTypeName
 from pyTooling.Decorators            import export, readonly
 from pyTooling.MetaClasses           import ExtendedType
+from pyTooling.Warning               import CriticalWarning, Warning as ToolingWarning
 
 from pyTooling.Sphinx                import Resources as SphinxResources
 from pyTooling.Sphinx.Pages          import SourcePages
@@ -75,7 +77,7 @@ from pyTooling.Sphinx.ReferenceModel import PACKAGES_CONFIG, TEMPLATE_CONFIG, Cl
 
 __all__ = ["DEFAULT_TEMPLATE", "TEMPLATE_PREFIX", "MEMORY_ADDRESS"]
 
-DEFAULT_TEMPLATE = "ClassReference.rst"
+DEFAULT_TEMPLATE = "ClassReference.rst.jinja"
 """File name of the template shipped with this package."""
 
 TEMPLATE_PREFIX = "pyTooling.Sphinx"
@@ -91,11 +93,14 @@ class PublicMembers(metaclass=ExtendedType, slots=True):
 	The public members of an imported module, by kind and in the order of ``__api__`` or ``__all__``.
 	"""
 
-	_variables:  dict[str, Any]   #: Variables and type aliases.
-	_functions:  dict[str, Any]   #: Functions.
-	_exceptions: dict[str, type]  #: Exceptions.
-	_classes:    dict[str, type]  #: Classes.
-	_missing:    list[str]        #: Names listed as public, which the module doesn't have.
+	_constants:        dict[str, Any]   #: Variables named in upper case, except type variables.
+	_variables:        dict[str, Any]   #: Other variables, type variables and type aliases.
+	_functions:        dict[str, Any]   #: Functions.
+	_criticalWarnings: dict[str, type]  #: Classes derived from pyTooling's ``CriticalWarning``.
+	_warnings:         dict[str, type]  #: Classes derived from Python's or pyTooling's ``Warning``.
+	_exceptions:       dict[str, type]  #: Other exceptions.
+	_classes:          dict[str, type]  #: Classes.
+	_missing:          list[str]        #: Names listed as public, which the module doesn't have.
 
 	def __init__(self, module: ModuleType) -> None:
 		"""
@@ -105,11 +110,14 @@ class PublicMembers(metaclass=ExtendedType, slots=True):
 		"""
 		super().__init__()
 
-		self._variables =  variables = {}
-		self._functions =  functions = {}
-		self._exceptions = exceptions = {}
-		self._classes =    classes = {}
-		self._missing =    missing = []
+		self._constants =        constants = {}
+		self._variables =        variables = {}
+		self._functions =        functions = {}
+		self._criticalWarnings = criticalWarnings = {}
+		self._warnings =         warnings = {}
+		self._exceptions =       exceptions = {}
+		self._classes =          classes = {}
+		self._missing =          missing = []
 
 		for name in getattr(module, "__api__", getattr(module, "__all__", ())):
 			try:
@@ -121,19 +129,28 @@ class PublicMembers(metaclass=ExtendedType, slots=True):
 			if isfunction(member):
 				functions[name] = member
 			elif not isclass(member):
-				variables[name] = member
-			elif issubclass(member, Exception):
+				if name.isupper() and not isinstance(member, (TypeVar, ParamSpec, TypeVarTuple)):
+					constants[name] = member
+				else:
+					variables[name] = member
+			elif issubclass(member, CriticalWarning):
+				criticalWarnings[name] = member
+			elif issubclass(member, (ToolingWarning, Warning)):
+				warnings[name] = member
+			elif issubclass(member, BaseException):
 				exceptions[name] = member
 			else:
 				classes[name] = member
 
 	def IterateBases(self) -> Iterator[type]:
 		"""
-		Iterate the classes, the exceptions and their base-classes.
+		Iterate the classes, the warnings, the exceptions and their base-classes.
 
 		:returns: A generator of classes. A base-class of several classes is returned several times.
 		"""
-		for cls in (*self._classes.values(), *self._exceptions.values()):
+		for cls in (
+			*self._classes.values(), *self._criticalWarnings.values(), *self._warnings.values(), *self._exceptions.values()
+		):
 			yield from cls.__mro__
 
 
@@ -276,7 +293,8 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 		"""
 		Load the template, which writes the pages.
 
-		A project's template extends the one of this package by ``{% extends "pyTooling.Sphinx/ClassReference.rst" %}``.
+		A project's template extends the one of this package by the name
+		``pyTooling.Sphinx/ClassReference.rst.jinja``.
 
 		:param root:                 The directory, ``templateFile`` is relative to: the one of :file:`conf.py`.
 		:param templateFile:         The project's template, or ``None`` for the one of this package.
@@ -435,17 +453,28 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 		for file in self._templateFiles:
 			env.note_dependency(file)
 
-		options =    entity._options
-		members =    self._Import(env, docName, entity)
-		variables =  []
-		functions =  []
-		exceptions = []
-		classes =    []
+		options = entity._options
+		members = self._Import(env, docName, entity)
+		entries = {
+			name: [] for name in (
+				"constants", "variables", "functions", "criticalWarnings", "warnings", "exceptions", "classes"
+			)
+		}
 		if members is not None:
-			variables =  [self._Variable(name, value, options._variableValue) for name, value in members._variables.items()]
-			functions =  [MemberEntry(name, self._Summary(value)) for name, value in members._functions.items()]
-			exceptions = [self._Class(name, cls, options._exceptions) for name, cls in members._exceptions.items()]
-			classes =    [self._Class(name, cls, options._classes) for name, cls in members._classes.items()]
+			for kind, variables in (
+				("constants", members._constants),
+				("variables", members._variables)
+			):
+				entries[kind] = [self._Variable(name, value, options._variableValue) for name, value in variables.items()]
+
+			entries["functions"] = [MemberEntry(name, self._Summary(value)) for name, value in members._functions.items()]
+			for kind, classes, classOptions in (
+				("criticalWarnings", members._criticalWarnings, options._exceptions),
+				("warnings",         members._warnings,         options._exceptions),
+				("exceptions",       members._exceptions,       options._exceptions),
+				("classes",          members._classes,          options._classes)
+			):
+				entries[kind] = [self._Class(name, cls, classOptions) for name, cls in classes.items()]
 
 		try:
 			return self._template.render(
@@ -453,10 +482,7 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 				title=entity._name if options._title is None else options._title,
 				isImported=members is not None,
 				modules=[self._docNames[id(module)] for module in entity._modules],
-				variables=variables,
-				functions=functions,
-				exceptions=exceptions,
-				classes=classes
+				**entries
 			)
 		except TemplateError as cause:
 			ex = ClassReferenceError(f"Page of module '{entity._name}' can't be written by template '{self._template.name}'.")

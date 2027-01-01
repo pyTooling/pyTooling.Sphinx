@@ -55,7 +55,8 @@ Resources shipped for :mod:`pyTooling.Sphinx`.
 
 .. rubric:: Templates
 
-* :file:`ClassReference.rst` - the Jinja template of a Python module's page, see :mod:`pyTooling.Sphinx.ClassReference`.
+* :file:`ClassReference.rst.jinja` - the Jinja template of a Python module's page, see
+  :mod:`pyTooling.Sphinx.ClassReference`.
 
 .. rubric:: Data Files
 

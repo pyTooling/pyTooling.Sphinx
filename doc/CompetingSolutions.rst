@@ -52,43 +52,6 @@ Source: :mod:`sphinx.ext.autodoc` and :mod:`sphinx.ext.autosummary` of Sphinx, a
 
 * Complete API documentation of modules, classes and functions, cross-referenced, not just one class' interface.
 
-.. _COMPETITORS/ClassReference:
-
-Pages of Python Modules
-***********************
-
-These extensions create pages for the modules of a Python package, compared to the :ref:`pages of Python modules
-<PAGES/Python>`. Programs creating a documentation without Sphinx, like :pypi:`pdoc` and :pypi:`mkdocstrings`, aren't
-compared.
-
-* :mod:`sphinx.ext.apidoc` and :mod:`sphinx.ext.autosummary` of Sphinx
-* :pypi:`autoapi` by Carlos Jenkins, whose page names and page layout are the model for the pages of pyTooling.Sphinx
-* :pypi:`sphinx-autoapi` of :gh:`Read the Docs <readthedocs/sphinx-autoapi>`
-* :pypi:`sphinx-autodoc2`
-
-.. rubric:: Disadvantages
-
-* They write a file per page into the source directory.
-* Classes and exceptions share the same options. Describing them differently needs an own template.
-* apidoc writes no list of the members, and no inheritance diagrams.
-* autosummary lists the names found in a module, and ignores ``__all__``, unless ``autosummary_ignore_module_all`` is
-  ``False``.
-* autoapi doesn't allow Sphinx to read in parallel, and writes all files in every build. Its latest release is from
-  2020.
-* sphinx-autoapi and sphinx-autodoc2 read the list ``__all__`` from the source. If a module has this list, a name added
-  to it by a decorator like :deco:`~pyTooling.Decorators.export` isn't described.
-
-.. rubric:: Standoff
-
-* autoapi, autosummary and sphinx-autoapi write their pages by Jinja templates, which a project can replace.
-
-.. rubric:: Advantages
-
-* sphinx-autoapi and sphinx-autodoc2 parse the source instead of importing it: a package can be described without its
-  dependencies.
-* autosummary can write a page per class or function, too.
-* sphinx-autodoc2 writes MyST Markdown, too.
-
 .. _COMPETITORS/ClassDiagrams:
 
 Class Diagrams

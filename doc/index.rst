@@ -144,7 +144,7 @@ Roles and Directives
 
 .. rubric:: Pages
 
-:ref:`Pages of Python modules <PAGES/Python>`
+:ref:`Python class reference documentation <PAGES/Python>`
   |rarr| A page per module of a Python package, describing its public variables, functions, exceptions and classes.
 
 .. rubric:: Links

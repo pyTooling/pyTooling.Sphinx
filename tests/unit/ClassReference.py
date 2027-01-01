@@ -44,7 +44,7 @@ from sphinx.errors                   import ExtensionError
 
 from pyTooling.Testing               import testsuite, testcase
 
-from pyTooling.Sphinx.ClassReference import ClassReferencePages
+from pyTooling.Sphinx.ClassReference import ClassReferencePages, PublicMembers
 from pyTooling.Sphinx.ReferenceModel import ReferencePackage, ClassReferenceError
 
 from tests.unit.Extension            import Project
@@ -363,6 +363,56 @@ class Pages(Package):
 		self.assertNotIn(" at 0x", page)
 		self.assertEqual(2, page.count('data-save="Inheritance diagram of'))
 
+	@testcase("Kinds of members")
+	def Kinds(self) -> None:
+		"""
+		Constants, both kinds of warnings and all other exceptions are listed separately.
+
+		Sorts the members of a module by their kind, and builds its page.
+		"""
+		self._write("kinds.py", dedent('''\
+			"""Kinds."""
+			from typing import TypeVar
+			from pyTooling.Warning import CriticalWarning, Warning as ToolingWarning
+
+			__all__ = ["LIMIT", "T", "name", "Lost", "Created", "Deprecated", "Stop", "Wrong", "Plain"]
+
+			LIMIT = 5
+			T =     TypeVar("T")
+			name =  "x"
+
+			class Lost(CriticalWarning):
+				"""Lost."""
+
+			class Created(ToolingWarning):
+				"""Created."""
+
+			class Deprecated(UserWarning):
+				"""Deprecated."""
+
+			class Stop(BaseException):
+				"""Stop."""
+
+			class Wrong(ValueError):
+				"""Wrong."""
+
+			class Plain:
+				"""Plain."""
+		'''))
+		self._buildPackage()
+
+		self.assertListEqual([], self._warningLines())
+		members = PublicMembers(modules[f"{self._name}.kinds"])
+		self.assertListEqual(["LIMIT"], list(members._constants))
+		self.assertListEqual(["T", "name"], list(members._variables))
+		self.assertListEqual(["Lost"], list(members._criticalWarnings))
+		self.assertListEqual(["Created", "Deprecated"], list(members._warnings))
+		self.assertListEqual(["Stop", "Wrong"], list(members._exceptions))
+		self.assertListEqual(["Plain"], list(members._classes))
+
+		headings = ["Constants", "Variables", "Critical Warnings", "Warnings", "Exceptions", "Classes"]
+		self.assertListEqual(headings * 2, findall(r"<p><strong>([\w ]+)</strong></p>", self._page("kinds")))
+
 	@testcase("Members described by default")
 	def Default(self) -> None:
 		"""
@@ -469,8 +519,7 @@ class Templates(Package):
 
 	#: Code appended to :file:`conf.py`: the project has a template of its own.
 	_CONF = CONF + dedent("""\
-		pyTooling_ClassReference_Template = "Module.rst"
-		exclude_patterns =                  ["Module.rst"]
+		pyTooling_ClassReference_Template = "Module.rst.jinja"
 	""")
 
 	def _writeTemplate(self, text: str) -> None:
@@ -480,7 +529,7 @@ class Templates(Package):
 		:param text: The template.
 		"""
 		self._path.joinpath("src").mkdir(exist_ok=True)
-		self._path.joinpath("src", "Module.rst").write_text(text, encoding="utf-8")
+		self._path.joinpath("src", "Module.rst.jinja").write_text(text, encoding="utf-8")
 
 	@testcase("Replaced blocks")
 	def Extend(self) -> None:
@@ -490,7 +539,7 @@ class Templates(Package):
 		Builds the page of a module with two versions of a template, the second time without a fresh environment.
 		"""
 		template = dedent("""\
-			{% extends "pyTooling.Sphinx/ClassReference.rst" %}
+			{% extends "pyTooling.Sphinx/ClassReference.rst.jinja" %}
 			{% block overview %}
 			First version of {{ name }}.
 
@@ -533,7 +582,7 @@ class Templates(Package):
 			{% endfor %}
 
 			{% endif %}
-			{% for entry in variables %}
+			{% for entry in constants + variables %}
 			{{ entry.Name }} is {{ entry.Value }}
 
 			{% endfor %}
@@ -578,10 +627,11 @@ class Templates(Package):
 			with self.subTest(text=text):
 				self._writeTemplate(text)
 				with self.assertRaises(ClassReferenceError) as context:
-					ClassReferencePages.LoadTemplate(self._path / "src", "Module.rst")
+					ClassReferencePages.LoadTemplate(self._path / "src", "Module.rst.jinja")
 
 				self.assertEqual(
-					"conf.py: pyTooling_ClassReference_Template: Template 'Module.rst' can't be loaded.", str(context.exception)
+					"conf.py: pyTooling_ClassReference_Template: Template 'Module.rst.jinja' can't be loaded.",
+					str(context.exception)
 				)
 				self.assertIn(note, context.exception.__notes__[0])
 
@@ -597,7 +647,7 @@ class Templates(Package):
 			self._buildPackage(self._CONF)
 
 		self.assertEqual(
-			f"Page of module '{self._name}' can't be written by template 'Module.rst'.", str(context.exception)
+			f"Page of module '{self._name}' can't be written by template 'Module.rst.jinja'.", str(context.exception)
 		)
 		self.assertListEqual(["UndefinedError: 'unknown' is undefined"], context.exception.__notes__)
 

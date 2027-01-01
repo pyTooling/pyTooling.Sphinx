@@ -1,0 +1,136 @@
+{# Page of a Python module, written by pyTooling.Sphinx.ClassReference.
+
+   A project's template extends this one and replaces some of its blocks:
+
+     {% extends "pyTooling.Sphinx/ClassReference.rst.jinja" %}
+
+   The page has two parts: a list of all public members (block 'overview'), then the description of each member
+   (a block per kind).
+#}
+{# ---- Macros: a list, and the descriptions of a kind of members ---- #}
+{% macro overview(heading, role, entries) %}
+{% if entries %}
+**{{ heading }}**
+
+{% for entry in entries %}
+- :py:{{ role }}:`{{ entry.Name }}`{{ ":" if entry.Summary }}
+{% if entry.Summary %}
+  {{ entry.Summary }}
+
+{% endif %}
+{% endfor %}
+
+{% endif %}
+{% endmacro %}
+{% macro heading(text) %}
+---------------------
+
+**{{ text }}**
+
+{% endmacro %}
+{% macro describeData(text, entries) %}
+{% if entries %}
+{{ heading(text) }}
+{%- for entry in entries %}
+.. autodata:: {{ entry.Name }}
+   :annotation:
+
+{% if entry.Value is not none %}
+   .. code-block:: text
+
+      {{ entry.Value | indent(6) }}
+
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endmacro %}
+{% macro describeFunctions(text, entries) %}
+{% if entries %}
+{{ heading(text) }}
+{%- for entry in entries %}
+.. autofunction:: {{ entry.Name }}
+
+{% endfor %}
+{% endif %}
+{% endmacro %}
+{% macro describeClasses(text, directive, entries) %}
+{% if entries %}
+{{ heading(text) }}
+{%- for entry in entries %}
+.. {{ directive }}:: {{ entry.Name }}
+{% for option in entry.Options %}
+   {{ option }}
+{% endfor %}
+
+{% if entry.HasDiagram %}
+   .. rubric:: Inheritance
+   .. inheritance-diagram:: {{ entry.Name }}
+      :parts: 1
+{% if entry.Name.startswith("_") %}
+      :private-bases:
+{% endif %}
+
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endmacro %}
+{# ---- The page ---- #}
+{% block title %}
+{{ "=" * title|length }}
+{{ title }}
+{{ "=" * title|length }}
+
+{% endblock %}
+{% block description %}
+{% if isImported %}
+.. automodule:: {{ name }}
+
+{% endif %}
+{% endblock %}
+{% block modules %}
+{% if modules %}
+**Submodules**
+
+.. toctree::
+   :maxdepth: 1
+
+{% for document in modules %}
+   /{{ document }}
+{% endfor %}
+
+{% endif %}
+{% endblock %}
+{% if isImported %}
+.. currentmodule:: {{ name }}
+
+{% block overview %}
+{{ overview("Constants", "data", constants) -}}
+{{ overview("Variables", "data", variables) -}}
+{{ overview("Functions", "func", functions) -}}
+{{ overview("Critical Warnings", "exc", criticalWarnings) -}}
+{{ overview("Warnings", "exc", warnings) -}}
+{{ overview("Exceptions", "exc", exceptions) -}}
+{{ overview("Classes", "class", classes) -}}
+{% endblock %}
+{% block constants %}
+{{ describeData("Constants", constants) -}}
+{% endblock %}
+{% block variables %}
+{{ describeData("Variables", variables) -}}
+{% endblock %}
+{% block functions %}
+{{ describeFunctions("Functions", functions) -}}
+{% endblock %}
+{% block criticalWarnings %}
+{{ describeClasses("Critical Warnings", "autoexception", criticalWarnings) -}}
+{% endblock %}
+{% block warnings %}
+{{ describeClasses("Warnings", "autoexception", warnings) -}}
+{% endblock %}
+{% block exceptions %}
+{{ describeClasses("Exceptions", "autoexception", exceptions) -}}
+{% endblock %}
+{% block classes %}
+{{ describeClasses("Classes", "autoclass", classes) -}}
+{% endblock %}
+{% endif %}

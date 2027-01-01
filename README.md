@@ -84,8 +84,8 @@ pip install pyTooling.Sphinx[reports]
 
 ### Pages
 
-* [Pages of Python modules][Pages/Python] - A page per module of a Python package, describing its public variables,
-  functions, exceptions and classes.
+* [Python class reference documentation][Pages/Python] - A page per module of a Python package, describing its public
+  variables, functions, exceptions and classes.
 
 [Roles/Style]: https://pyTooling.github.io/pyTooling.Sphinx/Roles/Style.html
 [Roles/PythonCode]: https://pyTooling.github.io/pyTooling.Sphinx/Roles/PythonCode.html
