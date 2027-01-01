@@ -286,6 +286,47 @@ Each option can have a default except ``:caption:``, ``:alt:``, ``:no-zoom-box:`
 option or a wrong value ends the build.
 
 
+.. _DIR/InheritanceDiagram/Competitors:
+
+Competing Solutions
+*******************
+
+Page :ref:`COMPETITORS` compares all directives of pyTooling.Sphinx with other packages. This section is about the
+directive with the same name.
+
+.. _DIR/InheritanceDiagram/Competitors/Sphinx:
+
+sphinx.ext.inheritance_diagram
+==============================
+
+Source: :mod:`sphinx.ext.inheritance_diagram`, which is part of Sphinx, and draws the diagrams by `Graphviz
+<https://graphviz.org/>`__.
+
+.. rubric:: Disadvantages
+
+* Graphviz has to be installed, as it isn't a Python package. Its program :program:`dot` is started for each diagram.
+* All boxes look the same. They don't tell a mixin, an abstract class or an exception from another class, nor a class
+  of the own package from one of another package.
+* Two classes with the same name are one box, if ``:parts: 1`` shortens their names. If one is derived from the other,
+  the box has an arrow to itself.
+* A diagram wider than the page is scaled down, until its text isn't readable anymore. There is no zoom box.
+* A class without base-classes is a diagram with a single box.
+* The colors don't follow the theme. On a dark page, the arrows are still black.
+* Text and manual pages have no diagram, not even a list of the classes.
+
+.. rubric:: Standoff
+
+* Names, options and the classes found are the same. So a page or template works with both.
+* Both link a box to the description of its class.
+* Drawing takes about the same time. 789 diagrams of pyTooling took 8.3 s with Graphviz and 5.0 s with
+  pyTooling.Sphinx, 623 diagrams of pyVHDLModel took 6.5 s and 6.7 s.
+
+.. rubric:: Advantages
+
+* It's part of Sphinx, and needs no other Python package.
+* Graphviz has many attributes for shapes, colors and the layout, which can be set in :file:`conf.py`.
+
+
 .. _DIR/InheritanceDiagram/Reference:
 
 Directive Reference
