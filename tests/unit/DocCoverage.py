@@ -916,3 +916,23 @@ class Mistakes(DocCoverageProject):
 
 		self.assertEqual(2, self._warningLines().count("ERROR:   ReportExtensionError: No configuration for 'unknown'"))
 		self.assertIn("Index", self._html("index"))
+
+	@testcase("Table in the text builder")
+	def TextTable(self) -> None:
+		"""
+		The text builder writes a cell in one line, and a column is as wide as its content.
+
+		Builds the table of the fixture package as text, and checks the header row, the row of a module, and the summary.
+		"""
+		self._build(
+			"Index\n#####\n\n.. report:doc-coverage::\n   :reportid: doc\n", "text",
+			pyTooling_DocCoverage_Packages={
+				"doc": {"name": "myPackage", "directory": str(PACKAGE), "fail_below": 80, "levels": "default"}
+			}
+		)
+
+		self.assertEqual([], self._warningLines())
+		text = (self._path / "build" / "text" / "index.txt").read_text(encoding="utf-8")
+		self.assertIn("| Filename           | Total | Covered | Missing | Coverage in % |\n", text)
+		self.assertIn("Shapes           | 14    | 9       | 5       | 64.3%         |\n", text)
+		self.assertIn("| Overall (4 files): | 20    | 13      | 7       | 65.0%         |\n", text)

@@ -53,6 +53,9 @@ Version 1.x (2026)
    * ``fail_below`` of a coverage report accepted values up to 10000. Values above 100 are reported.
    * In :rst:dir:`jsonschema-graph`, a property, which can also be ``null``, showed ``object`` instead of ``map`` or
      ``oneOf``, and ``array`` instead of ``tuple``.
+   * A zoom box, which a directive adds by itself, e.g. :rst:dir:`class-diagram`, was shown in a narrow window, and
+     stayed after the window got wider again (:ref:`DIR/ZoomBox/Automatic`).
+   * In the text builder, the cells of the report tables were written letter by letter: ``F i l e`` in several lines.
    * The copy button of a session left out the second line of a command, whose first line ends with a backslash
      (:ref:`STYLE/CopyButtons`).
 

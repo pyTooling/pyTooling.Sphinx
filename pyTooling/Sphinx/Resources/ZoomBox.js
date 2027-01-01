@@ -51,6 +51,10 @@
   const OVERVIEW_MINIMUM_WIDTH = 80;
   const OVERVIEW_PART =          0.6;
 
+  /* The pixels, which an automatic box is wider than its content, before it's left out again: wider than a scroll bar
+     of the page, which can appear, as the page gets higher without the box. */
+  const RELEASE_MARGIN = 20;
+
   /* Distance of the overview from the view's edges in pixels, as in the stylesheet. */
   const OVERVIEW_MARGIN = 8;
 
@@ -211,6 +215,15 @@
       this.isSticky[name] = isSticky && this.has(name);
     }
 
+    /* The parts are at their places, and not marked anymore. */
+    release() {
+      for (const name of Object.keys(this.elements)) {
+        this.set(name, false);
+      }
+
+      this.show(0, 0, this.width, this.height);
+    }
+
     /* Size of a part, which is switched on. */
     sizeOf(name) {
       return this.isSticky[name] ? this.sizes[name] : 0;
@@ -300,6 +313,16 @@
       }
       if (name === "footer") {
         this.elements.footer[0]?.classList.toggle("pytooling-zoom-sticky-footer", this.isSticky.footer);
+      }
+    }
+
+    release() {
+      super.release();
+      for (const row of this.elements.footer) {
+        row.style.removeProperty("z-index");
+      }
+      for (const cell of [...this.elements.first, ...this.elements.last]) {
+        cell.classList.remove("pytooling-zoom-sticky-first", "pytooling-zoom-sticky-last");
       }
     }
 
@@ -464,6 +487,9 @@
       this.isLimited = element.dataset.movement === "limited";
       this.isAutomatic = "automatic" in element.dataset;  /* The box is left out, while the content fits. */
       this.legend =      element.matches(".report-table-with-legend > *") ? element.nextElementSibling : null;
+      this.hasHeight =   element.style.getPropertyValue("--pyTooling-zoom-height") !== "";  /* Set by the writer. */
+      this.listeners =   null;     /* Ends the listeners, when the box is left out. */
+      this.savePlace =   null;     /* The place of the button saving the drawing, before it moved to the others. */
 
       this.width =         0;      /* Size of the content at scale 1; 0 until it's measured. */
       this.height =        0;
@@ -510,8 +536,7 @@
         return;
       }
 
-      this.hasHeight = this.element.style.getPropertyValue("--pyTooling-zoom-height") !== "";
-      this.isWhole =   this.isLimited && this.isAutomatic && !this.hasHeight;  /* The box isn't moved up and down. */
+      this.isWhole = this.isLimited && this.isAutomatic && !this.hasHeight;  /* The box isn't moved up and down. */
       this.element.classList.toggle("is-whole", this.isWhole);
       this.setHeight();
 
@@ -523,6 +548,37 @@
       this.viewWidth =  this.view.clientWidth;
       this.viewHeight = this.view.clientHeight;
       this.reset();
+    }
+
+    /* Undo 'initialize': the page has enough room for the content again. */
+    release() {
+      this.listeners.abort();
+      for (const parts of this.stickyParts) {
+        parts.release();
+      }
+
+      if (this.savePlace !== null) {
+        const {button, parent, next} = this.savePlace;
+        parent.insertBefore(button, next);
+        this.savePlace = null;
+      }
+
+      this.tools.remove();
+      this.overview.parentElement.remove();
+      this.view.removeAttribute("tabindex");
+      this.view.removeAttribute("role");
+      this.view.removeAttribute("aria-label");
+      this.view.classList.remove("is-moving", "is-selecting");
+      this.element.classList.remove("is-active", "is-whole");
+      this.content.style.removeProperty("transform");
+      if (!this.hasHeight) {
+        this.element.style.removeProperty("--pyTooling-zoom-height");
+      }
+
+      this.pointers.clear();
+      this.anchor =        null;
+      this.overviewWidth = null;
+      this.width =         0;
     }
 
     /* Without option ':height:', the box is as high as the content in the width of the page. */
@@ -545,11 +601,10 @@
 
     /* The page has enough room for the content: without a height, a table can be as high as it is, and a drawing as the
        window. */
-    isFitting() {
-      const hasHeight = this.element.style.getPropertyValue("--pyTooling-zoom-height") !== "";
-      const maximum =   this.isLimited ? Infinity : window.innerHeight;
-      const height =    hasHeight ? this.view.clientHeight : maximum;
-      return this.width <= this.view.clientWidth && this.height <= height;
+    isFitting(margin = 0) {
+      const maximum = this.isLimited ? Infinity : window.innerHeight;
+      const height =  this.hasHeight ? this.view.clientHeight : maximum;
+      return this.width + margin <= this.view.clientWidth && this.height <= height;
     }
 
     /* The sticky parts of each table, and of each inline SVG image with marked groups. An image, which isn't shown, has
@@ -605,6 +660,9 @@
       /* The button saving the drawing stays at its place, while the drawing is moved. */
       const saveButtons = this.content.querySelectorAll(".pytooling-save");
       if (saveButtons.length === 1) {
+        this.savePlace = {
+          button: saveButtons[0], parent: saveButtons[0].parentNode, next: saveButtons[0].nextSibling
+        };
         if (this.isLimited) {
           this.buttons.overview.before(saveButtons[0]);
         } else {
@@ -659,6 +717,8 @@
 
     addListeners() {
       const view = this.view;
+      this.listeners = new AbortController();
+      const signal =   this.listeners.signal;
       view.tabIndex = 0;
       view.setAttribute("role", "region");
       view.setAttribute("aria-label", "Zoomable content");
@@ -680,15 +740,15 @@
         } else {
           this.move(-deltaX, -deltaY);
         }
-      }, {passive: false});
+      }, {passive: false, signal});
 
       view.addEventListener("dblclick", (event) => {
         if (event.target.closest("a") === null) {
           this.zoom(event.shiftKey ? 1 / ZOOM_DOUBLE : ZOOM_DOUBLE, this.positionOf(event));
         }
-      });
+      }, {signal});
 
-      view.addEventListener("dragstart", (event) => event.preventDefault());
+      view.addEventListener("dragstart", (event) => event.preventDefault(), {signal});
 
       /* The browser would extend an old selection, wherever it is on the page. */
       view.addEventListener("mousedown", (event) => {
@@ -696,7 +756,7 @@
           event.preventDefault();
           view.focus({preventScroll: true});
         }
-      });
+      }, {signal});
 
       view.addEventListener("pointerdown", (event) => {
         if (!this.help.hidden) {
@@ -704,17 +764,17 @@
         }
 
         this.pointerDown(event);
-      });
-      view.addEventListener("pointermove", (event) => this.pointerMove(event));
-      view.addEventListener("pointerup", (event) => this.pointerUp(event));
-      view.addEventListener("pointercancel", (event) => this.pointerUp(event));
+      }, {signal});
+      view.addEventListener("pointermove", (event) => this.pointerMove(event), {signal});
+      view.addEventListener("pointerup", (event) => this.pointerUp(event), {signal});
+      view.addEventListener("pointercancel", (event) => this.pointerUp(event), {signal});
 
       /* One finger scrolls the page, two fingers zoom and move the content; in full size, one finger moves it. */
       view.addEventListener("touchmove", (event) => {
         if (event.touches.length > 1 || this.isFullSize()) {
           event.preventDefault();
         }
-      }, {passive: false});
+      }, {passive: false, signal});
 
       /* The end of a movement on a link doesn't follow the link. */
       view.addEventListener("click", (event) => {
@@ -722,7 +782,7 @@
           event.preventDefault();
           event.stopPropagation();
         }
-      }, true);
+      }, {capture: true, signal});
 
       /* The keys work in the whole box, also after a click on a button. */
       this.element.addEventListener("keydown", (event) => {
@@ -738,7 +798,7 @@
           event.preventDefault();
           KEYS[event.key](this);
         }
-      });
+      }, {signal});
 
       /* The browser scrolls the view to a focused link or a target: move the content instead. */
       view.addEventListener("scroll", () => {
@@ -747,14 +807,14 @@
           view.scrollTo(0, 0);
           this.move(-x, -y);
         }
-      });
+      }, {signal});
 
-      this.element.addEventListener("fullscreenchange", () => this.showFullSize());
+      this.element.addEventListener("fullscreenchange", () => this.showFullSize(), {signal});
 
       /* The sticky rows of a whole table stay at the edges of the window. */
       if (this.isWhole) {
-        window.addEventListener("scroll", () => this.show(), {passive: true});
-        window.addEventListener("resize", () => this.show());
+        window.addEventListener("scroll", () => this.show(), {passive: true, signal});
+        window.addEventListener("resize", () => this.show(), {signal});
       }
 
       this.map.addEventListener("pointerdown", (event) => {
@@ -993,12 +1053,17 @@
       this.resize();
     }
 
-    /* The box got another size: show the start again, or keep the center. */
+    /* The box got another size: show the start again, or keep the center. An automatic box is left out, if its content
+       fits again. */
     resize() {
       if (this.width === 0) {
         if (this.content.offsetWidth !== 0) {
           this.initialize();
         }
+        return;
+      } else if (this.isAutomatic && !this.isFullSize() && this.isFitting(RELEASE_MARGIN)) {
+        this.release();
+        this.initialize();
         return;
       }
 
