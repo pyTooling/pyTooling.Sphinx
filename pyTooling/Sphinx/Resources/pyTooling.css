@@ -1973,6 +1973,16 @@ div.pytooling-save > button:hover {
 div.pytooling-save > button[aria-expanded="true"] {
   background: var(--pyTooling-zoom-pressed-background);
 }
+div.pytooling-save > button > svg.copied-icon,
+div.pytooling-save > button.copied > svg.save-icon {
+  display: none;
+}
+div.pytooling-save > button.copied > svg.copied-icon {
+  display: block;
+}
+div.pytooling-save > button.copied {
+  color: var(--pyTooling-copy-success-color);
+}
 div.pytooling-save > button.save-failed {
   color: var(--pyTooling-copy-failure-color);
 }
@@ -2016,7 +2026,13 @@ div.pytooling-drawing > div.pytooling-save {
   height: 0;
   opacity: 0;
 }
-div.pytooling-drawing:hover > div.pytooling-save,
+div.pytooling-drawing > div.pytooling-save.is-inside > button {
+  margin-top: var(--pyTooling-save-margin);
+}
+/* On the image, the button is shown, while the mouse is above the image; beside it, above the line of the image. */
+div.pytooling-drawing:hover > div.pytooling-save:not(.is-inside),
+div.pytooling-drawing:has(> svg:hover, > img:hover) > div.pytooling-save,
+div.pytooling-drawing > div.pytooling-save:hover,
 div.pytooling-drawing > div.pytooling-save:focus-within,
 div.pytooling-drawing > div.pytooling-save:has(> button[aria-expanded="true"]) {
   opacity: 1;

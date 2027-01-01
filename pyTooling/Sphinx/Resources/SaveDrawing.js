@@ -1,12 +1,15 @@
 /* Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany
    SPDX-License-Identifier: Apache-2.0 */
 
-/* Script of pyTooling.Sphinx: the button saving a drawing as SVG or PNG image.
+/* Script of pyTooling.Sphinx: the button saving a drawing as SVG or PNG image, or copying it into the clipboard.
 
    A drawing is a '<div class="pytooling-drawing">' holding an inline SVG image or a PNG image. If it has the attribute
-   'data-save', which is the name of the file without its suffix, this script adds a button beside the image. A click
-   opens a menu with the formats: an SVG image is saved as SVG or PNG image. A PNG image is saved as it is, without a
-   menu. The images are created in the browser.
+   'data-save', which is the name of the file without its suffix, this script adds a button to the image. A click
+   opens a menu with the formats: an SVG image is saved as SVG or PNG image, a PNG image as it is. The last entry copies
+   the PNG image into the clipboard. The images are created in the browser.
+
+   A browser offers the clipboard only to a page loaded by HTTPS, from the same computer, or from a disk. Else, the
+   entry is left out, and a button with a single format saves the image without a menu.
 
    The browser asks for the place of the file, if it offers a dialog to a page (File System Access API). Else, the file
    is a download. The script 'ZoomBox.js' moves the button of a drawing to the ones of its zoom box. */
@@ -23,7 +26,18 @@
   /* The space between the button and its menu, and between the menu and the window's edges, in pixels. */
   const MENU_MARGIN = 3;
 
-  /* How long a button shows a failure, and how long the browser has time to read a download, in milliseconds. */
+  /* The distance of the button from the upper and right edge of the image in pixels: a drawing has an empty edge, and
+     the button is inside of what is drawn. And the smallest image it's shown on: a smaller one has it beside. */
+  const BUTTON_MARGIN =  17;
+  const MINIMUM_WIDTH =  120;
+  const MINIMUM_HEIGHT = 60;
+
+  /* A text naming the kind of a box, e.g. '«class»'. */
+  const STEREOTYPE = /^\s*«.*»\s*$/;
+
+  /* How long a button shows a copied image, and a failure, and how long the browser has time to read a download, in
+     milliseconds. */
+  const COPIED_DURATION =   2000;
   const FAILURE_DURATION =  4000;
   const DOWNLOAD_DURATION = 60000;
 
@@ -33,10 +47,11 @@
     png: {label: "PNG", type: "image/png",     create: createPNG}
   };
 
-  /* An arrow down to a line. */
-  const ICON = '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-    + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-    + '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+  /* An arrow down to a line, and a check mark, which is shown instead, when the image was copied. */
+  const SVG = 'aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+  const ICON = `<svg class="save-icon" ${SVG}><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>`
+    + `<svg class="copied-icon" ${SVG}><path d="M5 12l5 5L20 7"/></svg>`;
 
   function createSVG(drawing) {
     const image = drawing.querySelector(":scope > svg").cloneNode(true);
@@ -153,6 +168,18 @@
     }
   }
 
+  /* A page opened from a disk can't read its images, so it can't copy a PNG image. */
+  function canCopy(image) {
+    return navigator.clipboard?.write !== undefined && window.ClipboardItem !== undefined
+      && (image.localName === "svg" || window.location.protocol !== "file:");
+  }
+
+  /* Chats and mail programs accept a PNG image, but not an SVG image. The clipboard gets the promise of the image:
+     after waiting for the image, a browser wouldn't relate the access to the reader's click anymore. */
+  function copy(drawing) {
+    return navigator.clipboard.write([new ClipboardItem({[FORMATS.png.type]: createPNG(drawing)})]);
+  }
+
   /* The button of a drawing with its menu. */
   class SaveButton {
     constructor(drawing) {
@@ -162,8 +189,14 @@
       this.element.className = "pytooling-save";
 
       const suffixes = this.image.localName === "svg" ? ["svg", "png"] : ["png"];
-      const hasMenu =  suffixes.length > 1;
+      const isCopied = canCopy(this.image);
+      const hasMenu =  suffixes.length > 1 || isCopied;
+      this.timer =  null;
       this.title =  hasMenu ? "Save the drawing" : `Save as ${FORMATS[suffixes[0]].label}`;
+      if (isCopied) {
+        this.title = "Save or copy the drawing";
+      }
+
       this.button = this.createButton("", this.title, () => hasMenu ? this.toggle() : this.save(suffixes[0]));
       this.button.innerHTML = ICON;
       this.element.append(this.button);
@@ -177,12 +210,16 @@
           const {label} = FORMATS[suffix];
           return this.createButton(label, `Save as ${label}`, () => this.save(suffix));
         }));
+        if (isCopied) {
+          this.menu.append(this.createButton("Copy PNG", "Copy as PNG into the clipboard", () => this.copy()));
+        }
+
         this.button.setAttribute("aria-expanded", false);
         this.element.append(this.menu);
         this.addListeners();
       }
 
-      /* The button is beside the image, also if the image gets another place, e.g. in a tab, which is opened later. */
+      /* The button stays at the image, also if the image gets another place, e.g. in a tab, which is opened later. */
       drawing.prepend(this.element);
       new ResizeObserver(() => this.place()).observe(drawing);
     }
@@ -215,15 +252,48 @@
       window.addEventListener("resize", () => this.toggle(false));
     }
 
-    /* Beside the image, or above its right edge, if the page has no room beside it. */
+    /* In the upper right corner of the image, if it doesn't hide a text there. It's only shown, while the mouse is
+       above the image. Else, it's beside the image, or above its right edge, if the page has no room beside it: for
+       a small image, a PNG image, whose texts aren't known, and on a touch screen, which shows the button always. */
     place() {
       if (this.element.parentElement !== this.drawing) {
         return;  /* It's in a zoom box. */
       }
 
-      const right = this.image.getBoundingClientRect().right + this.button.offsetWidth + MENU_MARGIN;
-      const free =  this.drawing.getBoundingClientRect().right - right;
+      const {right, top, width, height} = this.image.getBoundingClientRect();
+      const isInside =
+        !window.matchMedia("(hover: none)").matches && width >= MINIMUM_WIDTH && height >= MINIMUM_HEIGHT
+        && this.isCornerFree(right - BUTTON_MARGIN, top + BUTTON_MARGIN);
+      this.element.classList.toggle("is-inside", isInside);
+      this.element.style.setProperty("--pyTooling-save-margin", `${BUTTON_MARGIN}px`);
+
+      const edge = isInside ? right - BUTTON_MARGIN : right + this.button.offsetWidth + MENU_MARGIN;
+      const free = this.drawing.getBoundingClientRect().right - edge;
       this.element.style.paddingRight = `${Math.max(0, free)}px`;
+    }
+
+    /* The button, whose upper right corner is at the position, covers no text. In a large box, e.g. of a class with its
+       members, it may cover a stereotype like '«class»', as the drawing is understood without it. */
+    isCornerFree(right, top) {
+      if (this.image.localName !== "svg") {
+        return false;
+      }
+
+      const left =   right - this.button.offsetWidth;
+      const bottom = top + this.button.offsetHeight;
+      const covered = [...this.image.querySelectorAll("text")].filter((text) => {
+        const area = text.getBoundingClientRect();
+        return area.right > left && area.left < right && area.bottom > top && area.top < bottom;
+      });
+      if (covered.length === 0) {
+        return true;
+      }
+
+      return covered.every((text) => STEREOTYPE.test(text.textContent))
+        && [...this.image.querySelectorAll("rect, path")].some((box) => {
+          const area = box.getBoundingClientRect();
+          return area.left <= left && area.right >= right && area.top <= top && area.bottom >= bottom;
+        });
     }
 
     /* The menu is below the button, or above it, if the window has no room below it. */
@@ -249,16 +319,38 @@
         this.toggle(false);
       }
 
-      save(this.drawing, suffix).catch((error) => {
-        const {label} = FORMATS[suffix];
-        console.error(`pyTooling.Sphinx: Saving as ${label} failed.`, error);
-        this.button.classList.add("save-failed");
-        this.button.title = `Saving as ${label} failed`;
-        setTimeout(() => {
-          this.button.classList.remove("save-failed");
-          this.button.title = this.title;
-        }, FAILURE_DURATION);
-      });
+      const {label} = FORMATS[suffix];
+      save(this.drawing, suffix).catch((error) => this.showFailure(`Saving as ${label} failed`, error));
+    }
+
+    copy() {
+      this.toggle(false);
+      copy(this.drawing).then(
+        () => this.showResult("copied", "Copied as PNG", COPIED_DURATION),
+        (error) => this.showFailure("Copying as PNG failed", error)
+      );
+    }
+
+    showFailure(message, error) {
+      console.error(`pyTooling.Sphinx: ${message}.`, error);
+      this.showResult("save-failed", message, FAILURE_DURATION);
+    }
+
+    /* Show a result by a class and the title of the button for a moment; the label tells it to a screen reader. */
+    showResult(result, message, duration) {
+      clearTimeout(this.timer);
+      this.button.classList.remove("copied", "save-failed");
+      this.button.classList.add(result);
+      this.setTitle(message);
+      this.timer = setTimeout(() => {
+        this.button.classList.remove(result);
+        this.setTitle(this.title);
+      }, duration);
+    }
+
+    setTitle(title) {
+      this.button.title = title;
+      this.button.setAttribute("aria-label", title);
     }
   }
 

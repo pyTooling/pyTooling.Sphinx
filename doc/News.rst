@@ -14,6 +14,8 @@ Version 1.x (2026)
 
    .. rubric:: New Features
 
+   * The button saving a drawing also copies it as PNG image into the clipboard, to paste it e.g. into a chat or an
+     email (:ref:`STYLE/SaveButtons`).
    * Directive :rst:dir:`inheritance-diagram` draws classes with their base-classes as linked boxes, without Graphviz
      (:ref:`DIR/InheritanceDiagram`). ``pyTooling_ReplaceInheritanceDiagram = True`` in :file:`conf.py` switches it on:
      it replaces the directive of :mod:`sphinx.ext.inheritance_diagram`, so pages and templates don't change.
@@ -35,6 +37,8 @@ Version 1.x (2026)
 
    .. rubric:: Changes
 
+   * The button saving a drawing is on the drawing, in its upper right corner, and only shown, while the mouse is above
+     the drawing. Before, it was beside the drawing. There it still is, if it would hide a text.
    * In a zoom box without a table, the buttons and the help say *Fit the width* and *Fit the height* instead of *Fit
      all columns* and *Fit all rows*.
    * With ``pyTooling_ExternalLink_Icons = "all"``, the links of a Python class reference to other documentations get no
