@@ -13,11 +13,9 @@
 **{{ heading }}**
 
 {% for entry in entries %}
-- :py:{{ role }}:`{{ entry.Name }}`{{ ":" if entry.Summary }}
-{% if entry.Summary %}
+- :py:{{ role }}:`{{ entry.Name }}`:
   {{ entry.Summary }}
 
-{% endif %}
 {% endfor %}
 
 {% endif %}

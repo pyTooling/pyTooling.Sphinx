@@ -274,8 +274,7 @@ These variables are defined by pyTooling.Sphinx for its templates. They aren't v
        In a ``toctree``, a slash is written before each name.
    * - ``constants``, ``variables``
      - list of :class:`~pyTooling.Sphinx.ClassReference.MemberEntry`
-     - ``Value`` is ``None``, if the value isn't shown. ``Summary`` is empty, as a variable has no doc-string at
-       runtime.
+     - ``Value`` is ``None``, if the value isn't shown.
    * - ``functions``
      - list of :class:`~pyTooling.Sphinx.ClassReference.MemberEntry`
      - ``Value`` is ``None``.
