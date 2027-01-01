@@ -62,6 +62,8 @@ from jinja2.meta                     import find_referenced_templates
 from sphinx.application              import Sphinx
 from sphinx.config                   import Config
 from sphinx.environment              import BuildEnvironment
+from sphinx.errors                   import PycodeError
+from sphinx.pycode                   import ModuleAnalyzer
 from sphinx.util.logging             import getLogger
 
 from pyTooling.Common                import getResourceFile, getTypeName
@@ -461,13 +463,19 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 			)
 		}
 		if members is not None:
+			docStrings = self._ReadDocStrings(entity._name)
 			for kind, variables in (
 				("constants", members._constants),
 				("variables", members._variables)
 			):
-				entries[kind] = [self._Variable(name, value, options._variableValue) for name, value in variables.items()]
+				entries[kind] = [
+					self._Variable(name, value, docStrings.get(name, None), options._variableValue)
+					for name, value in variables.items()
+				]
 
-			entries["functions"] = [MemberEntry(name, self._Summary(value)) for name, value in members._functions.items()]
+			entries["functions"] = [
+				MemberEntry(name, self._Summary(getdoc(value))) for name, value in members._functions.items()
+			]
 			for kind, classes, classOptions in (
 				("exceptions",       members._exceptions,       options._exceptions),
 				("criticalWarnings", members._criticalWarnings, options._exceptions),
@@ -537,20 +545,37 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 		return members
 
 	@staticmethod
-	def _Summary(member: Any) -> str:
+	def _ReadDocStrings(moduleName: str) -> dict[str, str]:
+		"""
+		Read the doc-strings of a module's variables from its source, as Python doesn't keep them.
+
+		Sphinx keeps the result, and autodoc uses it, too.
+
+		:param moduleName: Full name of the module.
+		:returns:          A dictionary of doc-strings by the variable's name. It's empty for a module without source.
+		"""
+		try:
+			docStrings = ModuleAnalyzer.for_module(moduleName).find_attr_docs()
+		except PycodeError:
+			return {}
+
+		return {name: "\n".join(lines) for (className, name), lines in docStrings.items() if className == ""}
+
+	@staticmethod
+	def _Summary(docString: Nullable[str]) -> str:
 		"""
 		Return the first paragraph of a doc-string.
 
-		:param member: The documented object.
-		:returns:      The paragraph as one line.
+		:param docString: The doc-string, or ``None``.
+		:returns:         The paragraph as one line.
 		"""
-		if (documentation := getdoc(member)) is None:
+		if docString is None:
 			return "Undocumented."
 
-		return " ".join(line.strip() for line in documentation.strip().partition("\n\n")[0].splitlines())
+		return " ".join(line.strip() for line in docString.strip().partition("\n\n")[0].splitlines())
 
 	@classmethod
-	def _Variable(cls, name: str, value: Any, isValueShown: bool) -> MemberEntry:
+	def _Variable(cls, name: str, value: Any, docString: Nullable[str], isValueShown: bool) -> MemberEntry:
 		"""
 		Create the entry of a variable.
 
@@ -559,14 +584,16 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 
 		:param name:         The variable's name.
 		:param value:        The variable's value.
+		:param docString:    The variable's doc-string, or ``None``.
 		:param isValueShown: ``True``, if the value is shown.
 		:returns:            The entry.
 		"""
+		summary = cls._Summary(docString)
 		# autodoc describes a type alias by a text of its own
 		if not isValueShown or callable(value):
-			return MemberEntry(name, "")
+			return MemberEntry(name, summary)
 
-		return MemberEntry(name, "", MEMORY_ADDRESS.sub("", pformat(value, sort_dicts=False)))
+		return MemberEntry(name, summary, MEMORY_ADDRESS.sub("", pformat(value, sort_dicts=False)))
 
 	@classmethod
 	def _Class(cls, name: str, describedClass: type, options: ClassOptions) -> ClassEntry:
@@ -578,7 +605,7 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 		:param options:        The options of the classes or exceptions.
 		:returns:              The entry.
 		"""
-		summary = cls._Summary(describedClass)
+		summary = cls._Summary(getdoc(describedClass))
 		if describedClass.__name__ != name:
 			# autodoc describes a second name of a class as 'alias of ...', without members
 			return ClassEntry(name, summary, (), False)

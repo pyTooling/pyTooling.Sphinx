@@ -360,6 +360,10 @@ class Pages(Package):
 		)
 		page = self._page("shapes")
 		self.assertIn("Compute the area of a shape.", page)
+		for summary in ("Size of a new shape.", "Functions by name.", "Type of a shape.", "Numbers of a shape."):
+			with self.subTest(summary=summary):
+				self.assertEqual(2, page.count(summary))
+
 		self.assertNotIn(" at 0x", page)
 		self.assertEqual(2, page.count('data-save="Inheritance diagram of'))
 
@@ -379,7 +383,7 @@ class Pages(Package):
 
 			LIMIT = 5
 			T =     TypeVar("T")
-			name =  "x"
+			name =  "x"  #: The name.
 
 			class Lost(CriticalWarning):
 				"""Lost."""
@@ -410,8 +414,12 @@ class Pages(Package):
 		self.assertListEqual(["Stop", "Wrong"], list(members._exceptions))
 		self.assertListEqual(["Plain"], list(members._classes))
 
+		page = self._page("kinds")
+		self.assertRegex(page, r"LIMIT</span></code></a>:\s*Undocumented\.")
+		self.assertRegex(page, r"name</span></code></a>:\s*The name\.")
+
 		headings = ["Constants", "Variables", "Exceptions", "Critical Warnings", "Warnings", "Classes"]
-		self.assertListEqual(headings * 2, findall(r"<p><strong>([\w ]+)</strong></p>", self._page("kinds")))
+		self.assertListEqual(headings * 2, findall(r"<p><strong>([\w ]+)</strong></p>", page))
 
 	@testcase("Members described by default")
 	def Default(self) -> None:
