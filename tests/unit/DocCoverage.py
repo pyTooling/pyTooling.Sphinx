@@ -250,8 +250,8 @@ class Pages(DocCoverageProject):
 
 		self.assertEqual([], self._warningLines())
 		self.assertIn(
-			'<span class="xref report report-doccov">Space</span></a></span></td>\n<td>0</td>\n<td>0</td>\n<td>0</td>\n'
-			'<td>100.0%</td>', self._body("index")
+			'<span class="xref report report-doccov">Space</span></a></span></p></td>\n'
+			'<td><p>0</p></td>\n<td><p>0</p></td>\n<td><p>0</p></td>\n<td><p>100.0%</p></td>', self._body("index")
 		)
 		body = self._body("doccov/spaced/Space")
 		self.assertIn('<tr class="report-summary report-cov-below60 row-even"><td><p>Overall (1 files)</p></td>', body)
@@ -808,8 +808,8 @@ class Configuration(DocCoverageProject):
 			with self.subTest(row=name):
 				self.assertRegex(
 					index,
-					f'<tr class="report-{kind} report-cov-error row-(even|odd)">.*?>{name}</span>.*?\n<td>0</td>\n<td>0</td>\n'
-					f"<td>0</td>\n<td>can't be read</td>"
+					f'<tr class="report-{kind} report-cov-error row-(even|odd)">.*?>{name}</span>.*?\n'
+					"<td><p>0</p></td>\n<td><p>0</p></td>\n<td><p>0</p></td>\n<td><p>can\u2019t be read</p></td>"
 				)
 
 		body = self._body("doccov/broken/Module")
@@ -870,10 +870,12 @@ class Levels(DocCoverageProject):
 		self.assertEqual(levels, DocCoverageBase._packageConfigurations["doc"]["levels"])
 		body = self._body("index")
 		self.assertIn(
-			'<td><span class="report-indentation" style="--pyTooling-report-level: 0">\U0001f4e6myPackage</span></td>', body
+			'<td><p><span class="report-indentation" style="--pyTooling-report-level: 0">\U0001f4e6myPackage</span></p></td>',
+			body
 		)
 		self.assertIn(
-			'<td><span class="report-indentation" style="--pyTooling-report-level: 1">\U0001f4e6Units</span></td>', body
+			'<td><p><span class="report-indentation" '
+			'style="--pyTooling-report-level: 1">\U0001f4e6Units</span></p></td>', body
 		)
 
 
@@ -920,7 +922,7 @@ class Mistakes(DocCoverageProject):
 	@testcase("Table in the text builder")
 	def TextTable(self) -> None:
 		"""
-		The text builder writes a cell in one line, and a column is as wide as its content.
+		The text builder writes a cell in one line, as each title fits into its column.
 
 		Builds the table of the fixture package as text, and checks the header row, the row of a module, and the summary.
 		"""
@@ -933,6 +935,7 @@ class Mistakes(DocCoverageProject):
 
 		self.assertEqual([], self._warningLines())
 		text = (self._path / "build" / "text" / "index.txt").read_text(encoding="utf-8")
-		self.assertIn("| Filename           | Total | Covered | Missing | Coverage in % |\n", text)
-		self.assertIn("Shapes           | 14    | 9       | 5       | 64.3%         |\n", text)
-		self.assertIn("| Overall (4 files): | 20    | 13      | 7       | 65.0%         |\n", text)
+		rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in text.splitlines() if line.startswith("|")]
+		self.assertIn(["Filename", "Total", "Covered", "Missing", "Coverage in %"], rows)
+		self.assertIn(["\u2699\ufe0fShapes", "14", "9", "5", "64.3%"], rows)
+		self.assertIn(["Overall (4 files):", "20", "13", "7", "65.0%"], rows)

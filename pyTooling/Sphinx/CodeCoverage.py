@@ -587,7 +587,7 @@ class CodeCoverage(CodeCoverageBase):
 			columns.pop(2)
 
 		tableGroup = self._CreateDoubleRowTableHeader(identifier=self._reportID, columns=columns, classes=cssClasses)
-		tableGroup.next_node(nodes.entry).append(self._CreateInfo())
+		tableGroup.next_node(nodes.entry)[0].append(self._CreateInfo())
 		tableBody = nodes.tbody()
 		tableGroup += tableBody
 
@@ -596,7 +596,7 @@ class CodeCoverage(CodeCoverageBase):
 
 		tableRow = nodes.row("", classes=["report-summary", self._ConvertToColor(self._coverage.Coverage, "class")])
 		tableBody += tableRow
-		tableRow += nodes.entry("", nodes.Text(f"Overall ({self._coverage.FileCount} files):"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"Overall ({self._coverage.FileCount} files):"))
 		self._RenderCounters(tableRow, self._coverage)
 
 		return tableGroup.parent
@@ -667,8 +667,6 @@ class CodeCoverage(CodeCoverageBase):
 		if CodeCoverageReportPages.HasPages(self._reportID):
 			pages = CodeCoverageReportPages.GetPages(self._reportID)
 			if (entry := pages.Entry(entity)) is not None:
-				# a reference has to be inside a text element; an inline keeps the cell free of a paragraph, as the
-				# others are
 				reference = pages.CreateReference("cov", entry, self.env.docname, name)
 				return ReportIndentation("", "", nodes.Text(icon), reference, level=level)
 
@@ -686,7 +684,7 @@ class CodeCoverage(CodeCoverageBase):
 		tableRow = nodes.row("", classes=[cssClass, self._ConvertToColor(entity.Coverage, "class")])
 		tableBody += tableRow
 
-		tableRow += nodes.entry("", name)
+		tableRow += nodes.entry("", nodes.paragraph("", "", name))
 		self._RenderCounters(tableRow, entity)
 
 	def _RenderCounters(self, tableRow: nodes.row, entity: BaseWithPath) -> None:
@@ -696,17 +694,17 @@ class CodeCoverage(CodeCoverageBase):
 		:param tableRow: The row the cells are added to.
 		:param entity:   The directory or file.
 		"""
-		tableRow += nodes.entry("", nodes.Text(f"{entity.TotalLines}"))
-		tableRow += nodes.entry("", nodes.Text(f"{entity.ExcludedLines}"))
-		tableRow += nodes.entry("", nodes.Text(f"{entity.CoveredLines}"))
-		tableRow += nodes.entry("", nodes.Text(f"{entity.MissingLines}"))
-		tableRow += nodes.entry("", nodes.Text(f"{entity.LineCoverage:.1%}"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.TotalLines}"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.ExcludedLines}"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.CoveredLines}"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.MissingLines}"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.LineCoverage:.1%}"))
 		if not self._noBranchCoverage:
-			tableRow += nodes.entry("", nodes.Text(f"{entity.TotalBranches}"))
-			tableRow += nodes.entry("", nodes.Text(f"{entity.CoveredBranches}"))
-			tableRow += nodes.entry("", nodes.Text(f"{entity.PartialLines}"))
-			tableRow += nodes.entry("", nodes.Text(f"{entity.MissingBranches}"))
-			tableRow += nodes.entry("", nodes.Text(f"{entity.BranchCoverage:.1%}"))
+			tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.TotalBranches}"))
+			tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.CoveredBranches}"))
+			tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.PartialLines}"))
+			tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.MissingBranches}"))
+			tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.BranchCoverage:.1%}"))
 
 	def run(self) -> list[nodes.Node]:
 		"""
@@ -832,7 +830,7 @@ class CodeCoverageLegend(CodeCoverageBase):
 			if isinstance(level, int):
 				tableBody += nodes.row(
 					"",
-					nodes.entry("", nodes.Text(f"≤{level} %")),
+					nodes.entry("", nodes.paragraph(text=f"≤{level} %")),
 					nodes.entry("", nodes.paragraph(text=config["desc"])),
 					classes=["report-codecov-legend-row", self._ConvertToColor((level - 1) / 100, "class")]
 				)

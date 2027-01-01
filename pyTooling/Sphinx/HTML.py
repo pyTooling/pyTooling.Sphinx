@@ -615,8 +615,9 @@ def visit_ReportInfo(translator: HTML5Translator, node: ReportInfo) -> None:
 	translator.body.append(
 		f'<button type="button" class="report-info" popovertarget="{node["identifier"]}" title="Explain the table" '
 		f'aria-label="Explain the table">i</button>'
-		f'<div popover class="report-info-box" id="{node["identifier"]}">'
-		f'<p>{encode(node["summary"])}</p><div class="report-info-entries">{entries}</div></div>'
+		f'<span popover class="report-info-box" id="{node["identifier"]}">'
+		f'<span class="report-info-summary">{encode(node["summary"])}</span>'
+		f'<span class="report-info-entries">{entries}</span></span>'
 	)
 
 	raise nodes.SkipNode

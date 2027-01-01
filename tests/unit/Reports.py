@@ -50,7 +50,7 @@ from pyTooling.Sphinx.Node            import CoverageScale
 from pyTooling.Sphinx.Tree            import RemoveTreeLegends
 from pyTooling.Sphinx.UnicodeTable    import RemoveUnicodeGlyphs
 from pyTooling.Sphinx.Unittest        import UnittestSummary
-from pyTooling.Sphinx.Workaround      import FixLatexTableWidths, FixTextTables
+from pyTooling.Sphinx.Workaround      import FixLatexTableWidths
 from pyTooling.Testing                import Testcase, testsuite, testcase
 
 from tests.unit.Extension             import Project
@@ -149,8 +149,8 @@ class Registration(ReportProject):
 		)
 		self.assertEqual(
 			[
-				ReplaceDrawings, PutDrawingsOnLandscapePages, FixLatexTableWidths, FixTextTables,
-				RemoveTreeLegends, ReplaceFoldedDependencies, ReplaceOverrideNotes, RemoveUnicodeGlyphs, RasterizeShieldsBadges,
+				ReplaceDrawings, PutDrawingsOnLandscapePages, FixLatexTableWidths, RemoveTreeLegends,
+				ReplaceFoldedDependencies, ReplaceOverrideNotes, RemoveUnicodeGlyphs, RasterizeShieldsBadges,
 				MarkExternalLinks, MarkIntersphinxLinks, MarkDownloadLinks, AddDownloadSizes
 			],
 			[call.args[0] for call in app.add_post_transform.call_args_list]
@@ -370,13 +370,16 @@ class Rendering(ReportProject):
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
 		self.assertIn(
-			'<td><span class="report-indentation" style="--pyTooling-report-level: 12">\u274ctest_ByZero</span></td>', html
+			'<td><p><span class="report-indentation" style="--pyTooling-report-level: 12">\u274ctest_ByZero</span></p></td>',
+			html
 		)
 		self.assertIn(
-			'<td><span class="report-indentation" style="--pyTooling-report-level: 3">\U0001f4c4Length.py</span></td>', html
+			'<td><p><span class="report-indentation" '
+			'style="--pyTooling-report-level: 3">\U0001f4c4Length.py</span></p></td>', html
 		)
 		self.assertIn(
-			'<td><span class="report-indentation" style="--pyTooling-report-level: 2">\u2699\ufe0fModule</span></td>', html
+			'<td><p><span class="report-indentation" '
+			'style="--pyTooling-report-level: 2">\u2699\ufe0fModule</span></p></td>', html
 		)
 
 	@testcase("Indented names in LaTeX")
@@ -607,7 +610,7 @@ class Scale(ReportProject):
 		self.assertEqual(2, len(identifiers))
 		self.assertEqual(2, len(set(identifiers)))
 		for identifier in identifiers:
-			self.assertEqual(1, html.count(f'<div popover class="report-info-box" id="{identifier}">'))
+			self.assertEqual(1, html.count(f'<span popover class="report-info-box" id="{identifier}">'))
 
 		self.assertEqual(1, html.count("<b>Partial</b>"))
 		self.assertEqual(2, html.count("<b>Missing</b>"))

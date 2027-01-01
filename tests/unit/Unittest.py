@@ -180,8 +180,8 @@ class Columns(Testcase):
 		entryCell = Column("Entry", testcase=lambda entity: ownCell).TestcaseCell(testcase)
 		emptyCell = Column("Empty").TestsuiteCell(testsuite)
 
-		self.assertEqual("<entry>Suite</entry>", str(textCell))
-		self.assertEqual("<entry><strong>Case</strong></entry>", str(nodeCell))
+		self.assertEqual("<entry><paragraph>Suite</paragraph></entry>", str(textCell))
+		self.assertEqual("<entry><paragraph><strong>Case</strong></paragraph></entry>", str(nodeCell))
 		self.assertIs(ownCell, entryCell)
 		self.assertEqual("", emptyCell.astext())
 
@@ -275,10 +275,10 @@ class DerivedTable(Project):
 		html = self._html("index")
 		header = html[html.index("<thead>"):html.index("</thead>")]
 		self.assertEqual(2, header.count("<tr"))
-		self.assertIn('<th class="head" rowspan="2">Testsuite / Testcase</th>', header)
-		self.assertIn('<th class="head" rowspan="2">Testcases</th>', header)
-		self.assertIn('<th class="head" colspan="2">Assertions</th>', header)
-		self.assertIn('<th class="head">Passed</th>', header)
+		self.assertIn('<th class="head" rowspan="2"><p>Testsuite / Testcase</p></th>', header)
+		self.assertIn('<th class="head" rowspan="2"><p>Testcases</p></th>', header)
+		self.assertIn('<th class="head" colspan="2"><p>Assertions</p></th>', header)
+		self.assertIn('<th class="head"><p>Passed</p></th>', header)
 		self.assertIn('class="report-unittest-table report-unittest-ut sticky-columns sticky-footer docutils', html)
 
 	@testcase("Legend")
