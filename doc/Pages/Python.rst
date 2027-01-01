@@ -24,9 +24,9 @@ Pages of Python Modules
          # conf.py
          extensions = [
            "sphinx.ext.autodoc",
-           "sphinx.ext.inheritance_diagram",
            "pyTooling.Sphinx"
          ]
+         pyTooling_ReplaceInheritanceDiagram = True
 
          pyTooling_APIPages_Packages = {
            "myPackage": {
@@ -144,7 +144,7 @@ Options of the Members
   |rarr| A list of modules. A member defined in one of these modules isn't described, e.g. ``["builtins"]`` for the
   methods of :class:`str` or :class:`dict`. Default: empty.
 ``inheritance``
-  |rarr| Draw an inheritance diagram with the directive ``inheritance-diagram``. Default: ``True``.
+  |rarr| Draw an inheritance diagram with the directive :rst:dir:`inheritance-diagram`. Default: ``True``.
 
 
 .. _PAGES/Python/Build:

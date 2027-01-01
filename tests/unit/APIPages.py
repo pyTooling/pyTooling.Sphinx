@@ -40,7 +40,6 @@ from typing                    import Any
 from uuid                      import uuid4
 
 from sphinx.errors             import ExtensionError
-from sphinx.util.docutils      import is_directive_registered
 
 from pyTooling.Testing         import testsuite, testcase
 
@@ -56,25 +55,10 @@ if __name__ == "__main__":  # pragma: no cover
 
 
 CONF = dedent("""\
-	from docutils             import nodes
-	from docutils.parsers.rst import Directive, directives
-
-
-	class InheritanceDiagram(Directive):
-		required_arguments = 1
-		option_spec =        {"parts": int, "private-bases": directives.flag}
-
-		def run(self):
-			return [nodes.paragraph("", f"Inheritance diagram of {self.arguments[0]}")]
-
-
-	directives.register_directive("inheritance-diagram", InheritanceDiagram)
 	extensions.append("sphinx.ext.autodoc")
+	pyTooling_ReplaceInheritanceDiagram = True
 	""")
-"""
-Extension of the project beside pyTooling.Sphinx, and a directive writing a text instead of an inheritance diagram, so
-the tests don't need Graphviz.
-"""
+"""Extension of the project beside pyTooling.Sphinx, and inheritance diagrams drawn without Graphviz."""
 
 SHAPES = dedent('''\
 	"""Shapes of a drawing."""
@@ -291,9 +275,9 @@ class Options(Package):
 	@testcase("Missing extension")
 	def Extension(self) -> None:
 		"""
-		The pages need autodoc, and an inheritance diagram needs the extension providing it.
+		The pages need autodoc.
 
-		Builds the project without extensions, with autodoc only, and with autodoc only but without diagrams.
+		Builds the project without and with the extension.
 		"""
 		with self.assertRaises(ExtensionError) as context:
 			self._buildPackage(conf="")
@@ -302,14 +286,7 @@ class Options(Package):
 			"conf.py: pyTooling_APIPages_Packages: Extension 'sphinx.ext.autodoc' is not loaded.", str(context.exception)
 		)
 
-		conf = 'extensions.append("sphinx.ext.autodoc")\n'
-		if not is_directive_registered("inheritance-diagram"):
-			with self.assertRaises(ExtensionError) as context:
-				self._buildPackage(conf=conf)
-
-			self.assertIn("Directive 'inheritance-diagram' is not registered.", str(context.exception))
-
-		self._buildPackage(conf=conf, classes={"inheritance": False}, exceptions={"inheritance": False})
+		self._buildPackage()
 		self.assertListEqual([], self._warningLines())
 
 
@@ -359,7 +336,7 @@ class Pages(Package):
 		page = self._page("shapes")
 		self.assertIn("Compute the area of a shape.", page)
 		self.assertNotIn(" at 0x", page)
-		self.assertEqual(2, page.count("Inheritance diagram of"))
+		self.assertEqual(2, page.count('data-save="Inheritance diagram of'))
 
 	@testcase("Options of a module")
 	def ModuleOptions(self) -> None:

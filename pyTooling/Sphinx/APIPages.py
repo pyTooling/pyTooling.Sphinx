@@ -59,7 +59,6 @@ from typing                    import Any, ClassVar, Iterable, Iterator, Optiona
 from sphinx.application        import Sphinx
 from sphinx.config             import Config
 from sphinx.environment        import BuildEnvironment
-from sphinx.util.docutils      import is_directive_registered
 from sphinx.util.logging       import getLogger
 
 from pyTooling.Common          import getTypeName
@@ -170,9 +169,6 @@ class APIPages(SourcePages[APIModule]):
 		Call-back for Sphinx' ``builder-inited`` event: search the modules and register their pages.
 
 		:param sphinxApplication: Sphinx application instance.
-		:raises APIPagesError:    If a page needs an inheritance diagram, but no extension provides the directive. |br|
-		                          Add ``sphinx.ext.inheritance_diagram`` to ``extensions``, or set option ``inheritance`` to
-		                          ``False``.
 		"""
 		cls._pages = {}
 		# a namespace package has no file: its page is read again, if the configuration changed
@@ -181,16 +177,6 @@ class APIPages(SourcePages[APIModule]):
 			pages = cls(package._name, package._pages, configurationFile, [("mod", package.ReadModules())])
 			pages.Register(sphinxApplication.env)
 			cls._pages[package._name] = pages
-
-			if any(
-				options._inheritance for _, module in pages._documents.values()
-				for options in (module._options._classes, module._options._exceptions)
-			) and not is_directive_registered("inheritance-diagram"):
-				ex = APIPagesError(
-					f"conf.py: {PACKAGES_CONFIG}:[{package._name}]: Directive 'inheritance-diagram' is not registered."
-				)
-				ex.add_note("Add 'sphinx.ext.inheritance_diagram' to 'extensions', or set 'inheritance' to 'False'.")
-				raise ex
 
 	@classmethod
 	def SkipMember(
