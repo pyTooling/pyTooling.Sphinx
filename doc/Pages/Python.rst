@@ -334,7 +334,7 @@ autoapi
 =======
 
 Source: :pypi:`autoapi` by Carlos Jenkins. The names and the layout of its pages are the model for the pages of
-pyTooling.Sphinx.
+pyTooling.Sphinx. Version 2.0.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -366,7 +366,7 @@ pyTooling.Sphinx.
 sphinx.ext.apidoc
 =================
 
-Source: :mod:`sphinx.ext.apidoc`, which is part of Sphinx.
+Source: :mod:`sphinx.ext.apidoc`, which is part of Sphinx. Sphinx 9.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -388,7 +388,7 @@ Source: :mod:`sphinx.ext.apidoc`, which is part of Sphinx.
 sphinx.ext.autosummary
 ======================
 
-Source: :mod:`sphinx.ext.autosummary`, which is part of Sphinx.
+Source: :mod:`sphinx.ext.autosummary`, which is part of Sphinx. Sphinx 9.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -410,7 +410,8 @@ Source: :mod:`sphinx.ext.autosummary`, which is part of Sphinx.
 sphinx-autoapi
 ==============
 
-Source: :pypi:`sphinx-autoapi` of :gh:`Read the Docs <readthedocs/sphinx-autoapi>`.
+Source: :pypi:`sphinx-autoapi` of :gh:`Read the Docs <readthedocs/sphinx-autoapi>`. Version 3.9.0, compared in January
+2027.
 
 .. rubric:: Disadvantages
 
@@ -432,7 +433,7 @@ Source: :pypi:`sphinx-autoapi` of :gh:`Read the Docs <readthedocs/sphinx-autoapi
 sphinx-autodoc2
 ===============
 
-Source: :pypi:`sphinx-autodoc2`.
+Source: :pypi:`sphinx-autodoc2`. Version 0.5.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
