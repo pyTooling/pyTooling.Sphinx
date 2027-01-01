@@ -465,7 +465,11 @@ class JSONSchemaReader(metaclass=ExtendedType, slots=True):
 			return " | ".join(types), None
 
 		schemaType = self._CreateType(pointer, name, definition)
-		return " | ".join(types) if len(types) > 1 and schemaType.Kind in self._BOX_KINDS else "", schemaType
+		if len(types) == 1 or schemaType.Kind not in self._BOX_KINDS:
+			return "", schemaType
+
+		boxType = "object" if schemaType.Kind in self._OBJECT_KINDS else "array"
+		return " | ".join(schemaType.Kind.value if typeText == boxType else typeText for typeText in types), schemaType
 
 	def _ReadMember(
 		self,

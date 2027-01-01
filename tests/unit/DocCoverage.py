@@ -875,3 +875,44 @@ class Levels(DocCoverageProject):
 		self.assertIn(
 			'<td><span class="report-indentation" style="--pyTooling-report-level: 1">\U0001f4e6Units</span></td>', body
 		)
+
+
+@testsuite("Limit and report ID")
+class Mistakes(DocCoverageProject):
+	"""Mistakes in a package's configuration and in the directives' options."""
+
+	@testcase("Limit out of range")
+	def FailBelowRange(self) -> None:
+		"""
+		'fail_below' is a percentage: 100 is accepted, 101 is logged as an error.
+
+		Builds a project for both values, and checks the messages.
+		"""
+		for failBelow, messages in (
+			(100, []),
+			(101, [
+				"ERROR: Caught ReportExtensionError when checking configuration variables.",
+				"  conf.py: pyTooling_DocCoverage_Packages:[doc].fail_below: Is out of range 0..100."
+			])
+		):
+			with self.subTest(failBelow=failBelow):
+				self._build("Index\n#####\n", pyTooling_DocCoverage_Packages={
+					"doc": {"name": "myPackage", "directory": str(PACKAGE), "fail_below": failBelow, "levels": "default"}
+				})
+
+				self.assertEqual(messages, self._warningLines())
+
+	@testcase("Unknown report ID")
+	def UnknownReportID(self) -> None:
+		"""
+		A directive naming a package, which isn't configured, is logged as an error, and the build continues.
+
+		Builds a page with the table and the legend of an unknown package, and checks the messages.
+		"""
+		self._buildPages(
+			"Index\n#####\n\n.. report:doc-coverage::\n   :reportid: unknown\n\n"
+			".. report:doc-coverage-legend::\n   :reportid: unknown\n"
+		)
+
+		self.assertEqual(2, self._warningLines().count("ERROR:   ReportExtensionError: No configuration for 'unknown'"))
+		self.assertIn("Index", self._html("index"))

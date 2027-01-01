@@ -444,6 +444,36 @@ class Reader(Testcase):
 			(0, "*", "integer", "0..*"), (0, "minProperties", "1", ""), (0, "propertyNames", "^a", "")
 		)
 
+	@testcase("Nullable boxes")
+	def NullableBoxes(self) -> None:
+		"""
+		A property, which has a box or is null, names the kind of the box, and keeps the other types.
+
+		Reads properties of two JSON types, whose schemas are drawn as a map, one of its properties, an object and a
+		tuple, and checks the rows.
+		"""
+		values = {"type": "string"}
+		schema = self._Read({
+			"properties": {
+				"map":    {"type": ["object", "null"], "additionalProperties": values, "minProperties": 1},
+				"oneOf":  {
+					"type": ["null", "object"], "properties": {"a": values, "b": values},
+					"oneOf": [{"required": ["a"]}, {"required": ["b"]}]
+				},
+				"object": {"type": ["object", "null"], "properties": {"a": values}},
+				"tuple":  {"type": ["array", "null"], "prefixItems": [values, values], "items": False}
+			},
+			"additionalProperties": False
+		})
+
+		self._AssertRows(
+			schema, "#",
+			(0, "map",    "map | null",    "optional"),
+			(0, "oneOf",  "null | oneOf",  "optional"),
+			(0, "object", "object | null", "optional"),
+			(0, "tuple",  "tuple | null",  "optional")
+		)
+
 	@testcase("Maps in a row")
 	def Maps_Row(self) -> None:
 		"""

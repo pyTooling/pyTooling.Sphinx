@@ -480,7 +480,7 @@ class DocCoverageBase(BaseDirective):
 					f"{configurationName}.fail_below: '{packageConfiguration['fail_below']}' is not an integer in range 0..100."
 				) from ex
 
-			if not (0.0 <= failBelow <= 100.0):
+			if not (0.0 <= failBelow <= 1.0):
 				raise ReportExtensionError(f"{configurationName}.fail_below: Is out of range 0..100.")
 
 			try:
@@ -571,11 +571,14 @@ class DocCoverage(DocCoverageBase):
 		"""
 		Parse all directive options or use default values.
 
-		:raises KeyError: If ``pyTooling_DocCoverage_Packages`` has no entry for the report ID.
+		:raises ReportExtensionError: If ``pyTooling_DocCoverage_Packages`` has no entry for the report ID.
 		"""
 		super()._CheckOptions()
 
-		packageConfiguration = self._packageConfigurations[self._reportID]
+		try:
+			packageConfiguration = self._packageConfigurations[self._reportID]
+		except KeyError as ex:
+			raise ReportExtensionError(f"No configuration for '{self._reportID}'") from ex
 
 		self._legend =      self.options.get("legend", LegendPosition.DEFAULT)
 		self._packageName = packageConfiguration["name"]
@@ -771,13 +774,17 @@ class DocCoverageLegend(DocCoverageBase):
 		"""
 		Parse all directive options or use default values.
 
-		:raises KeyError: If ``pyTooling_DocCoverage_Packages`` has no entry for the report ID.
+		:raises ReportExtensionError: If ``pyTooling_DocCoverage_Packages`` has no entry for the report ID.
 		"""
 		super()._CheckOptions()
 
 		self._style = self.options.get("style", LegendStyle.DEFAULT)
 
-		packageConfiguration = self._packageConfigurations[self._reportID]
+		try:
+			packageConfiguration = self._packageConfigurations[self._reportID]
+		except KeyError as ex:
+			raise ReportExtensionError(f"No configuration for '{self._reportID}'") from ex
+
 		self._levels = packageConfiguration["levels"]
 
 	def _CreateHorizontalLegendTable(self, identifier: str, classes: list[str]) -> nodes.table:

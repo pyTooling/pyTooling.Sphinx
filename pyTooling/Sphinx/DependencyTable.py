@@ -112,7 +112,7 @@ if TYPE_CHECKING:  # pragma: no cover
 	                                            PythonPackageIndex, Release, RequirementsFile
 	from pyTooling.Dependency.Resolver   import Resolution, ResolvedRequirement
 
-from pyTooling.Sphinx                  import BaseDirective, SphinxExtensionError, strip, stripAndNormalize
+from pyTooling.Sphinx                  import BaseDirective, SphinxExtensionError, strip
 from pyTooling.Sphinx.Markdown         import MarkdownSubset
 from pyTooling.Sphinx.Node             import FoldedDependencies, FoldedSummary, LicenseFinding, LineBreak, \
                                               OverrideJustification, OverrideNote
@@ -1014,7 +1014,7 @@ class DependencyTable(BaseDirective):
 	option_spec: dict[str, Any] = {  # type: ignore[misc]
 		"caption":             strip,
 		"depth":               directives.nonnegative_int,
-		"simplified-versions": stripAndNormalize,
+		"simplified-versions": directives.unchanged,
 		"version-format":      VersionFormat.Parse,
 		"dependency-format":   DependencyFormat.Parse,
 		"duplicates":          DuplicateFormat.Parse,

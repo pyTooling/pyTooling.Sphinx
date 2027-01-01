@@ -212,6 +212,32 @@ class Configuration(ConfigurationTestcase):
 			"conf.py: pyTooling_CodeCoverage_Packages:[src].name: Configuration is missing.", str(context.exception)
 		)
 
+	@testcase("Limit out of range")
+	def FailBelowRange(self) -> None:
+		"""
+		'fail_below' is a percentage: 0 and 100 are accepted, -1 and 101 are rejected.
+
+		Checks the loaded fractions, and the ReportExtensionError's message.
+		"""
+		for failBelow, fraction in ((0, 0.0), (100, 1.0)):
+			with self.subTest(failBelow=failBelow):
+				CodeCoverageBase.CheckConfiguration(None, self._Configuration(
+					src={"name": "myPackage", "json_report": str(REPORT), "fail_below": failBelow, "levels": "default"}
+				))
+
+				self.assertEqual(fraction, CodeCoverageBase._packageConfigurations["src"]["failBelow"])
+
+		for failBelow in (-1, 101):
+			with self.subTest(failBelow=failBelow):
+				with self.assertRaises(ReportExtensionError) as context:
+					CodeCoverageBase.CheckConfiguration(None, self._Configuration(
+					src={"name": "myPackage", "json_report": str(REPORT), "fail_below": failBelow, "levels": "default"}
+				))
+
+				self.assertEqual(
+					"conf.py: pyTooling_CodeCoverage_Packages:[src].fail_below: Is out of range 0..100.", str(context.exception)
+				)
+
 	@testcase("Undefined palette")
 	def UndefinedPalette(self) -> None:
 		"""

@@ -349,24 +349,32 @@ class LegendStyle(StringEnum):
 
 
 @export
-def strip(option: str) -> str:
+def strip(option: Nullable[str]) -> str:
 	"""
 	Option converter removing surrounding whitespace.
 
-	:param option: The option's value as it was written.
-	:returns:      The value without surrounding whitespace.
+	:param option:      The option's value as it was written; ``None`` if the option has no value.
+	:returns:           The value without surrounding whitespace.
+	:raises ValueError: If the option has no value.
 	"""
+	if option is None:
+		raise ValueError("Option has no value.")
+
 	return option.strip()
 
 
 @export
-def stripAndNormalize(option: str) -> str:
+def stripAndNormalize(option: Nullable[str]) -> str:
 	"""
 	Option converter removing surrounding whitespace and lowering the case.
 
-	:param option: The option's value as it was written.
-	:returns:      The value without surrounding whitespace, in lower case.
+	:param option:      The option's value as it was written; ``None`` if the option has no value.
+	:returns:           The value without surrounding whitespace, in lower case.
+	:raises ValueError: If the option has no value.
 	"""
+	if option is None:
+		raise ValueError("Option has no value.")
+
 	return option.strip().lower()
 
 
