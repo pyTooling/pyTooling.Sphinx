@@ -121,7 +121,6 @@ class HierarchyClass(ClassInterface):
 	The base-classes are the ones the hierarchy shows. If one isn't shown, its base-classes take its place.
 	"""
 
-	_dottedName:  str                   #: Name of the class with its module.
 	_baseClasses: list[HierarchyClass]  #: The base-classes, in the order of the source.
 	_summary:     str                   #: First sentence or line of the doc-string, or an empty string.
 	_isNamed:     bool                  #: ``True``, if the hierarchy was asked for this class.
@@ -189,7 +188,7 @@ class HierarchyClass(ClassInterface):
 
 				baseClassList.append(baseClass)
 
-		super().__init__(name, kind, [baseClass.Name for baseClass in baseClassList], isAbstract)
+		super().__init__(name, kind, [baseClass.Name for baseClass in baseClassList], isAbstract, dottedName)
 
 		if summary is None:
 			raise ValueError("Parameter 'summary' is None.")
@@ -212,20 +211,10 @@ class HierarchyClass(ClassInterface):
 			ex.add_note(f"Got type '{getFullyQualifiedName(origin)}'.")
 			raise ex
 
-		self._dottedName =  dottedName
 		self._baseClasses = baseClassList
 		self._summary =     summary
 		self._isNamed =     isNamed
 		self._origin =      origin
-
-	@readonly
-	def DottedName(self) -> str:
-		"""
-		Read-only property to access the name of the class with its module (:attr:`_dottedName`).
-
-		:returns: The name.
-		"""
-		return self._dottedName
 
 	@readonly
 	def BaseClasses(self) -> tuple[HierarchyClass, ...]:
