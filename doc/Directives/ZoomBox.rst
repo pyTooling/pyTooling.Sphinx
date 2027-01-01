@@ -405,3 +405,39 @@ Options
    .. rst:directive:option:: sticky-right-columns: <number>
 
       The number of last columns of a table staying at the right edge. Without a value: ``1``.
+
+
+.. _DIR/ZoomBox/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/ZoomBox/Competitors/Lightbox2:
+
+Lightbox2
+=========
+
+Source: :gh:`sphinxcontrib-images <sphinx-contrib/images>` and :gh:`sphinxcontrib-lightbox2
+<jonasehrlich/sphinxcontrib-lightbox2>`, which use the library Lightbox2.
+
+.. rubric:: Disadvantages
+
+* It shows an image larger in a layer above the page, but doesn't zoom into it. It's for images, not for tables.
+* It has no overview, and doesn't keep the header of a table in view.
+
+.. rubric:: Advantages
+
+* It groups images, so a reader steps from one to the next.
+
+
+.. _DIR/ZoomBox/Competitors/mermaid:
+
+sphinxcontrib-mermaid
+=====================
+
+Source: the zoom of :gh:`sphinxcontrib-mermaid <mgaitan/sphinxcontrib-mermaid>`.
+
+.. rubric:: Disadvantages
+
+* It's for Mermaid's diagrams only.
+* It has no overview.

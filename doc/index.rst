@@ -205,7 +205,6 @@ License
    News
    Installation
    Dependency
-   CompetingSolutions
 
 .. raw:: latex
 

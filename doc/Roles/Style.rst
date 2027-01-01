@@ -68,3 +68,26 @@ and ``:underline:`` - and strikethrough in converted Markdown - draw their line 
 ``normalem``, so ``\emph`` stays italic). The extension writes the file into the LaTeX build directory and loads it
 with ``\usepackage{pyTooling.Sphinx}``; a project needs no ``latex_elements`` for it. The other style roles write their
 text unstyled in LaTeX.
+
+
+.. _ROLE/Style/Competitors:
+
+Competing Solutions
+*******************
+
+.. _ROLE/Style/Competitors/docutils:
+
+Roles of docutils
+=================
+
+Source: the directive `role
+<https://docutils.sourceforge.io/docs/ref/rst/directives.html#custom-interpreted-text-roles>`__ of docutils.
+
+.. rubric:: Disadvantages
+
+* A role created by ``.. role::`` only sets a CSS class, so every project writes the stylesheet itself, and declares
+  the role in every document or in ``rst_prolog``.
+
+.. rubric:: Advantages
+
+* No extension is needed.

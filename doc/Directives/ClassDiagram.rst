@@ -325,6 +325,66 @@ Each option can have a default except ``:module:``, ``:caption:``, ``:alt:``, ``
 ``:no-save-button:``. An unknown option or a wrong value ends the build.
 
 
+.. _DIR/ClassDiagram/Competitors:
+
+Competing Solutions
+*******************
+
+Directives drawing the inheritance of classes without their members are compared to directive :ref:`inheritance-diagram
+<DIR/InheritanceDiagram/Competitors>`.
+
+.. _DIR/ClassDiagram/Competitors/pyreverse:
+
+pyreverse
+=========
+
+Source: program ``pyreverse`` of :gh:`pylint <pylint-dev/pylint>`.
+
+.. rubric:: Disadvantages
+
+* It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
+  outdated.
+* It needs a further program: Graphviz or PlantUML, or Mermaid in the reader's browser.
+
+.. rubric:: Standoff
+
+* It parses the source instead of importing it, as ``class-diagram`` does.
+
+.. rubric:: Advantages
+
+* It draws the classes of a whole package, and the dependencies between its modules, too.
+
+
+.. _DIR/ClassDiagram/Competitors/py2puml:
+
+py2puml
+=======
+
+Source: :gh:`py2puml <lucsorel/py2puml>`.
+
+.. rubric:: Disadvantages
+
+* It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
+  outdated.
+* It draws attributes and relations, but no methods.
+* It needs PlantUML.
+
+
+.. _DIR/ClassDiagram/Competitors/erdantic:
+
+erdantic
+========
+
+Source: :gh:`erdantic <drivendataorg/erdantic>`.
+
+.. rubric:: Disadvantages
+
+* It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
+  outdated.
+* It draws data models only, e.g. of dataclasses or pydantic.
+* It needs Graphviz.
+
+
 .. _DIR/ClassDiagram/Reference:
 
 Directive Reference

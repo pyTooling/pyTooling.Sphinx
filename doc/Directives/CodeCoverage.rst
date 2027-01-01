@@ -465,3 +465,24 @@ A report that can't be read - e.g. without pyEDAA.Reports installed - is reporte
 .. code-block:: text
 
    Caught ReportsPackageMissingError when reading code coverage report 'src'.
+
+
+.. _DIR/CodeCoverage/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/CodeCoverage/Competitors/coveragepy:
+
+coverage.py
+===========
+
+Source: the HTML report of :gh:`coverage.py <coveragepy/coveragepy>`.
+
+.. rubric:: Disadvantages
+
+* Its report is a website of its own, with another look, and can't be referred to by a role.
+
+.. rubric:: Advantages
+
+* It shows, which tests ran a line, if contexts are recorded.

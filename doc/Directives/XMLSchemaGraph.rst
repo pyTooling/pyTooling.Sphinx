@@ -116,6 +116,28 @@ using the type:
    :simple-types: inline
 
 
+.. _DIR/XMLSchemaGraph/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/XMLSchemaGraph/Competitors/editors:
+
+XML Editors
+===========
+
+Source: XML editors generate the documentation of an XML schema, e.g. `Oxygen XML Editor
+<https://www.oxygenxml.com/doc/ug-editor/topics/documentation-XML-Schema.html>`__.
+
+.. rubric:: Disadvantages
+
+* The pages are created outside of the Sphinx build, and have a look of their own.
+
+.. rubric:: Advantages
+
+* HTML or PDF pages list every component, with diagrams.
+
+
 .. _DIR/XMLSchemaGraph/Reference:
 
 Directive Reference

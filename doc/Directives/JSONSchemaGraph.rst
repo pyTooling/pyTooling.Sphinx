@@ -68,6 +68,27 @@ Reading a Box
    isn't read: the directive warns about them as ``pyTooling.schema_graph``.
 
 
+.. _DIR/JSONSchemaGraph/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/JSONSchemaGraph/Competitors/sphinx-jsonschema:
+
+sphinx-jsonschema
+=================
+
+Source: :gh:`sphinx-jsonschema <lnoor/sphinx-jsonschema>`, on PyPI as :pypi:`sphinx-jsonschema`.
+
+.. rubric:: Disadvantages
+
+* It renders a JSON schema as tables rather than as a graph.
+
+.. rubric:: Advantages
+
+* It shows every property with its description.
+
+
 .. _DIR/JSONSchemaGraph/Reference:
 
 Directive Reference

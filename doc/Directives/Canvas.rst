@@ -238,3 +238,56 @@ Options
 
       Shows the code as a Python code block below the drawing. With ``:file:``, the file's code is shown in a code block
       of its own above the content's code.
+
+
+.. _DIR/Canvas/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/Canvas/Competitors/matplotlib:
+
+matplotlib
+==========
+
+Source: the directive ``plot`` of :gh:`matplotlib <matplotlib/matplotlib>`.
+
+.. rubric:: Disadvantages
+
+* HTML shows the plot as PNG image, and its fonts and colors don't follow the page.
+
+.. rubric:: Standoff
+
+* The plot is Python code in the document or in a file, too.
+
+.. rubric:: Advantages
+
+* It draws charts with axes, scales and legends.
+
+
+.. _DIR/Canvas/Competitors/graphviz:
+
+sphinx.ext.graphviz
+===================
+
+Source: :mod:`sphinx.ext.graphviz`, which is part of Sphinx.
+
+.. rubric:: Disadvantages
+
+* Graphviz computes the places of the nodes. So it's for graphs, not for a drawing with given coordinates.
+
+
+.. _DIR/Canvas/Competitors/tikz:
+
+sphinxcontrib-tikz
+==================
+
+Source: :pypi:`sphinxcontrib-tikz`.
+
+.. rubric:: Disadvantages
+
+* It runs LaTeX and a converter for each drawing, also for HTML.
+
+.. rubric:: Advantages
+
+* TikZ has many libraries for special drawings.

@@ -370,3 +370,39 @@ them with ``"pyTooling"``, or one kind with ``"pyTooling.<subtype>"``:
 
 `pyTooling's dependency page <https://pyTooling.github.io/pyTooling/Dependency.html>`__ shows the tables its
 documentation renders.
+
+
+.. _DIR/DependencyTable/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/DependencyTable/Competitors/requirements-txt:
+
+sphinxcontrib-requirements-txt
+==============================
+
+Source: :gh:`sphinxcontrib-requirements-txt <sphinx-contrib/requirements-txt>`, on PyPI as
+:pypi:`sphinxcontrib-requirements-txt` (last release 2023).
+
+.. rubric:: Disadvantages
+
+* It renders the lines of requirements files through a Jinja2 template. It asks no package index, so it shows neither
+  licenses nor the dependencies of a dependency.
+
+
+.. _DIR/DependencyTable/Competitors/pip-licenses:
+
+pip-licenses
+============
+
+Source: :pypi:`pip-licenses`.
+
+.. rubric:: Disadvantages
+
+* It's a command line tool, not a directive. It reports the packages **installed** in the environment it runs in, as a
+  flat list, so its table is generated and committed, or included by another extension.
+
+.. rubric:: Advantages
+
+* It writes many formats - among them a reST grid table - and can fail on licenses that aren't allowed.
