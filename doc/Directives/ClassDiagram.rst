@@ -384,13 +384,14 @@ Source: :gh:`py2puml <lucsorel/py2puml>`.
 erdantic
 ========
 
-Source: :gh:`erdantic <drivendataorg/erdantic>`.
+Source: :gh:`erdantic <drivendataorg/erdantic>`, a program drawing entity relationship diagrams of data models, e.g. of
+`Pydantic <https://docs.pydantic.dev/>`__.
 
 .. rubric:: Disadvantages
 
 * It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
   outdated.
-* It draws data models only, e.g. of dataclasses or pydantic.
+* It draws data models only: dataclasses and the models of Pydantic, attrs and msgspec.
 * It needs Graphviz.
 
 .. rubric:: Standoff
@@ -399,7 +400,7 @@ Source: :gh:`erdantic <drivendataorg/erdantic>`.
 
 .. rubric:: Advantages
 
-* It knows the fields of Pydantic, attrs and msgspec.
+* It reads the fields of Pydantic, attrs and msgspec by the interfaces of these packages.
 * It's a Python library, too. So a program can change a diagram before it's drawn.
 
 
