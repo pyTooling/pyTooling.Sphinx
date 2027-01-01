@@ -46,7 +46,7 @@ from pyTooling.Sphinx.Node import Abbreviation, CopyButton, CoverageScale, Lands
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
                                   TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, ZoomContainer, \
-                                  OverrideJustification, OverrideNote, Drawing, visitFunc, departFunc
+                                  OverrideJustification, OverrideNote, Drawing, DrawingLink, visitFunc, departFunc
 
 
 __all__ = [
@@ -56,8 +56,11 @@ __all__ = [
 	"translateEmoji", "translateTaskListCheckbox",
 	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateLicenseFinding",
 	"translateZoomContainer",
-	"translateOverrideJustification", "translateDrawing", "COPY_ICONS"
+	"translateOverrideJustification", "translateDrawing", "COPY_ICONS", "PIXELS_PER_POINT"
 ]
+
+PIXELS_PER_POINT = 96 / 72
+"""CSS pixels per point: an inch has 96 pixels and 72 points."""
 
 _SVG = (
 	'aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" '
@@ -982,6 +985,9 @@ def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 	instead of overflowing it. If the reader can save the drawing, attribute ``data-save`` is the name of the file without
 	its suffix (see :func:`createFileName`), and the script :file:`SaveDrawing.js` adds the button.
 
+	Each resolved :class:`~pyTooling.Sphinx.Node.DrawingLink` is a link: in the SVG image an ``<a>`` element with a
+	transparent rectangle above the drawing, for a PNG image an ``<area>`` element of an image map.
+
 	:param translator: The HTML translator writing the page.
 	:param node:       The drawing.
 	:raises SkipNode:  Always, so the node's children aren't visited.
@@ -995,11 +1001,49 @@ def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 		attributes["data-save"] = createFileName(node["alt"])
 
 	translator.body.append(translator.starttag(node, "div", "", CLASS="pytooling-drawing", **attributes))
+	links = []
+	for link in node.findall(DrawingLink):
+		if (reference := link.next_node(nodes.reference)) is not None:
+			attributes =         {name: reference[name] for name in ("target", "rel") if name in reference}
+			attributes["href"] = reference["refuri"] if "refuri" in reference else f"#{reference['refid']}"
+			links.append((link, attributes))
+
 	if (source := writeRasterImage(translator.builder, node)) is None:
-		translator.body.append(node["svg"])
+		svg = node["svg"]
+		if len(links) > 0:
+			origin = node["origin"]
+			svg =    f'{svg.rstrip().removesuffix("</svg>")}<g class="pytooling-drawing-links">\n'
+			for link, attributes in links:
+				area = link["area"]
+				svg += (
+					f"{translator.starttag(link, 'a', '', CLASS='pytooling-drawing-link', **attributes)}"
+					f"<title>{translator.encode(link['tooltip'])}</title>"
+					f'<rect x="{area.MinX + origin.XOffset:g}" '
+					f'y="{area.MinY + origin.YOffset:g}" width="{area.Width:g}" height="{area.Height:g}" /></a>\n'
+				)
+
+			svg += "</g>\n</svg>\n"
+
+		translator.body.append(svg)
 	else:
-		style = f"width: {node['size'].Width:g}pt; max-width: none;"
-		translator.body.append(f"<img src=\"{source}\" alt=\"{translator.attval(node['alt'])}\" style=\"{style}\" />")
+		mapName = f"drawing-links-{len(translator.body)}"
+		useMap =  f' usemap="#{mapName}"' if len(links) > 0 else ""
+		style =   f"width: {node['size'].Width:g}pt; max-width: none;"
+		translator.body.append(
+			f"<img src=\"{source}\" alt=\"{translator.attval(node['alt'])}\" style=\"{style}\"{useMap} />"
+		)
+		if len(links) > 0:
+			translator.body.append(f'<map name="{mapName}">\n')
+			for link, attributes in links:
+				area =    link["area"]
+				edges =   (area.MinX, area.MinY, area.MaxX, area.MaxY)
+				coords =  ",".join(str(round(edge * PIXELS_PER_POINT)) for edge in edges)
+				tooltip = link["tooltip"]
+				translator.body.append(
+					translator.emptytag(link, "area", shape="rect", coords=coords, title=tooltip, alt=tooltip, **attributes)
+				)
+
+			translator.body.append("</map>")
 
 	translator.body.append("</div>\n")
 

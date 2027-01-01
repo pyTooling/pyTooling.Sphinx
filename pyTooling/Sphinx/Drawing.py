@@ -61,6 +61,17 @@ too:
    def setup(sphinx: Sphinx) -> dict[str, Any]:
      sphinx.setup_extension("pyTooling.Sphinx")
      sphinx.add_directive("graph", GraphDirective)
+
+An area of the drawing can be a link in HTML. A :class:`~pyTooling.Sphinx.Node.DrawingLink` holds the area in the
+coordinates of the canvas, and a reference, as a role creates it. Sphinx resolves the reference:
+
+.. code-block:: python
+
+   references, _ = self.env.domains.python_domain.role("class")(
+     "class", ":class:`Graph`", "Graph", self.lineno, self.state.inliner
+   )
+   link =    DrawingLink("", *references, area=box, tooltip="The class of a graph.")
+   drawing = Drawing.FromCanvas(canvas, DrawingFormat.DEFAULT, "A graph.", links=[link])
 """
 from __future__                        import annotations
 

@@ -105,6 +105,7 @@
   --pyTooling-zoom-minimize-background: #f28080;
   --pyTooling-zoom-frame-border:        1.5px solid #3366dd;
   --pyTooling-zoom-frame-background:    rgba(51, 102, 221, 0.12);
+  --pyTooling-drawing-link-background:  rgba(128, 128, 128, 0.25);
 }
 
 span.bolditalic {
@@ -1916,6 +1917,20 @@ div.pytooling-zoom.is-full-size > div.pytooling-zoom-view {
   touch-action: none;
 }
 
+
+/* A linked area of a drawing is a transparent rectangle above the drawing. */
+a.pytooling-drawing-link > rect {
+  fill: transparent;
+  stroke: none;
+}
+a.pytooling-drawing-link:hover > rect,
+a.pytooling-drawing-link:focus-visible > rect {
+  fill: var(--pyTooling-drawing-link-background);
+}
+a.pytooling-drawing-link:focus-visible > rect {
+  stroke: currentColor;
+  stroke-width: 2;
+}
 
 /* The button saving a drawing, which the script 'SaveDrawing.js' adds, and its menu with the formats.
 

@@ -61,4 +61,5 @@ The File
 * Browsers based on Chromium **ask for the place** of the file. Other browsers save it as a download, and ask only if
   they are set up to do so.
 * The images are created **in the browser**. Neither the server nor another program is needed.
+* The **links** of a drawing aren't saved, as they are relative to the page.
 * An SVG image names its **fonts**, but doesn't contain them, so its texts can look different in another program.

@@ -41,7 +41,7 @@ from hashlib                        import sha1
 from importlib.metadata             import PackageNotFoundError, version
 from os                             import getpid
 from pathlib                        import Path
-from typing                         import TYPE_CHECKING, Any, Callable, ClassVar, NotRequired, \
+from typing                         import TYPE_CHECKING, Any, Callable, ClassVar, Iterable, NotRequired, \
                                            Optional as Nullable, Self, TypedDict, Union
 
 from docutils                       import nodes
@@ -436,6 +436,19 @@ class FoldedSummary(nodes.paragraph):
 
 
 @export
+class DrawingLink(nodes.Inline, nodes.Element):
+	"""
+	An area of a :class:`Drawing`, which is a link in HTML. Its child is the reference, which Sphinx resolves.
+
+	Attribute ``area`` is the area as :class:`~pyTooling.Cartesian2D.BoundingBox2D` in the coordinates of the canvas.
+	:meth:`Drawing.FromCanvas` replaces it by the area in points from the upper left corner of the drawing. Attribute
+	``tooltip`` is the text shown, while the mouse is above the area.
+
+	If the reference isn't resolved, the area isn't a link.
+	"""
+
+
+@export
 class Drawing(nodes.General, nodes.Element):
 	"""
 	A finished drawing, which HTML writes as inline SVG image or as PNG image, LaTeX as TikZ picture or as PNG image.
@@ -452,6 +465,9 @@ class Drawing(nodes.General, nodes.Element):
 	graph's vertices and edges. It's the node's child, too, so Sphinx' search finds its words. Attribute ``landscape`` is
 	optional, too: whether LaTeX puts the drawing on a landscape page, by default if it's too wide for a line. Attribute
 	``save`` is optional, too: ``False`` leaves out the button, by which a reader saves the drawing.
+
+	The children are the text and a :class:`DrawingLink` per area, which is a link in HTML. Attribute ``origin`` holds the
+	upper left corner of the drawing in the coordinates of the SVG image, as :class:`~pyTooling.Cartesian2D.Offset2D`.
 	"""
 
 	@classmethod
@@ -464,6 +480,7 @@ class Drawing(nodes.General, nodes.Element):
 		margin:         float = 0.0,
 		location:       Nullable[str] = None,
 		cacheDirectory: Nullable[Path] = None,
+		links:          Nullable[Iterable[DrawingLink]] = None,
 		**attributes:   Any
 	) -> Self:
 		"""
@@ -483,6 +500,7 @@ class Drawing(nodes.General, nodes.Element):
 		:param location:         Optional, location the warning is reported at. Default: ``None``.
 		:param cacheDirectory:   Optional, directory the PNG image is kept in. The image of an unchanged drawing is read
 		                         from there instead of being rendered again. Default: ``None``.
+		:param links:            Optional, the areas of the canvas, which are links in HTML. Default: ``None``, no links.
 		:param attributes:       Further attributes of the node.
 		:returns:                The node.
 		:raises ValueError:      If parameter 'canvas' is None.
@@ -493,11 +511,13 @@ class Drawing(nodes.General, nodes.Element):
 		:raises ValueError:      If parameter 'alt' is None.
 		:raises TypeError:       If parameter 'alt' is not of type :class:`str`.
 		:raises TypeError:       If parameter 'cacheDirectory' is not of type :class:`~pathlib.Path`.
+		:raises TypeError:       If parameter 'links' is not iterable.
+		:raises TypeError:       If an element of parameter 'links' is not of type :class:`DrawingLink`.
 		:raises EmptyGroupError: If the canvas has neither a size nor children.
 		"""
 		# imported here, as this module is imported by projects without a drawing, too
-		from pyTooling.Cartesian2D             import Size2D
-		from pyTooling.Cartesian2D.Groups      import Canvas2D
+		from pyTooling.Cartesian2D             import BoundingBox2D, Offset2D, Size2D
+		from pyTooling.Cartesian2D.Groups      import Canvas2D, YAxisDirection
 		from pyTooling.Cartesian2D.Render.SVG  import SVGRenderer
 		from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
 		from pyTooling.Sphinx.Drawing          import DrawingFormat
@@ -528,6 +548,11 @@ class Drawing(nodes.General, nodes.Element):
 			ex.add_note(f"Got type '{getFullyQualifiedName(cacheDirectory)}'.")
 			raise ex
 
+		if links is not None and not isinstance(links, Iterable):
+			ex = TypeError("Parameter 'links' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(links)}'.")
+			raise ex
+
 		svgRenderer = SVGRenderer(canvas, margin=margin, title=alt)
 		extent =      svgRenderer.Extent
 		svg =         svgRenderer.Render()
@@ -536,18 +561,33 @@ class Drawing(nodes.General, nodes.Element):
 		if drawingFormat is DrawingFormat.Raster or drawingFormat is DrawingFormat.PNG:
 			png = cls._RenderPNG(canvas, margin, svg, location, cacheDirectory)
 
-		drawing = cls(
+		pointsUp = canvas.Direction is YAxisDirection.Up
+		drawing =  cls(
 			"",
 			svg=svg,
 			tikz=tikz,
 			png=png,
 			format=drawingFormat,
 			size=Size2D(extent.Width, extent.Height),
+			origin=Offset2D(extent.MinX, -extent.MaxY if pointsUp else extent.MinY),
 			alt=alt,
 			**attributes
 		)
 		if (text := attributes.get("text", None)) is not None:
 			drawing += nodes.Text(text)
+
+		if links is not None:
+			for link in links:
+				if not isinstance(link, DrawingLink):
+					ex = TypeError("An element of parameter 'links' is not of type 'DrawingLink'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(link)}'.")
+					raise ex
+
+				area =         link["area"]
+				left =         area.MinX - extent.MinX
+				top =          extent.MaxY - area.MaxY if pointsUp else area.MinY - extent.MinY
+				link["area"] = BoundingBox2D(left, top, left + area.Width, top + area.Height)
+				drawing +=     link
 
 		return drawing
 
