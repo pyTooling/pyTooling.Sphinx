@@ -46,6 +46,8 @@ Version 1.x (2026)
      parallel.
    * A documentation with pages of a report was built very slowly or stopped, if Sphinx reads documents in parallel:
      the environment was copied for each written page.
+   * The copy button of a session left out the second line of a command, whose first line ends with a backslash
+     (:ref:`STYLE/CopyButtons`).
 
 .. topic:: :gh:`v1.6.1 - 31.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.6.1>`
 

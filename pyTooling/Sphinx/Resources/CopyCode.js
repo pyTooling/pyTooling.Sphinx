@@ -25,7 +25,8 @@
     + '<path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>'
     + `<svg class="copied-icon" ${SVG}><path d="M5 12l5 5L20 7"/></svg>`;
 
-  /* The code of a block without line numbers; of a session only what was entered: the text behind the prompts. */
+  /* The code of a block without line numbers; of a session only what was entered: the text behind the prompts, and the
+     lines continuing a command, whose line ends with a backslash. */
   function codeOf(block) {
     const copy = block.cloneNode(true);
     for (const element of copy.querySelectorAll(LINE_NUMBERS)) {
@@ -39,8 +40,16 @@
 
     let code = copy.textContent;
     if (prompts.length > 0) {
-      const entered = code.split("\n").filter((line) => line.includes(MARK));
-      code =          entered.map((line) => line.slice(line.indexOf(MARK) + 1)).join("\n");
+      const entered = [];
+      let isContinued = false;
+      for (const line of code.split("\n")) {
+        if (isContinued || line.includes(MARK)) {
+          entered.push(line.slice(line.indexOf(MARK) + 1));
+          isContinued = line.endsWith("\\");
+        }
+      }
+
+      code = entered.join("\n");
     }
 
     /* Without the last line break, a shell doesn't run a pasted command at once. */

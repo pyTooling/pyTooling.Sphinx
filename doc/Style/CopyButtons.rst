@@ -30,8 +30,9 @@ Copying Code
 This is what a button copies:
 
 * The code without **line numbers**, and without the last line break. So a shell doesn't run a pasted command at once.
-* Of a **session** only what was entered: the prompts, the outputs and a traceback are left out. A session is a block in
-  the language ``console`` or ``pycon``:
+* Of a **session** only what was entered: the prompts, the outputs and a traceback are left out. If a line ends with a
+  backslash, the command is continued in the next line, which is copied, too. A session is a block in the language
+  ``console`` or ``pycon``:
 
 .. code-block:: ReST
 
