@@ -291,9 +291,6 @@ option or a wrong value ends the build.
 Competing Solutions
 *******************
 
-Page :ref:`COMPETITORS` compares all directives of pyTooling.Sphinx with other packages. This section is about the
-directive with the same name.
-
 .. _DIR/InheritanceDiagram/Competitors/Sphinx:
 
 sphinx.ext.inheritance_diagram
@@ -325,6 +322,47 @@ Source: :mod:`sphinx.ext.inheritance_diagram`, which is part of Sphinx, and draw
 
 * It's part of Sphinx, and needs no other Python package.
 * Graphviz has many attributes for shapes, colors and the layout, which can be set in :file:`conf.py`.
+
+
+.. _DIR/InheritanceDiagram/Competitors/mermaid:
+
+sphinxcontrib-mermaid
+=====================
+
+Source: directive ``autoclasstree`` of :gh:`sphinxcontrib-mermaid <mgaitan/sphinxcontrib-mermaid>`.
+
+.. rubric:: Disadvantages
+
+* The diagram is drawn by Mermaid in the reader's browser.
+
+.. rubric:: Standoff
+
+* It draws the names of classes and their inheritance only, and imports the module.
+
+.. rubric:: Advantages
+
+* We found none. If one is missing, please :gh:`open an issue <pyTooling/pyTooling.Sphinx/issues>`.
+
+
+.. _DIR/InheritanceDiagram/Competitors/pyreverse:
+
+pyreverse
+=========
+
+Source: program ``pyreverse`` of :gh:`pylint <pylint-dev/pylint>`.
+
+.. rubric:: Disadvantages
+
+* It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
+  outdated.
+
+.. rubric:: Standoff
+
+* Both can draw or leave out built-in base-classes.
+
+.. rubric:: Advantages
+
+* It draws the inheritance of a whole package. ``inheritance-diagram`` draws the one of modules and classes.
 
 
 .. _DIR/InheritanceDiagram/Reference:

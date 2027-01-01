@@ -333,3 +333,49 @@ of the names are those of the :ref:`code coverage tables <DIR/CodeCoverage/Styli
 A condensed listing is styled like a :ref:`code coverage listing <DIR/CodeCoverage/Styling>`: a line carries
 ``report-line-documented``, ``report-line-undocumented``, ``report-line-ignored`` or ``report-line-excluded``, which
 share the colors of ``covered``, ``uncovered`` and ``excluded``; an elided ``...`` carries ``report-line-elided``.
+
+
+.. _DIR/DocCoverage/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/DocCoverage/Competitors/Sphinx:
+
+sphinx.ext.coverage
+===================
+
+Source: :mod:`sphinx.ext.coverage`, which is part of Sphinx.
+
+.. rubric:: Disadvantages
+
+* It lists the undocumented objects in a file of its own builder, not on a page.
+
+.. rubric:: Standoff
+
+* Both find objects without documentation.
+
+.. rubric:: Advantages
+
+* No further package is needed.
+
+
+.. _DIR/DocCoverage/Competitors/programs:
+
+interrogate and docstr_coverage
+===============================
+
+Source: the programs :gh:`interrogate <econchick/interrogate>` and :gh:`docstr_coverage
+<HunterMcGushion/docstr_coverage>`.
+
+.. rubric:: Disadvantages
+
+* They write to the console or create a badge.
+
+.. rubric:: Standoff
+
+* Both count the objects with and without a doc-string.
+
+.. rubric:: Advantages
+
+* They end with an error, if the coverage is too low, so a pipeline stops.

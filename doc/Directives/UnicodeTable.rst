@@ -176,3 +176,28 @@ still gets its row:
 .. code-block:: text
 
    unicode-table: U+0378 isn't assigned in Unicode 16.0.0, which Python's 'unicodedata' knows; its name is unknown.
+
+
+.. _DIR/UnicodeTable/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/UnicodeTable/Competitors/sphinxemoji:
+
+sphinxemoji
+===========
+
+Source: :gh:`sphinxemoji <sphinx-contrib/emojicodes>`.
+
+.. rubric:: Disadvantages
+
+* It has no table of icons with their Unicode names and code points.
+
+.. rubric:: Standoff
+
+* By default, the browser draws the characters with its own font.
+
+.. rubric:: Advantages
+
+* An emoji is written by its name as a substitution, e.g. ``|:package:|``, in any text.

@@ -237,3 +237,51 @@ A reference to an abbreviation that isn't listed, or an abbreviation listed twic
 
    WARNING: abbreviation 'XYZ' isn't in a list of abbreviations [ref.acs]
    WARNING: abbreviation 'HDL' is in the list of document 'index' already
+
+
+.. _DIR/Abbreviations/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/Abbreviations/Competitors/Sphinx:
+
+Roles and Directives of Sphinx
+==============================
+
+Source: the role :rst:role:`abbr` and the directive :rst:dir:`glossary`, which are part of Sphinx.
+
+.. rubric:: Disadvantages
+
+* The role :rst:role:`abbr` repeats the long form at each use, and there is no list of the abbreviations.
+* A :rst:dir:`glossary` has no short and long forms, and no plurals. The text of a reference is the term, or written by
+  hand.
+
+.. rubric:: Standoff
+
+* The long form is shown, while the mouse is above the short form.
+
+.. rubric:: Advantages
+
+* No extension is needed.
+
+
+.. _DIR/Abbreviations/Competitors/sphinx-tippy:
+
+sphinx-tippy
+============
+
+Source: :gh:`sphinx-tippy <sphinx-extensions2/sphinx-tippy>`.
+
+.. rubric:: Disadvantages
+
+* A box shows the target of a link. So an abbreviation needs an entry to link to, e.g. in a :rst:dir:`glossary`.
+
+.. rubric:: Standoff
+
+* Both show a box, while the mouse is above the text.
+
+.. rubric:: Advantages
+
+* It shows a box for each kind of link, e.g. to a section, a class or an article of Wikipedia, not only for an
+  abbreviation.

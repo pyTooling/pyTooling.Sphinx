@@ -417,3 +417,30 @@ A mistake in an icon option is reported by docutils as an invalid option value, 
 
    '📦 | a | b' has more than one separator ' | '; a '|' in a text is escaped as '\|'.
    '| package' has a text, but no icon.
+
+
+.. _DIR/Tree/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/Tree/Competitors/sphinx-treeview:
+
+sphinx-treeview
+===============
+
+Source: :gh:`sphinx-treeview <Altearn/Sphinx-Tree-View>`.
+
+.. rubric:: Disadvantages
+
+* The icon is a role in front of each entry. There is no icon per kind of entry.
+* An entry has no description in a second column, and the icons have no legend.
+* It has no directive, which reads a class hierarchy.
+
+.. rubric:: Standoff
+
+* Both write a tree as a list, and an entry with children can fold and unfold on a click.
+
+.. rubric:: Advantages
+
+* A marker at an entry states, whether this entry can fold, and whether it's folded at first.

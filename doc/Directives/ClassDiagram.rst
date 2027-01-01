@@ -325,6 +325,85 @@ Each option can have a default except ``:module:``, ``:caption:``, ``:alt:``, ``
 ``:no-save-button:``. An unknown option or a wrong value ends the build.
 
 
+.. _DIR/ClassDiagram/Competitors:
+
+Competing Solutions
+*******************
+
+Directives drawing the inheritance of classes without their members are compared to directive :ref:`inheritance-diagram
+<DIR/InheritanceDiagram/Competitors>`.
+
+.. _DIR/ClassDiagram/Competitors/pyreverse:
+
+pyreverse
+=========
+
+Source: program ``pyreverse`` of :gh:`pylint <pylint-dev/pylint>`.
+
+.. rubric:: Disadvantages
+
+* It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
+  outdated.
+* It needs a further program: Graphviz or PlantUML, or Mermaid in the reader's browser.
+
+.. rubric:: Standoff
+
+* It parses the source instead of importing it, as ``class-diagram`` does.
+
+.. rubric:: Advantages
+
+* It draws the classes of a whole package with their inheritance, and the dependencies between its modules, too.
+
+
+.. _DIR/ClassDiagram/Competitors/py2puml:
+
+py2puml
+=======
+
+Source: :gh:`py2puml <lucsorel/py2puml>`.
+
+.. rubric:: Disadvantages
+
+* It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
+  outdated.
+* It draws attributes and relations, but no methods.
+* It needs PlantUML.
+
+.. rubric:: Standoff
+
+* It draws the attributes with their types, and the references between the classes.
+
+.. rubric:: Advantages
+
+* It draws the inheritance in the same diagram.
+* The diagram is a text, which can be changed before it's drawn.
+
+
+.. _DIR/ClassDiagram/Competitors/erdantic:
+
+erdantic
+========
+
+Source: :gh:`erdantic <drivendataorg/erdantic>`, a program drawing entity relationship diagrams of data models, e.g. of
+`Pydantic <https://docs.pydantic.dev/>`__.
+
+.. rubric:: Disadvantages
+
+* It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
+  outdated.
+* It draws data models only: dataclasses and the models of Pydantic, attrs and msgspec.
+* It needs Graphviz.
+
+.. rubric:: Standoff
+
+* It draws the fields with their types, and the references between the classes.
+
+.. rubric:: Advantages
+
+* It reads the fields of Pydantic, attrs and msgspec by the interfaces of these packages.
+* It's a Python library, too. So a program can change a diagram before it's drawn.
+
+
 .. _DIR/ClassDiagram/Reference:
 
 Directive Reference
