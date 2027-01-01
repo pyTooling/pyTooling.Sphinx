@@ -26,9 +26,8 @@ Pages of Python Modules
            "sphinx.ext.autodoc",
            "pyTooling.Sphinx"
          ]
-         pyTooling_ReplaceInheritanceDiagram = True
 
-         pyTooling_APIPages_Packages = {
+         pyTooling_ClassReference_Packages = {
            "myPackage": {
              "directory": "../myPackage"
            }
@@ -76,7 +75,10 @@ A module without these lists has a page with its doc-string.
 Configuration
 *************
 
-``pyTooling_APIPages_Packages``
+``pyTooling_ClassReference_Template``
+  |rarr| Optional, a :ref:`template of the project <PAGES/Python/Template>`, relative to :file:`conf.py`. Default: the
+  template of pyTooling.Sphinx.
+``pyTooling_ClassReference_Packages``
   |rarr| The packages, by their full name. An entry has these fields:
 
   ``directory``
@@ -99,14 +101,14 @@ Configuration
 .. code-block:: Python
 
    # conf.py
-   pyTooling_APIPages_Packages = {
+   pyTooling_ClassReference_Packages = {
      "myPackage": {
        "directory":  "../myPackage",
        "title":      "Python Class Reference",
        "exclude":    ["myPackage.Resources"],
-       "classes":    {"private": False},
+       "classes":    {"private": True, "inheritance": True},
        "modules": {
-         "myPackage.Nodes":  {"classes": {"inherited": False}},
+         "myPackage.Nodes":  {"classes": {"inherited": True}},
          "myPackage.Data.*": {"variables": {"value": False}}
        }
      }
@@ -125,18 +127,18 @@ Options of the Members
 ``value``
   |rarr| Show the value of a variable. Default: ``True``.
 
-``classes`` and ``exceptions`` have these options:
+``classes`` and ``exceptions`` have these options. By default, the public members are described, as autodoc does:
 
 ``members``
-  |rarr| Describe the members of a class. Default: ``True`` for classes, ``False`` for exceptions.
+  |rarr| Describe the members of a class. Default: ``True``.
 ``undocumented``
   |rarr| Describe members without a doc-string, too. Default: ``False``.
 ``private``
-  |rarr| Describe members starting with an underscore, too. Default: ``True``.
+  |rarr| Describe members starting with an underscore, too. Default: ``False``.
 ``special``
-  |rarr| Describe methods like ``__len__``, too. Default: ``True``.
+  |rarr| Describe methods like ``__len__``, too. Default: ``False``.
 ``inherited``
-  |rarr| Describe the members of the base-classes, too. Default: ``True``.
+  |rarr| Describe the members of the base-classes, too. Default: ``False``.
 ``exclude``
   |rarr| A list of members, which aren't described. Default: ``__weakref__``, ``__init_subclass__`` and
   ``__class_getitem__``.
@@ -144,7 +146,67 @@ Options of the Members
   |rarr| A list of modules. A member defined in one of these modules isn't described, e.g. ``["builtins"]`` for the
   methods of :class:`str` or :class:`dict`. Default: empty.
 ``inheritance``
-  |rarr| Draw an inheritance diagram with the directive :rst:dir:`inheritance-diagram`. Default: ``True``.
+  |rarr| Draw an inheritance diagram with the directive :rst:dir:`inheritance-diagram`. Default: ``False``. Without
+  ``pyTooling_ReplaceInheritanceDiagram = True``, the diagrams need Graphviz.
+
+
+.. _PAGES/Python/Template:
+
+Template
+********
+
+A page is written by a `Jinja <https://jinja.palletsprojects.com/>`__ template. pyTooling.Sphinx ships the default
+template :file:`ClassReference.rst`. ``pyTooling_ClassReference_Template`` names another one. It either writes the whole
+page, or extends the default template and replaces some of its blocks:
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      The blocks are ``title``, ``description``, ``modules``, ``overview``, ``variables``, ``functions``, ``exceptions``
+      and ``classes``. ``{{ super() }}`` writes the block of the default template.
+
+      In this example, a note is added below the doc-string of each module, and the lists of the public members are left
+      out.
+
+   .. grid-item::
+      :columns: 6
+
+      .. code-block:: Python
+
+         # conf.py
+         pyTooling_ClassReference_Template = "_templates/Module.rst"
+
+      .. code-block:: jinja
+
+         {% extends "pyTooling.Sphinx/ClassReference.rst" %}
+
+         {% block description %}
+         {{ super() }}
+         .. note:: Import it by ``import {{ name }}``.
+
+         {% endblock %}
+
+         {% block overview %}
+         {% endblock %}
+
+A template has these variables:
+
+``name``, ``title``
+  |rarr| The full name of the module, and the title of its page.
+``isImported``
+  |rarr| ``False``, if the module can't be imported. Then it has no members.
+``modules``
+  |rarr| The document names of a package's modules.
+``variables``, ``functions``
+  |rarr| The public members. Each is a :class:`~pyTooling.Sphinx.ClassReference.MemberEntry` with the properties
+  ``Name``, ``Summary`` and ``Value``. The value of a variable is ``None``, if it isn't shown.
+``exceptions``, ``classes``
+  |rarr| Each is a :class:`~pyTooling.Sphinx.ClassReference.ClassEntry`, which also has the properties ``Options`` and
+  ``HasDiagram``. ``Options`` are the options of the directive ``autoclass`` or ``autoexception``.
+
+An unknown variable in a template is an error. If a template changes, all pages are read again.
 
 
 .. _PAGES/Python/Build:
@@ -157,4 +219,4 @@ Build
   package.
 * A module that can't be imported gets a page with its name, and a warning is logged.
 * A warning is logged, if Python imports a module from another directory than ``directory``, e.g. an installed copy.
-* The warnings have the type ``pyTooling.api_pages`` for ``suppress_warnings``.
+* The warnings have the type ``pyTooling.class_reference`` for ``suppress_warnings``.

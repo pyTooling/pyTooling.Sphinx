@@ -355,12 +355,21 @@ pyTooling_ExternalLink_Icons = "all"
 # ==============================================================================
 # pyTooling.Sphinx - pages of Python modules
 # ==============================================================================
-pyTooling_APIPages_Packages = {
+pyTooling_ClassReference_Packages = {
 	project: {
 		"directory": f"../{directoryName}",
 		"title":     "Python Class Reference",
 		"classes":   {
-			"skip": ["docutils.nodes", "sphinx.domains", "enum", "builtins"]  # described by docutils, Sphinx and Python
+			"private":     True,
+			"special":     True,
+			"inherited":   True,
+			"inheritance": True,
+			# described by docutils, Sphinx and Python
+			"skip":        ["docutils.nodes", "sphinx.domains", "enum", "builtins"]
+		},
+		"exceptions": {
+			"members":     False,
+			"inheritance": True
 		}
 	}
 }

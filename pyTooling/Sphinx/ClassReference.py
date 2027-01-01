@@ -29,7 +29,7 @@
 """
 A page per Python module of a package, describing its public variables, functions, exceptions and classes.
 
-A package declared in ``pyTooling_APIPages_Packages`` gets a document per module, named by the module's full name:
+A package declared in ``pyTooling_ClassReference_Packages`` gets a document per module, named by the module's full name:
 ``<pages>/<package>.<module>``. The public members of a module are the names listed in its ``__api__``, or in its
 ``__all__``, if there is no ``__api__``. They are described by the directives of :mod:`sphinx.ext.autodoc`.
 
@@ -40,36 +40,46 @@ file is the source of its page.
 
    :ref:`PAGES/Python`
       |rarr| The configuration, with examples.
-   :mod:`pyTooling.Sphinx.APIModel`
+   :mod:`pyTooling.Sphinx.ReferenceModel`
       |rarr| The packages, their modules and the options.
    :mod:`pyTooling.Sphinx.Pages`
       |rarr| Generated pages: document names, registration and reading.
 """
-from __future__                import annotations
+from __future__                      import annotations
 
-from importlib                 import import_module
-from inspect                   import getdoc, isclass, isfunction
-from pathlib                   import Path
-from pprint                    import pformat
-from re                        import compile as re_compile
-from textwrap                  import indent
-from types                     import ModuleType
-from typing                    import Any, ClassVar, Iterable, Iterator, Optional as Nullable
+from importlib                       import import_module
+from inspect                         import getdoc, isclass, isfunction
+from pathlib                         import Path
+from pprint                          import pformat
+from re                              import compile as re_compile
+from types                           import ModuleType
+from typing                          import Any, ClassVar, Iterable, Iterator, Optional as Nullable
 
-from sphinx.application        import Sphinx
-from sphinx.config             import Config
-from sphinx.environment        import BuildEnvironment
-from sphinx.util.logging       import getLogger
+from jinja2                          import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, \
+                                            StrictUndefined, Template, TemplateError
+from jinja2.meta                     import find_referenced_templates
+from sphinx.application              import Sphinx
+from sphinx.config                   import Config
+from sphinx.environment              import BuildEnvironment
+from sphinx.util.logging             import getLogger
 
-from pyTooling.Common          import getTypeName
-from pyTooling.Decorators      import export
-from pyTooling.MetaClasses     import ExtendedType
+from pyTooling.Common                import getResourceFile, getTypeName
+from pyTooling.Decorators            import export, readonly
+from pyTooling.MetaClasses           import ExtendedType
 
-from pyTooling.Sphinx.APIModel import PACKAGES_CONFIG, APIModule, APIPackage, APIPagesError, ClassOptions, ModuleOptions
-from pyTooling.Sphinx.Pages    import SourcePages
+from pyTooling.Sphinx                import Resources as SphinxResources
+from pyTooling.Sphinx.Pages          import SourcePages
+from pyTooling.Sphinx.ReferenceModel import PACKAGES_CONFIG, TEMPLATE_CONFIG, ClassOptions, ClassReferenceError, \
+                                            ReferenceModule, ReferencePackage
 
 
-__all__ = ["MEMORY_ADDRESS"]
+__all__ = ["DEFAULT_TEMPLATE", "TEMPLATE_PREFIX", "MEMORY_ADDRESS"]
+
+DEFAULT_TEMPLATE = "ClassReference.rst"
+"""File name of the template shipped with this package."""
+
+TEMPLATE_PREFIX = "pyTooling.Sphinx"
+"""Directory name, by which a project's template extends the one of this package."""
 
 MEMORY_ADDRESS = re_compile(r" at 0x[0-9A-Fa-f]+(?=>)")
 """The memory address in the representation of an object, which differs in every build."""
@@ -128,40 +138,185 @@ class PublicMembers(metaclass=ExtendedType, slots=True):
 
 
 @export
-class APIPages(SourcePages[APIModule]):
+class MemberEntry(metaclass=ExtendedType, slots=True):
+	"""
+	A variable or function, as a template reads it.
+	"""
+
+	_name:    str            #: Name of the member in its module.
+	_summary: str            #: First paragraph of the doc-string.
+	_value:   Nullable[str]  #: The value of a variable, or ``None``, if it isn't shown.
+
+	def __init__(self, name: str, summary: str, value: Nullable[str] = None) -> None:
+		"""
+		Initializes the entry of a variable or function.
+
+		:param name:    Name of the member in its module.
+		:param summary: First paragraph of the doc-string.
+		:param value:   Optional, the value of a variable. Default: ``None``, the value isn't shown.
+		"""
+		super().__init__()
+
+		self._name =    name
+		self._summary = summary
+		self._value =   value
+
+	@readonly
+	def Name(self) -> str:
+		"""
+		Read-only property to access the member's name (:attr:`_name`).
+
+		:returns: The name.
+		"""
+		return self._name
+
+	@readonly
+	def Summary(self) -> str:
+		"""
+		Read-only property to access the first paragraph of the member's doc-string (:attr:`_summary`).
+
+		:returns: The paragraph as one line.
+		"""
+		return self._summary
+
+	@readonly
+	def Value(self) -> Nullable[str]:
+		"""
+		Read-only property to access a variable's value (:attr:`_value`).
+
+		:returns: The value, or ``None``, if it isn't shown.
+		"""
+		return self._value
+
+
+@export
+class ClassEntry(MemberEntry):
+	"""
+	A class or exception, as a template reads it.
+	"""
+
+	_options:    tuple[str, ...]  #: Options of the directive ``autoclass`` or ``autoexception``.
+	_hasDiagram: bool             #: ``True``, if an inheritance diagram is drawn.
+
+	def __init__(self, name: str, summary: str, options: Iterable[str], hasDiagram: bool) -> None:
+		"""
+		Initializes the entry of a class or exception.
+
+		:param name:       Name of the class in its module.
+		:param summary:    First paragraph of the doc-string.
+		:param options:    Options of the directive ``autoclass`` or ``autoexception``, one per line.
+		:param hasDiagram: ``True``, if an inheritance diagram is drawn.
+		"""
+		super().__init__(name, summary)
+
+		self._options =    tuple(options)
+		self._hasDiagram = hasDiagram
+
+	@readonly
+	def Options(self) -> tuple[str, ...]:
+		"""
+		Read-only property to access the options of the directive describing the class (:attr:`_options`).
+
+		:returns: A tuple containing the options, one per line.
+		"""
+		return self._options
+
+	@readonly
+	def HasDiagram(self) -> bool:
+		"""
+		Read-only property to access, if an inheritance diagram is drawn (:attr:`_hasDiagram`).
+
+		:returns: ``True``, if it's drawn.
+		"""
+		return self._hasDiagram
+
+
+@export
+class ClassReferencePages(SourcePages[ReferenceModule]):
 	"""
 	The pages of one package: a page per module.
 	"""
 
-	_DOMAIN:   ClassVar[str] =                 "py"  #: The pages' objects belong to the Python domain.
-	_pages:    ClassVar[dict[str, APIPages]] = {}    #: The pages of every package, by the package's name.
-	_packages: ClassVar[list[APIPackage]] =    []    #: The packages declared in :file:`conf.py`.
+	_DOMAIN:        ClassVar[str] =                            "py"  #: The pages' objects belong to the Python domain.
+	_pages:         ClassVar[dict[str, ClassReferencePages]] = {}    #: The pages of every package, by the package's name.
+	_packages:      ClassVar[list[ReferencePackage]] =         []    #: The packages declared in :file:`conf.py`.
+	_template:      ClassVar[Template]                               #: The template writing each page.
+	_templateFiles: ClassVar[tuple[Path, ...]] =               ()    #: The template's file, and the ones it uses.
 
 	@classmethod
 	def CheckConfiguration(cls, sphinxApplication: Sphinx, sphinxConfiguration: Config) -> None:
 		"""
-		Call-back for Sphinx' ``config-inited`` event: check and read ``pyTooling_APIPages_Packages``.
+		Call-back for Sphinx' ``config-inited`` event: check and read ``pyTooling_ClassReference_Packages``.
 
-		:param sphinxApplication:   Sphinx application instance.
-		:param sphinxConfiguration: Sphinx configuration instance.
-		:raises APIPagesError:      If the configuration of a package is wrong.
-		:raises APIPagesError:      If the extension ``sphinx.ext.autodoc`` isn't loaded.
+		:param sphinxApplication:    Sphinx application instance.
+		:param sphinxConfiguration:  Sphinx configuration instance.
+		:raises ClassReferenceError: If the configuration of a package is wrong.
+		:raises ClassReferenceError: If the extension ``sphinx.ext.autodoc`` isn't loaded.
 		"""
 		root = Path(sphinxApplication.confdir)
 		cls._packages = packages = [
-			APIPackage.Parse(f"conf.py: {PACKAGES_CONFIG}:[{name}]", name, values, root)
+			ReferencePackage.Parse(f"conf.py: {PACKAGES_CONFIG}:[{name}]", name, values, root)
 			for name, values in sphinxConfiguration[PACKAGES_CONFIG].items()
 		]
 		if len(packages) == 0:
 			return
 
 		if "sphinx.ext.autodoc" not in sphinxApplication.extensions:
-			ex = APIPagesError(f"conf.py: {PACKAGES_CONFIG}: Extension 'sphinx.ext.autodoc' is not loaded.")
+			ex = ClassReferenceError(f"conf.py: {PACKAGES_CONFIG}: Extension 'sphinx.ext.autodoc' is not loaded.")
 			ex.add_note("Add 'sphinx.ext.autodoc' to 'extensions'.")
 			raise ex
 
 		# the event exists only, if 'sphinx.ext.autodoc' is loaded
 		sphinxApplication.connect("autodoc-skip-member", cls.SkipMember)
+
+		cls.LoadTemplate(root, sphinxConfiguration[TEMPLATE_CONFIG])
+
+	@classmethod
+	def LoadTemplate(cls, root: Path, templateFile: Nullable[str]) -> None:
+		"""
+		Load the template, which writes the pages.
+
+		A project's template extends the one of this package by ``{% extends "pyTooling.Sphinx/ClassReference.rst" %}``.
+
+		:param root:                 The directory, ``templateFile`` is relative to: the one of :file:`conf.py`.
+		:param templateFile:         The project's template, or ``None`` for the one of this package.
+		:raises ClassReferenceError: If the template doesn't exist.
+		:raises ClassReferenceError: If the template, or one it uses, has a syntax error.
+		"""
+		defaultTemplate = getResourceFile(SphinxResources, DEFAULT_TEMPLATE)
+		packageLoader =   PrefixLoader({TEMPLATE_PREFIX: FileSystemLoader(defaultTemplate.parent)})
+		if templateFile is None:
+			loader = packageLoader
+			name =   f"{TEMPLATE_PREFIX}/{DEFAULT_TEMPLATE}"
+		else:
+			path = root / templateFile
+			if not path.is_file():
+				raise ClassReferenceError(
+					f"conf.py: {TEMPLATE_CONFIG}: Template '{templateFile}' doesn't exist."
+				) from FileNotFoundError(path)
+
+			loader = ChoiceLoader([FileSystemLoader(path.parent), packageLoader])
+			name =   path.name
+
+		environment = Environment(loader=loader, undefined=StrictUndefined, trim_blocks=True, lstrip_blocks=True)
+		files =       {}
+		names =       [name]
+		try:
+			while len(names) > 0:
+				if (usedName := names.pop()) not in files:
+					source, fileName, _ = loader.get_source(environment, usedName)
+					files[usedName] =     Path(fileName)
+					for reference in find_referenced_templates(environment.parse(source, usedName)):
+						if reference is not None:
+							names.append(reference)
+
+			cls._template = environment.get_template(name)
+		except TemplateError as cause:
+			ex = ClassReferenceError(f"conf.py: {TEMPLATE_CONFIG}: Template '{name}' can't be loaded.")
+			ex.add_note(f"{getTypeName(cause)}: {cause}")
+			raise ex from cause
+
+		cls._templateFiles = tuple(files.values())
 
 	@classmethod
 	def CreatePages(cls, sphinxApplication: Sphinx) -> None:
@@ -194,7 +349,7 @@ class APIPages(SourcePages[APIModule]):
 		:returns:                 ``True`` to skip the member, ``None`` to leave the decision to autodoc.
 		"""
 		docName = sphinxApplication.env.current_document.docname
-		if not isinstance(pages := cls._pagesOfDocument.get(docName, None), APIPages):
+		if not isinstance(pages := cls._pagesOfDocument.get(docName, None), ClassReferencePages):
 			return None
 
 		# an unhashable class has no method, but Python 3.12 finds the doc-string of 'object.__hash__'
@@ -216,7 +371,7 @@ class APIPages(SourcePages[APIModule]):
 
 		return True if moduleName in skippedModules else None
 
-	def _Name(self, entity: APIModule) -> str:
+	def _Name(self, entity: ReferenceModule) -> str:
 		"""
 		Return a module's name.
 
@@ -245,7 +400,7 @@ class APIPages(SourcePages[APIModule]):
 		"""
 		return directory
 
-	def _Source(self, entity: APIModule) -> Path:
+	def _Source(self, entity: ReferenceModule) -> Path:
 		"""
 		Return a module's file, or :file:`conf.py` for a module without file.
 
@@ -254,7 +409,7 @@ class APIPages(SourcePages[APIModule]):
 		"""
 		return self._source if entity._file is None else entity._file
 
-	def _Children(self, roleName: str, entity: APIModule) -> Iterable[tuple[str, APIModule]]:
+	def _Children(self, roleName: str, entity: ReferenceModule) -> Iterable[tuple[str, ReferenceModule]]:
 		"""
 		Return a package's modules.
 
@@ -264,67 +419,51 @@ class APIPages(SourcePages[APIModule]):
 		"""
 		return [("mod", module) for module in entity._modules]
 
-	def _Text(self, env: BuildEnvironment, docName: str, roleName: str, entity: APIModule) -> str:
+	def _Text(self, env: BuildEnvironment, docName: str, roleName: str, entity: ReferenceModule) -> str:
 		"""
-		Write a module's page: its doc-string, its modules, a list of its public members, and their descriptions.
+		Write a module's page by the template.
 
-		A module, which can't be imported, gets a page with its name and its modules.
+		A module, which can't be imported, has no members.
 
-		:param env:      The build environment, whose current document is the page.
-		:param docName:  Name of the page's document.
-		:param roleName: The role referring to the object: ``mod``.
-		:param entity:   The module.
-		:returns:        The page as reStructuredText.
+		:param env:                  The build environment, whose current document is the page.
+		:param docName:              Name of the page's document.
+		:param roleName:             The role referring to the object: ``mod``.
+		:param entity:               The module.
+		:returns:                    The page as reStructuredText.
+		:raises ClassReferenceError: If the template has an error, e.g. an unknown variable.
 		"""
-		options = entity._options
-		title =   entity._name if options._title is None else options._title
-		members = self._Import(env, docName, entity)
+		for file in self._templateFiles:
+			env.note_dependency(file)
 
-		lines = ["=" * len(title), title, "=" * len(title), ""]
+		options =    entity._options
+		members =    self._Import(env, docName, entity)
+		variables =  []
+		functions =  []
+		exceptions = []
+		classes =    []
 		if members is not None:
-			lines += [f".. automodule:: {entity._name}", ""]
+			variables =  [self._Variable(name, value, options._variableValue) for name, value in members._variables.items()]
+			functions =  [MemberEntry(name, self._Summary(value)) for name, value in members._functions.items()]
+			exceptions = [self._Class(name, cls, options._exceptions) for name, cls in members._exceptions.items()]
+			classes =    [self._Class(name, cls, options._classes) for name, cls in members._classes.items()]
 
-		if len(entity._modules) > 0:
-			lines += ["**Submodules**", "", ".. toctree::", "   :maxdepth: 1", ""]
-			lines += [f"   /{self._docNames[id(module)]}" for module in entity._modules]
-			lines.append("")
+		try:
+			return self._template.render(
+				name=entity._name,
+				title=entity._name if options._title is None else options._title,
+				isImported=members is not None,
+				modules=[self._docNames[id(module)] for module in entity._modules],
+				variables=variables,
+				functions=functions,
+				exceptions=exceptions,
+				classes=classes
+			)
+		except TemplateError as cause:
+			ex = ClassReferenceError(f"Page of module '{entity._name}' can't be written by template '{self._template.name}'.")
+			ex.add_note(f"{getTypeName(cause)}: {cause}")
+			raise ex from cause
 
-		if members is None:
-			return "\n".join(lines)
-
-		lines += [f".. currentmodule:: {entity._name}", ""]
-		kinds = (
-			("Variables",  "data", members._variables),
-			("Functions",  "func", members._functions),
-			("Exceptions", "exc",  members._exceptions),
-			("Classes",    "class", members._classes)
-		)
-
-		for heading, role, objects in kinds:
-			if len(objects) > 0:
-				lines += [f"**{heading}**", ""]
-				if role == "data":
-					lines += [f"- :py:data:`{name}`" for name in objects]
-				else:
-					lines += [f"- :py:{role}:`{name}`:\n  {self._Summary(value)}\n" for name, value in objects.items()]
-				lines.append("")
-
-		for heading, _, objects in kinds:
-			if len(objects) > 0:
-				lines += ["-" * 21, "", f"**{heading}**", ""]
-				for name, value in objects.items():
-					if heading == "Variables":
-						lines += self._Variable(name, value, options)
-					elif heading == "Functions":
-						lines += [f".. autofunction:: {name}", ""]
-					elif heading == "Exceptions":
-						lines += self._Class("autoexception", name, value, options._exceptions)
-					else:
-						lines += self._Class("autoclass", name, value, options._classes)
-
-		return "\n".join(lines)
-
-	def _Import(self, env: BuildEnvironment, docName: str, entity: APIModule) -> Nullable[PublicMembers]:
+	def _Import(self, env: BuildEnvironment, docName: str, entity: ReferenceModule) -> Nullable[PublicMembers]:
 		"""
 		Import a module, and note the files its page depends on.
 
@@ -342,7 +481,7 @@ class APIPages(SourcePages[APIModule]):
 		except Exception as ex:  # whatever a module raises: the other pages are built
 			logger.warning(
 				f"Module '{entity._name}' can't be imported. {getTypeName(ex)}: {ex}",
-				location=docName, type="pyTooling", subtype="api_pages"
+				location=docName, type="pyTooling", subtype="class_reference"
 			)
 			return None
 
@@ -350,14 +489,14 @@ class APIPages(SourcePages[APIModule]):
 		if entity._file is not None and importedFile is not None and Path(importedFile).resolve() != entity._file:
 			logger.warning(
 				f"Module '{entity._name}' was imported from '{importedFile}', not from '{entity._file}'.",
-				location=docName, type="pyTooling", subtype="api_pages"
+				location=docName, type="pyTooling", subtype="class_reference"
 			)
 
 		members = PublicMembers(module)
 		for name in members._missing:
 			logger.warning(
 				f"Module '{entity._name}' lists '{name}' as public, but doesn't have it.",
-				location=docName, type="pyTooling", subtype="api_pages"
+				location=docName, type="pyTooling", subtype="class_reference"
 			)
 
 		# inherited members are described on this page, too
@@ -384,49 +523,38 @@ class APIPages(SourcePages[APIModule]):
 
 		return " ".join(line.strip() for line in documentation.strip().partition("\n\n")[0].splitlines())
 
-	@staticmethod
-	def _Variable(name: str, value: Any, options: ModuleOptions) -> list[str]:
+	@classmethod
+	def _Variable(cls, name: str, value: Any, isValueShown: bool) -> MemberEntry:
 		"""
-		Describe a variable.
+		Create the entry of a variable.
 
 		The value is written without memory addresses, and a dictionary in its own order, so each build writes the same
 		text.
 
-		:param name:    The variable's name.
-		:param value:   The variable's value.
-		:param options: The options of the module.
-		:returns:       Lines of reStructuredText.
+		:param name:         The variable's name.
+		:param value:        The variable's value.
+		:param isValueShown: ``True``, if the value is shown.
+		:returns:            The entry.
 		"""
-		lines = [f".. autodata:: {name}", "   :annotation:", ""]
 		# autodoc describes a type alias by a text of its own
-		if options._variableValue and not callable(value):
-			text = MEMORY_ADDRESS.sub("", pformat(value, sort_dicts=False))
-			lines += ["   .. code-block:: text", "", indent(text, "      "), ""]
+		if not isValueShown or callable(value):
+			return MemberEntry(name, "")
 
-		return lines
+		return MemberEntry(name, "", MEMORY_ADDRESS.sub("", pformat(value, sort_dicts=False)))
 
-	@staticmethod
-	def _Class(directive: str, name: str, cls: type, options: ClassOptions) -> list[str]:
+	@classmethod
+	def _Class(cls, name: str, describedClass: type, options: ClassOptions) -> ClassEntry:
 		"""
-		Describe a class or an exception.
+		Create the entry of a class or an exception.
 
-		:param directive: The directive: ``autoclass`` or ``autoexception``.
-		:param name:      The class' name in the module.
-		:param cls:       The class.
-		:param options:   The options of the classes or exceptions.
-		:returns:         Lines of reStructuredText.
+		:param name:           The class' name in the module.
+		:param describedClass: The class.
+		:param options:        The options of the classes or exceptions.
+		:returns:              The entry.
 		"""
-		lines = [f".. {directive}:: {name}"]
-		if cls.__name__ != name:
+		summary = cls._Summary(describedClass)
+		if describedClass.__name__ != name:
 			# autodoc describes a second name of a class as 'alias of ...', without members
-			return [*lines, ""]
+			return ClassEntry(name, summary, (), False)
 
-		lines += [f"   {option}" for option in options.DirectiveOptions()]
-		lines.append("")
-		if options._inheritance:
-			lines += ["   .. rubric:: Inheritance", f"   .. inheritance-diagram:: {name}", "      :parts: 1"]
-			if name.startswith("_"):
-				lines.append("      :private-bases:")
-			lines.append("")
-
-		return lines
+		return ClassEntry(name, summary, options.DirectiveOptions(), options._inheritance)

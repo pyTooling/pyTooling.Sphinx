@@ -69,7 +69,7 @@ with WarningCollector() as warnings:
 			},
 			dataFiles={
 				packageName:                ["py.typed"],
-				f"{packageName}.Resources": ["*.css", "*.js", "*.sty", "*.txt"]
+				f"{packageName}.Resources": ["*.css", "*.js", "*.rst", "*.sty", "*.txt"]
 			},
 			debug=True
 		)

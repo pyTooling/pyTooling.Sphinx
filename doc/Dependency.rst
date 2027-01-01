@@ -39,6 +39,9 @@ PyPI (see :ref:`INSTALL`).
 
 .. rubric:: Dependency List
 
+:pypi:`Jinja2` writes the :ref:`pages of Python modules <PAGES/Python/Template>` by a template. It's a dependency of
+Sphinx, too.
+
 :pypi:`markdown-it-py` parses the Markdown of the notes in a dependency table, and the GitHub Markdown converter's
 Markdown (:ref:`DEP/markdown`).
 

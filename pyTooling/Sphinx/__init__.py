@@ -1182,12 +1182,11 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	:param sphinx: The Sphinx application to register with.
 	:returns:      The extension's metadata.
 	"""
-	from pyTooling.Sphinx.APIModel           import PACKAGES_CONFIG as API_PACKAGES_CONFIG
-	from pyTooling.Sphinx.APIPages           import APIPages
 	from pyTooling.Sphinx.Abbreviation       import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
 	                                                AbbreviationDomain, AbbreviationRole, Abbreviations
 	from pyTooling.Sphinx.Canvas             import Canvas
 	from pyTooling.Sphinx.ClassDiagram       import CLASS_DIAGRAM_CONFIG, ClassDiagram, checkClassDiagramConfiguration
+	from pyTooling.Sphinx.ClassReference     import ClassReferencePages
 	from pyTooling.Sphinx.ClassTree          import ClassTree
 	from pyTooling.Sphinx.CodeCoverage       import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
 	                                                CodeCoverageBase, CodeCoverageLegend, FileCoverage
@@ -1207,6 +1206,8 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	                                                replaceInheritanceDiagram
 	from pyTooling.Sphinx.JSONSchemaGraph    import JSONSchemaGraph
 	from pyTooling.Sphinx.Pages              import SourcePageParser
+	from pyTooling.Sphinx.ReferenceModel     import PACKAGES_CONFIG as CLASS_REFERENCE_PACKAGES_CONFIG, \
+	                                                TEMPLATE_CONFIG as CLASS_REFERENCE_TEMPLATE_CONFIG
 	from pyTooling.Sphinx.Roles              import BREAK_ROLES, COPY_ROLE, DOI_ROLE, PYTHON_CODE_ROLE, \
 	                                                STYLE_ROLES, breakRole, copyRole, doiRole, pythonCodeRole, \
 	                                                styleRole
@@ -1320,7 +1321,8 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_config_value(CLASS_DIAGRAM_CONFIG, {}, "env", (dict, ))
 	sphinx.add_config_value(INHERITANCE_DIAGRAM_CONFIG, {}, "env", (dict, ))
 	sphinx.add_config_value(REPLACE_INHERITANCE_DIAGRAM_CONFIG, False, "env", (bool, ))
-	sphinx.add_config_value(API_PACKAGES_CONFIG, {}, "env", (dict, ))
+	sphinx.add_config_value(CLASS_REFERENCE_PACKAGES_CONFIG, {}, "env", (dict, ))
+	sphinx.add_config_value(CLASS_REFERENCE_TEMPLATE_CONFIG, None, "env", (str, ))
 
 	sphinx.connect("config-inited", extendProlog)
 	sphinx.connect("config-inited", setLaTeXDefaults)
@@ -1336,12 +1338,12 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 		sphinx.connect("env-before-read-docs", reportPages.GenerateAll)
 		sphinx.connect("html-page-context", reportPages.HideSource)
 	sphinx.add_source_parser(SourcePageParser)
-	sphinx.connect("config-inited", APIPages.CheckConfiguration)
-	sphinx.connect("builder-inited", APIPages.CreatePages)
-	sphinx.connect("env-get-outdated", APIPages.RegisterAll)
-	sphinx.connect("env-before-read-docs", APIPages.StartReading)
-	sphinx.connect("env-updated", APIPages.FinishReading)
-	sphinx.connect("html-page-context", APIPages.HideSource)
+	sphinx.connect("config-inited", ClassReferencePages.CheckConfiguration)
+	sphinx.connect("builder-inited", ClassReferencePages.CreatePages)
+	sphinx.connect("env-get-outdated", ClassReferencePages.RegisterAll)
+	sphinx.connect("env-before-read-docs", ClassReferencePages.StartReading)
+	sphinx.connect("env-updated", ClassReferencePages.FinishReading)
+	sphinx.connect("html-page-context", ClassReferencePages.HideSource)
 	sphinx.connect("build-finished", reportBuildTime)
 	sphinx.connect("builder-inited", installStaticFiles)
 	sphinx.connect("builder-inited", installLaTeXPackage)

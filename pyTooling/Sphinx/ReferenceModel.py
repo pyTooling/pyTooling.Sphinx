@@ -27,14 +27,14 @@
 #                                                                                                                      #
 # SPDX-License-Identifier: Apache-2.0                                                                                  #
 """
-The packages declared in ``pyTooling_APIPages_Packages``, their modules, and the options of each module's page.
+The packages declared in ``pyTooling_ClassReference_Packages``, their modules, and the options of each module's page.
 
 An option is set for a package, and overridden for the modules matching a pattern. The modules are found in the
 package's directory, without importing them.
 
 .. seealso::
 
-   :mod:`pyTooling.Sphinx.APIPages`
+   :mod:`pyTooling.Sphinx.ClassReference`
       |rarr| The pages of the modules.
 """
 from __future__             import annotations
@@ -54,19 +54,22 @@ from pyTooling.Sphinx       import SphinxExtensionError
 from pyTooling.Sphinx.Pages import GeneratedPages
 
 
-__all__ = ["CONFIG_PREFIX", "PACKAGES_CONFIG"]
+__all__ = ["CONFIG_PREFIX", "PACKAGES_CONFIG", "TEMPLATE_CONFIG"]
 
-CONFIG_PREFIX = "pyTooling_APIPages"
-"""Prefix of the configuration values of the API pages."""
+CONFIG_PREFIX = "pyTooling_ClassReference"
+"""Prefix of the configuration values of the class reference."""
 
 PACKAGES_CONFIG = f"{CONFIG_PREFIX}_Packages"
-"""Name of the configuration value declaring the packages with API pages."""
+"""Name of the configuration value declaring the packages with a class reference."""
+
+TEMPLATE_CONFIG = f"{CONFIG_PREFIX}_Template"
+"""Name of the configuration value naming a project's own template."""
 
 
 @export
-class APIPagesError(SphinxExtensionError):
+class ClassReferenceError(SphinxExtensionError):
 	"""
-	Raised, if the configuration of the API pages is wrong.
+	Raised, if the configuration of the class reference is wrong.
 	"""
 
 
@@ -81,21 +84,21 @@ class BaseOptions(metaclass=ExtendedType, slots=True):
 		"""
 		Check a dictionary's type and keys.
 
-		:param configurationName: Name of the dictionary, as an error message names it.
-		:param values:            The dictionary.
-		:param knownKeys:         The allowed keys.
-		:raises APIPagesError:    If ``values`` isn't a dictionary.
-		:raises APIPagesError:    If a key is unknown.
+		:param configurationName:    Name of the dictionary, as an error message names it.
+		:param values:               The dictionary.
+		:param knownKeys:            The allowed keys.
+		:raises ClassReferenceError: If ``values`` isn't a dictionary.
+		:raises ClassReferenceError: If a key is unknown.
 		"""
 		if not isinstance(values, Mapping):
-			ex = APIPagesError(f"{configurationName}: Is not a dictionary.")
+			ex = ClassReferenceError(f"{configurationName}: Is not a dictionary.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(values)}'.")
 			raise ex
 
 		knownKeys = tuple(knownKeys)
 		for key in values:
 			if key not in knownKeys:
-				ex = APIPagesError(f"{configurationName}.{key}: Unknown option.")
+				ex = ClassReferenceError(f"{configurationName}.{key}: Unknown option.")
 				ex.add_note(f"Known options: {', '.join(knownKeys)}.")
 				raise ex
 
@@ -104,15 +107,15 @@ class BaseOptions(metaclass=ExtendedType, slots=True):
 		"""
 		Return a boolean option.
 
-		:param configurationName: Name of the dictionary, as an error message names it.
-		:param values:            The dictionary.
-		:param key:               The option's key.
-		:param default:           The value of an option, which isn't given.
-		:returns:                 The option's value.
-		:raises APIPagesError:    If the value isn't a boolean.
+		:param configurationName:    Name of the dictionary, as an error message names it.
+		:param values:               The dictionary.
+		:param key:                  The option's key.
+		:param default:              The value of an option, which isn't given.
+		:returns:                    The option's value.
+		:raises ClassReferenceError: If the value isn't a boolean.
 		"""
 		if not isinstance(value := values.get(key, default), bool):
-			ex = APIPagesError(f"{configurationName}.{key}: Is not a boolean.")
+			ex = ClassReferenceError(f"{configurationName}.{key}: Is not a boolean.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
 			raise ex
 
@@ -125,16 +128,16 @@ class BaseOptions(metaclass=ExtendedType, slots=True):
 		"""
 		Return an option holding a list of names.
 
-		:param configurationName: Name of the dictionary, as an error message names it.
-		:param values:            The dictionary.
-		:param key:               The option's key.
-		:param default:           The value of an option, which isn't given.
-		:returns:                 The names.
-		:raises APIPagesError:    If the value isn't a list or tuple of strings.
+		:param configurationName:    Name of the dictionary, as an error message names it.
+		:param values:               The dictionary.
+		:param key:                  The option's key.
+		:param default:              The value of an option, which isn't given.
+		:returns:                    The names.
+		:raises ClassReferenceError: If the value isn't a list or tuple of strings.
 		"""
 		value = values.get(key, default)
 		if not isinstance(value, (list, tuple)) or not all(isinstance(name, str) for name in value):
-			ex = APIPagesError(f"{configurationName}.{key}: Is not a list of strings.")
+			ex = ClassReferenceError(f"{configurationName}.{key}: Is not a list of strings.")
 			ex.add_note(f"Got value '{value}'.")
 			raise ex
 
@@ -199,11 +202,11 @@ class ClassOptions(BaseOptions):
 		"""
 		Read the options from a dictionary in :file:`conf.py`.
 
-		:param configurationName: Name of the dictionary, as an error message names it.
-		:param values:            The dictionary.
-		:param defaults:          The options, a missing key is taken from.
-		:returns:                 The options.
-		:raises APIPagesError:    If ``values`` isn't a dictionary, has an unknown key or a value of a wrong type.
+		:param configurationName:    Name of the dictionary, as an error message names it.
+		:param values:               The dictionary.
+		:param defaults:             The options, a missing key is taken from.
+		:returns:                    The options.
+		:raises ClassReferenceError: If ``values`` isn't a dictionary, has an unknown key or a value of a wrong type.
 		"""
 		cls._CheckKeys(configurationName, values, cls._KEYS)
 
@@ -279,6 +282,8 @@ class ModuleOptions(BaseOptions):
 		"""
 		Return the options of a module, if :file:`conf.py` sets none.
 
+		As in autodoc, only the public members are described.
+
 		:returns: The options.
 		"""
 		exclude = ("__weakref__", "__init_subclass__", "__class_getitem__")
@@ -286,8 +291,8 @@ class ModuleOptions(BaseOptions):
 		return cls(
 			None,
 			True,
-			ClassOptions(True, False, True, True, True, exclude, (), True),
-			ClassOptions(False, False, True, True, True, exclude, (), True)
+			ClassOptions(True, False, False, False, False, exclude, (), False),
+			ClassOptions(True, False, False, False, False, exclude, (), False)
 		)
 
 	@classmethod
@@ -297,16 +302,16 @@ class ModuleOptions(BaseOptions):
 
 		The title isn't inherited from ``defaults``.
 
-		:param configurationName: Name of the dictionary, as an error message names it.
-		:param values:            The dictionary.
-		:param defaults:          The options, a missing key is taken from.
-		:returns:                 The options.
-		:raises APIPagesError:    If ``values`` isn't a dictionary, has an unknown key or a value of a wrong type.
+		:param configurationName:    Name of the dictionary, as an error message names it.
+		:param values:               The dictionary.
+		:param defaults:             The options, a missing key is taken from.
+		:returns:                    The options.
+		:raises ClassReferenceError: If ``values`` isn't a dictionary, has an unknown key or a value of a wrong type.
 		"""
 		cls._CheckKeys(configurationName, values, cls._KEYS)
 
 		if (title := values.get("title", None)) is not None and not isinstance(title, str):
-			ex = APIPagesError(f"{configurationName}.title: Is not a string.")
+			ex = ClassReferenceError(f"{configurationName}.title: Is not a string.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(title)}'.")
 			raise ex
 
@@ -322,9 +327,9 @@ class ModuleOptions(BaseOptions):
 
 
 @export
-class APIPackage(BaseOptions):
+class ReferencePackage(BaseOptions):
 	"""
-	A package declared in ``pyTooling_APIPages_Packages``.
+	A package declared in ``pyTooling_ClassReference_Packages``.
 	"""
 
 	_KEYS: ClassVar[tuple[str, ...]] = ("directory", "pages", "exclude", "modules", *ModuleOptions._KEYS)  #: Keys.
@@ -366,28 +371,28 @@ class APIPackage(BaseOptions):
 		self._options =   options
 
 	@classmethod
-	def Parse(cls, configurationName: str, name: str, values: Mapping[str, Any], root: Path) -> APIPackage:
+	def Parse(cls, configurationName: str, name: str, values: Mapping[str, Any], root: Path) -> ReferencePackage:
 		"""
 		Read a package from a dictionary in :file:`conf.py`.
 
-		:param configurationName: Name of the dictionary, as an error message names it.
-		:param name:              Name of the package.
-		:param values:            The dictionary.
-		:param root:              The directory, a relative ``directory`` is relative to: the one of :file:`conf.py`.
-		:returns:                 The package.
-		:raises APIPagesError:    If ``values`` isn't a dictionary, has an unknown key or a value of a wrong type.
-		:raises APIPagesError:    If ``directory`` is missing, or isn't an existing directory.
-		:raises APIPagesError:    If the options of a pattern in ``modules`` are wrong.
+		:param configurationName:    Name of the dictionary, as an error message names it.
+		:param name:                 Name of the package.
+		:param values:               The dictionary.
+		:param root:                 The directory, a relative ``directory`` is relative to: the one of :file:`conf.py`.
+		:returns:                    The package.
+		:raises ClassReferenceError: If ``values`` isn't a dictionary, has an unknown key or a value of a wrong type.
+		:raises ClassReferenceError: If ``directory`` is missing, or isn't an existing directory.
+		:raises ClassReferenceError: If the options of a pattern in ``modules`` are wrong.
 		"""
 		cls._CheckKeys(configurationName, values, cls._KEYS)
 
 		try:
 			directory = (root / values["directory"]).resolve()
 		except KeyError as cause:
-			raise APIPagesError(f"{configurationName}.directory: Configuration is missing.") from cause
+			raise ClassReferenceError(f"{configurationName}.directory: Configuration is missing.") from cause
 
 		if not directory.is_dir():
-			raise APIPagesError(
+			raise ClassReferenceError(
 				f"{configurationName}.directory: Directory '{values['directory']}' doesn't exist."
 			) from NotADirectoryError(directory)
 
@@ -428,7 +433,7 @@ class APIPackage(BaseOptions):
 
 		return options
 
-	def ReadModules(self) -> APIModule:
+	def ReadModules(self) -> ReferenceModule:
 		"""
 		Search the package's directory for modules, without importing them.
 
@@ -450,7 +455,7 @@ class APIPackage(BaseOptions):
 			unused.difference_update(matching)
 			return len(matching) > 0
 
-		def readPackage(package: APIModule, directory: Path) -> None:
+		def readPackage(package: ReferenceModule, directory: Path) -> None:
 			"""
 			Nested function for recursion.
 
@@ -464,27 +469,29 @@ class APIPackage(BaseOptions):
 
 				matches(self._modules, moduleName)
 				file =   directory / name / "__init__.py" if isPackage else directory / f"{name}.py"
-				module = APIModule(moduleName, file if file.exists() else None, self.OptionsOf(moduleName), parent=package)
+				module = ReferenceModule(
+					moduleName, file if file.exists() else None, self.OptionsOf(moduleName), parent=package
+				)
 				if isPackage:
 					readPackage(module, directory / name)
 
 		matches(self._modules, self._name)
 		file = self._directory / "__init__.py"
-		root = APIModule(self._name, file if file.exists() else None, self.OptionsOf(self._name))
+		root = ReferenceModule(self._name, file if file.exists() else None, self.OptionsOf(self._name))
 		readPackage(root, self._directory)
 
 		for pattern in (*self._exclude, *self._modules):
 			if pattern in unused:
 				getLogger(__name__).warning(
 					f"conf.py: {PACKAGES_CONFIG}:[{self._name}]: Pattern '{pattern}' matches no module.",
-					type="pyTooling", subtype="api_pages"
+					type="pyTooling", subtype="class_reference"
 				)
 
 		return root
 
 
 @export
-class APIModule(metaclass=ExtendedType, slots=True):
+class ReferenceModule(metaclass=ExtendedType, slots=True):
 	"""
 	A module or package with a page.
 	"""
@@ -492,11 +499,11 @@ class APIModule(metaclass=ExtendedType, slots=True):
 	_name:    str                  #: Full name of the module.
 	_file:    Nullable[Path]       #: The module's source file, or ``None`` for a namespace package or a binary module.
 	_options: ModuleOptions        #: How the module's page is written.
-	_modules: list[APIModule]      #: The modules and subpackages of a package, in the order of their names.
-	_parent:  Nullable[APIModule]  #: The package holding the module, or ``None`` for the topmost one.
+	_modules: list[ReferenceModule]      #: The modules and subpackages of a package, in the order of their names.
+	_parent:  Nullable[ReferenceModule]  #: The package holding the module, or ``None`` for the topmost one.
 
 	def __init__(
-		self, name: str, file: Nullable[Path], options: ModuleOptions, *, parent: Nullable[APIModule] = None
+		self, name: str, file: Nullable[Path], options: ModuleOptions, *, parent: Nullable[ReferenceModule] = None
 	) -> None:
 		"""
 		Initializes a module, and adds it to its package.

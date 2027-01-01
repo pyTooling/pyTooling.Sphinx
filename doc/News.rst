@@ -27,8 +27,9 @@ Version 1.x (2026)
      marks them by CSS classes like ``pytooling-sticky-top``. Such a drawing moves up to its edges, like a table
      (:ref:`DIR/ZoomBox/StickyGroups`).
    * A page per Python module, describing its public variables, functions, exceptions and classes.
-     ``pyTooling_APIPages_Packages`` in :file:`conf.py` names the packages and sets options for a package, for some of
-     its modules, and per kind of member (:ref:`PAGES/Python`).
+     ``pyTooling_ClassReference_Packages`` in :file:`conf.py` names the packages and sets options for a package, for
+     some of its modules, and per kind of member (:ref:`PAGES/Python`). ``pyTooling_ClassReference_Template`` replaces
+     the template writing the pages.
    * Class :class:`~pyTooling.Sphinx.Pages.SourcePages`: generated pages, which Sphinx reads like documents - in
      parallel, and only if the described source file changed.
 

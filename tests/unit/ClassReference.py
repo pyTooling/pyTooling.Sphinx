@@ -27,25 +27,27 @@
 #                                                                                                                      #
 # SPDX-License-Identifier: Apache-2.0                                                                                  #
 """
-Unit tests for :mod:`pyTooling.Sphinx.APIPages` and :mod:`pyTooling.Sphinx.APIModel`: a page per Python module.
+Unit tests for :mod:`pyTooling.Sphinx.ClassReference` and :mod:`pyTooling.Sphinx.ReferenceModel`: a page per Python
+module.
 
 Each testcase writes a small package beside a Sphinx project.
 """
-from os                        import utime
-from pathlib                   import Path
-from re                        import findall
-from sys                       import modules, path as sys_path, platform
-from textwrap                  import dedent
-from typing                    import Any
-from uuid                      import uuid4
+from os                              import utime
+from pathlib                         import Path
+from re                              import findall
+from sys                             import modules, path as sys_path, platform
+from textwrap                        import dedent
+from typing                          import Any
+from uuid                            import uuid4
 
-from sphinx.errors             import ExtensionError
+from sphinx.errors                   import ExtensionError
 
-from pyTooling.Testing         import testsuite, testcase
+from pyTooling.Testing               import testsuite, testcase
 
-from pyTooling.Sphinx.APIModel import APIPackage, APIPagesError
+from pyTooling.Sphinx.ClassReference import ClassReferencePages
+from pyTooling.Sphinx.ReferenceModel import ReferencePackage, ClassReferenceError
 
-from tests.unit.Extension      import Project
+from tests.unit.Extension            import Project
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -59,6 +61,9 @@ CONF = dedent("""\
 	pyTooling_ReplaceInheritanceDiagram = True
 	""")
 """Extension of the project beside pyTooling.Sphinx, and inheritance diagrams drawn without Graphviz."""
+
+ALL_MEMBERS = {"private": True, "special": True, "inherited": True, "inheritance": True}
+"""Options describing each member of a class."""
 
 SHAPES = dedent('''\
 	"""Shapes of a drawing."""
@@ -159,7 +164,7 @@ class Package(Project):
 		packages = {self._name: {"directory": f"../{self._name}", "pages": "api"} | options}
 		index =    f"Index\n#####\n\n.. toctree::\n\n   api/{self._name}\n"
 		self._build(
-			index, conf=f"{conf}pyTooling_APIPages_Packages = {packages!r}\n", parallel=parallel,
+			index, conf=f"{conf}pyTooling_ClassReference_Packages = {packages!r}\n", parallel=parallel,
 			freshEnvironment=freshEnvironment
 		)
 
@@ -186,14 +191,14 @@ class Package(Project):
 class Options(Package):
 	"""The dictionary of a package is checked, and a module's options are taken from the package and its patterns."""
 
-	def _parse(self, **values: Any) -> APIPackage:
+	def _parse(self, **values: Any) -> ReferencePackage:
 		"""
 		Read the options of the package.
 
 		:param values: The options.
 		:returns:      The package.
 		"""
-		return APIPackage.Parse("conf.py: X", self._name, {"directory": self._name} | values, self._path)
+		return ReferencePackage.Parse("conf.py: X", self._name, {"directory": self._name} | values, self._path)
 
 	@testcase("Wrong options")
 	def Wrong(self) -> None:
@@ -220,7 +225,7 @@ class Options(Package):
 			)
 		):
 			with self.subTest(message=message):
-				with self.assertRaises(APIPagesError) as context:
+				with self.assertRaises(ClassReferenceError) as context:
 					self._parse(**values)
 
 				self.assertEqual(message, str(context.exception))
@@ -233,10 +238,28 @@ class Options(Package):
 
 		Reads options without a directory.
 		"""
-		with self.assertRaises(APIPagesError) as context:
-			APIPackage.Parse("conf.py: X", self._name, {}, self._path)
+		with self.assertRaises(ClassReferenceError) as context:
+			ReferencePackage.Parse("conf.py: X", self._name, {}, self._path)
 
 		self.assertEqual("conf.py: X.directory: Configuration is missing.", str(context.exception))
+
+	@testcase("Default options")
+	def Default(self) -> None:
+		"""
+		As in autodoc, the public members of classes and exceptions are described.
+
+		Reads a package without options, and checks the options of its module.
+		"""
+		options = self._parse().OptionsOf(f"{self._name}.a")
+
+		self.assertTrue(options._variableValue)
+		for classOptions in (options._classes, options._exceptions):
+			self.assertListEqual(
+				[":members:", ":exclude-members: __weakref__, __init_subclass__, __class_getitem__"],
+				classOptions.DirectiveOptions()
+			)
+			self.assertTupleEqual((), classOptions._skip)
+			self.assertFalse(classOptions._inheritance)
 
 	@testcase("Inherited options")
 	def Inherited(self) -> None:
@@ -247,7 +270,8 @@ class Options(Package):
 		"""
 		package = self._parse(
 			title="Title",
-			classes={"private": False, "exclude": ["x"]},
+			classes={"special": True, "inherited": True, "exclude": ["x"]},
+			exceptions={"private": True},
 			modules={
 				f"{self._name}.a*": {"classes": {"inherited": False}, "title": "A"},
 				f"{self._name}.ab": {"classes": {"private": True}}
@@ -283,7 +307,8 @@ class Options(Package):
 			self._buildPackage(conf="")
 
 		self.assertEqual(
-			"conf.py: pyTooling_APIPages_Packages: Extension 'sphinx.ext.autodoc' is not loaded.", str(context.exception)
+			"conf.py: pyTooling_ClassReference_Packages: Extension 'sphinx.ext.autodoc' is not loaded.",
+			str(context.exception)
 		)
 
 		self._buildPackage()
@@ -323,7 +348,7 @@ class Pages(Package):
 		Builds the page of a module with every kind, and checks the described names and the summaries.
 		"""
 		self._write("shapes.py", SHAPES)
-		self._buildPackage(classes={"skip": ["builtins"]})
+		self._buildPackage(classes=ALL_MEMBERS | {"skip": ["builtins"]}, exceptions=ALL_MEMBERS | {"members": False})
 
 		self.assertListEqual([], self._warningLines())
 		self.assertListEqual(
@@ -338,6 +363,26 @@ class Pages(Package):
 		self.assertNotIn(" at 0x", page)
 		self.assertEqual(2, page.count('data-save="Inheritance diagram of'))
 
+	@testcase("Members described by default")
+	def Default(self) -> None:
+		"""
+		Without options, the public members of classes and exceptions are described, and no diagram is drawn.
+
+		Builds the page of a module with every kind, and checks the described names.
+		"""
+		self._write("shapes.py", SHAPES)
+		self._buildPackage()
+
+		self.assertListEqual([], self._warningLines())
+		self.assertListEqual(
+			[
+				"DEFAULT_SIZE", "HANDLERS", "ShapeType", "Numbers", "area", "ShapeError", "ShapeError.Explain", "WrongShape",
+				"Shape", "Shape.Move", "Figure"
+			],
+			self._objects("shapes")
+		)
+		self.assertNotIn("Inheritance diagram of", self._page("shapes"))
+
 	@testcase("Options of a module")
 	def ModuleOptions(self) -> None:
 		"""
@@ -348,11 +393,12 @@ class Pages(Package):
 		self._write("shapes.py", SHAPES)
 		self._write("plain.py", SHAPES)
 		self._buildPackage(
-			classes={"inherited": False},
+			classes=ALL_MEMBERS | {"inherited": False},
+			exceptions={"members": False},
 			modules={
 				"*.plain": {
 					"classes":    {"private": False, "inheritance": False},
-					"exceptions": {"members": True, "inherited": False, "inheritance": False},
+					"exceptions": {"members": True},
 					"variables":  {"value": False}
 				}
 			}
@@ -391,12 +437,12 @@ class Pages(Package):
 
 		self.assertListEqual(
 			[
-				f"WARNING: conf.py: pyTooling_APIPages_Packages:[{self._name}]: Pattern '*.unknown' matches no module. "
-				"[pyTooling.api_pages]",
+				f"WARNING: conf.py: pyTooling_ClassReference_Packages:[{self._name}]: Pattern '*.unknown' matches no module. "
+				"[pyTooling.class_reference]",
 				f"{self._name}/broken.py: WARNING: Module '{self._name}.broken' can't be imported. RuntimeError: Doesn't work. "
-				"[pyTooling.api_pages]",
+				"[pyTooling.class_reference]",
 				f"{self._name}/missing.py: WARNING: Module '{self._name}.missing' lists 'Name' as public, but doesn't have it. "
-				"[pyTooling.api_pages]"
+				"[pyTooling.class_reference]"
 			],
 			self._warningLines()
 		)
@@ -416,6 +462,144 @@ class Pages(Package):
 
 		self.assertEqual(1, len(lines := self._warningLines()))
 		self.assertRegex(lines[0], rf"Module '{self._name}' was imported from '.*', not from '.*copy.*'\.")
+
+@testsuite("Templates of a project")
+class Templates(Package):
+	"""A project replaces the template, or blocks of it."""
+
+	#: Code appended to :file:`conf.py`: the project has a template of its own.
+	_CONF = CONF + dedent("""\
+		pyTooling_ClassReference_Template = "Module.rst"
+		exclude_patterns =                  ["Module.rst"]
+	""")
+
+	def _writeTemplate(self, text: str) -> None:
+		"""
+		Write the template of the project.
+
+		:param text: The template.
+		"""
+		self._path.joinpath("src").mkdir(exist_ok=True)
+		self._path.joinpath("src", "Module.rst").write_text(text, encoding="utf-8")
+
+	@testcase("Replaced blocks")
+	def Extend(self) -> None:
+		"""
+		A template extending the one of this package replaces blocks, and a changed template changes the pages.
+
+		Builds the page of a module with two versions of a template, the second time without a fresh environment.
+		"""
+		template = dedent("""\
+			{% extends "pyTooling.Sphinx/ClassReference.rst" %}
+			{% block overview %}
+			First version of {{ name }}.
+
+			{% endblock %}
+		""")
+		self._write("shapes.py", SHAPES)
+		self._writeTemplate(template)
+		self._buildPackage(self._CONF)
+
+		self.assertListEqual([], self._warningLines())
+		page = self._page("shapes")
+		self.assertIn(f"First version of {self._name}.shapes.", page)
+		self.assertNotIn("<strong>Functions</strong></p>\n<ul", page)
+		self.assertIn("Shape.Move", self._objects("shapes"))
+
+		self._writeTemplate(template.replace("First", "Second"))
+		self._buildPackage(self._CONF, freshEnvironment=False)
+
+		self.assertIn(f"Second version of {self._name}.shapes.", self._page("shapes"))
+
+	@testcase("Whole page")
+	def Replace(self) -> None:
+		"""
+		A template writes the whole page by its variables.
+
+		Writes the page of a module with a template using each variable.
+		"""
+		self._write("shapes.py", SHAPES)
+		self._writeTemplate(dedent("""\
+			{{ title }}
+			{{ "#" * title|length }}
+
+			{{ isImported }} {{ modules|length }} modules
+
+			{% if modules %}
+			.. toctree::
+
+			{% for document in modules %}
+			   /{{ document }}
+			{% endfor %}
+
+			{% endif %}
+			{% for entry in variables %}
+			{{ entry.Name }} is {{ entry.Value }}
+
+			{% endfor %}
+			{% for entry in functions + exceptions + classes %}
+			{{ entry.Name }}: {{ entry.Summary }}
+
+			{% endfor %}
+			{% for entry in classes %}
+			{{ entry.Options|length }} options, diagram: {{ entry.HasDiagram }}
+
+			{% endfor %}
+		"""))
+		self._buildPackage(self._CONF)
+
+		self.assertListEqual([], self._warningLines())
+		page = self._page("shapes")
+		for text in (
+			"True 0 modules", "DEFAULT_SIZE is 10", "Numbers is None", "area: Compute the area of a shape.",
+			"ShapeError: Raised for a wrong shape.", "2 options, diagram: False"
+		):
+			with self.subTest(text=text):
+				self.assertIn(text, page)
+
+	@testcase("Wrong templates")
+	def Wrong(self) -> None:
+		"""
+		A missing template, a syntax error and a missing parent stop the build before reading.
+
+		Loads three wrong templates, and compares the messages.
+		"""
+		with self.assertRaises(ClassReferenceError) as context:
+			ClassReferencePages.LoadTemplate(self._path, "Missing.rst")
+
+		self.assertEqual(
+			"conf.py: pyTooling_ClassReference_Template: Template 'Missing.rst' doesn't exist.", str(context.exception)
+		)
+
+		for text, note in (
+			("{% block a %}",            "TemplateSyntaxError: "),
+			('{% extends "None.rst" %}', "TemplateNotFound: None.rst")
+		):
+			with self.subTest(text=text):
+				self._writeTemplate(text)
+				with self.assertRaises(ClassReferenceError) as context:
+					ClassReferencePages.LoadTemplate(self._path / "src", "Module.rst")
+
+				self.assertEqual(
+					"conf.py: pyTooling_ClassReference_Template: Template 'Module.rst' can't be loaded.", str(context.exception)
+				)
+				self.assertIn(note, context.exception.__notes__[0])
+
+	@testcase("Unknown variable")
+	def UnknownVariable(self) -> None:
+		"""
+		A variable the page doesn't have is an error.
+
+		Builds the pages with a template using an unknown variable.
+		"""
+		self._writeTemplate("{{ unknown }}\n")
+		with self.assertRaises(ClassReferenceError) as context:
+			self._buildPackage(self._CONF)
+
+		self.assertEqual(
+			f"Page of module '{self._name}' can't be written by template 'Module.rst'.", str(context.exception)
+		)
+		self.assertListEqual(["UndefinedError: 'unknown' is undefined"], context.exception.__notes__)
 
 
 @testsuite("Reading the pages")
@@ -446,7 +630,7 @@ class Reading(Package):
 		"""
 		log = self._path / "read.log"
 		log.write_text("", encoding="utf-8")
-		self._buildPackage(self._CONF, parallel, freshEnvironment, classes={"skip": ["builtins"]})
+		self._buildPackage(self._CONF, parallel, freshEnvironment, classes={"inherited": True, "skip": ["builtins"]})
 		self.assertListEqual([], self._warningLines())
 
 		prefix =   f"api/{self._name}."
