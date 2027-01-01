@@ -64,6 +64,7 @@ short form shows its long form in a box on hover.
 from typing                  import Any, ClassVar, Iterable, Iterator, Literal, NamedTuple, Optional as Nullable
 
 from docutils                import nodes
+from docutils.parsers.rst    import directives
 from sphinx.addnodes         import pending_xref
 from sphinx.builders         import Builder
 from sphinx.domains          import Domain, ObjType
@@ -74,7 +75,7 @@ from sphinx.util.nodes       import make_id, make_refnode
 
 from pyTooling.Decorators    import export, readonly
 from pyTooling.Documentation import splitDocString
-from pyTooling.Sphinx        import BaseDirective, SphinxExtensionError, strip, stripAndNormalize
+from pyTooling.Sphinx        import BaseDirective, SphinxExtensionError, strip
 from pyTooling.Sphinx.Node   import Abbreviation
 
 
@@ -341,7 +342,7 @@ class Abbreviations(BaseDirective):
 	#: Mapping of option names to validator functions.
 	option_spec: dict[str, Any] = {  # type: ignore[misc]
 		"class":   strip,
-		"ordered": stripAndNormalize,
+		"ordered": directives.unchanged,
 	}
 
 	def run(self) -> list[nodes.Node]:

@@ -1272,15 +1272,19 @@ class AbbreviationRendering(Project):
 		"""
 		The list is shown in alphabetical order, ignoring case, unless ':ordered:' is 'no'.
 
-		Builds a list written as 'HDL', 'fsm', 'ASIC' with the default and with ':ordered: no', and checks the order of the
-		terms on the page.
+		Builds a list written as 'HDL', 'fsm', 'ASIC' with the default, with ':ordered: no', and with ':ordered:' without a
+		value, and checks the order of the terms on the page.
 		"""
 		unordered = (
 			"   HDL\n      :long: hardware description language\n\n"
 			"   fsm\n      :long: finite-state machine\n\n"
 			"   ASIC\n      :long: application-specific integrated circuit\n"
 		)
-		for option, order in (("", ("ASIC", "fsm", "HDL")), ("   :ordered: no\n", ("HDL", "fsm", "ASIC"))):
+		for option, order in (
+			("",                 ("ASIC", "fsm", "HDL")),
+			("   :ordered: no\n", ("HDL", "fsm", "ASIC")),
+			("   :ordered:\n",    ("ASIC", "fsm", "HDL"))
+		):
 			with self.subTest(option=option):
 				self._build(f"Index\n#####\n\n.. abbreviations::\n{option}\n{unordered}\n:acs:`fsm`\n")
 
@@ -1306,6 +1310,24 @@ class AbbreviationRendering(Project):
 			],
 			self._warningLines()
 		)
+
+	@testcase("Option without a value")
+	def OptionWithoutValue(self) -> None:
+		"""
+		An option needing a value is reported at the directive's line, if it has none, and the build continues.
+
+		Builds a list with ':class:' and a report with ':reportid:', both without a value, and checks the messages.
+		"""
+		self._build(
+			"Index\n#####\n\n.. abbreviations::\n   :class:\n\n   FSM\n      :long: m\n\n"
+			".. report:doc-coverage::\n   :reportid:\n"
+		)
+
+		errors = [line for line in self._warningLines() if "ERROR" in line]
+		self.assertEqual(2, len(errors))
+		self.assertTrue(errors[0].startswith('src/index.rst:4: ERROR: Error in "abbreviations" directive:'))
+		self.assertTrue(errors[1].startswith('src/index.rst:10: ERROR: Error in "report:doc-coverage" directive:'))
+		self.assertEqual(2, self._warnings.getvalue().count("Option has no value."))
 
 	@testcase("Unknown abbreviation")
 	def Unknown(self) -> None:

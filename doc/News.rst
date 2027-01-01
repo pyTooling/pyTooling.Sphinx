@@ -46,6 +46,13 @@ Version 1.x (2026)
      parallel.
    * A documentation with pages of a report was built very slowly or stopped, if Sphinx reads documents in parallel:
      the environment was copied for each written page.
+   * An option without a value stopped the build, e.g. ``:class:`` of :rst:dir:`abbreviations`. It's reported as an
+     error on the page; ``:ordered:`` and ``:simplified-versions:`` without a value mean ``yes``.
+   * :rst:dir:`class-tree` stopped the build, if a class of the tree is a meta-class.
+   * ``report:doc-coverage`` and its legend stopped the build, if ``:reportid:`` names no configured package.
+   * ``fail_below`` of a coverage report accepted values up to 10000. Values above 100 are reported.
+   * In :rst:dir:`jsonschema-graph`, a property, which can also be ``null``, showed ``object`` instead of ``map`` or
+     ``oneOf``, and ``array`` instead of ``tuple``.
    * The copy button of a session left out the second line of a command, whose first line ends with a backslash
      (:ref:`STYLE/CopyButtons`).
 

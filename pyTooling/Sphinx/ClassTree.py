@@ -312,7 +312,7 @@ class ClassTree(Tree):
 			if remaining == 0:
 				return
 
-			for subclass in item.__subclasses__():
+			for subclass in type.__subclasses__(item):
 				bases = cls._BaseClasses(subclass)
 				if subclass.__module__ not in moduleNames or subclass in excluded or len(bases) == 0 or bases[0] is not item:
 					continue

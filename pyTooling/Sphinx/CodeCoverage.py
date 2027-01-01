@@ -461,7 +461,7 @@ class CodeCoverageBase(BaseDirective):
 					f"{configurationName}.fail_below: '{packageConfiguration['fail_below']}' is not an integer in range 0..100."
 				) from ex
 
-			if not (0.0 <= failBelow <= 100.0):
+			if not (0.0 <= failBelow <= 1.0):
 				raise ReportExtensionError(f"{configurationName}.fail_below: Is out of range 0..100.")
 
 			try:

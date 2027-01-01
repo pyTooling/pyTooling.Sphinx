@@ -173,6 +173,19 @@ class Lines(Testcase):
 
 		self.assertListEqual([f"- {role(GrandChild)} | + {role(Mixin)}"], lines)
 
+	@testcase("Meta-class")
+	def MetaClass(self) -> None:
+		"""A meta-class is drawn with the meta-classes derived from it."""
+		class Meta(type):
+			"""A meta-class."""
+
+		class DerivedMeta(Meta):
+			"""A derived meta-class."""
+
+		lines = ClassTree._Lines(Meta, Meta, [], None, {MODULE}, set(), False)
+
+		self.assertListEqual([f"- {role(Meta)}", f"  - {role(DerivedMeta)}"], lines)
+
 	@testcase("Further roots")
 	def Roots(self) -> None:
 		"""A further root is a tree of its own, with its derived classes."""
