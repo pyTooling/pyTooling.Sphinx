@@ -4,7 +4,7 @@
 /* Script of pyTooling.Sphinx: the button saving a drawing as SVG or PNG image, or copying it into the clipboard.
 
    A drawing is a '<div class="pytooling-drawing">' holding an inline SVG image or a PNG image. If it has the attribute
-   'data-save', which is the name of the file without its suffix, this script adds a button beside the image. A click
+   'data-save', which is the name of the file without its suffix, this script adds a button to the image. A click
    opens a menu with the formats: an SVG image is saved as SVG or PNG image, a PNG image as it is. The last entry copies
    the PNG image into the clipboard. The images are created in the browser.
 
@@ -25,6 +25,12 @@
 
   /* The space between the button and its menu, and between the menu and the window's edges, in pixels. */
   const MENU_MARGIN = 3;
+
+  /* The distance of the button from the upper and right edge of the image in pixels: a drawing has an empty edge, and
+     the button is inside of what is drawn. And the smallest image it's shown on: a smaller one has it beside. */
+  const BUTTON_MARGIN =  17;
+  const MINIMUM_WIDTH =  120;
+  const MINIMUM_HEIGHT = 60;
 
   /* How long a button shows a copied image, and a failure, and how long the browser has time to read a download, in
      milliseconds. */
@@ -210,7 +216,7 @@
         this.addListeners();
       }
 
-      /* The button is beside the image, also if the image gets another place, e.g. in a tab, which is opened later. */
+      /* The button stays at the image, also if the image gets another place, e.g. in a tab, which is opened later. */
       drawing.prepend(this.element);
       new ResizeObserver(() => this.place()).observe(drawing);
     }
@@ -243,14 +249,21 @@
       window.addEventListener("resize", () => this.toggle(false));
     }
 
-    /* Beside the image, or above its right edge, if the page has no room beside it. */
+    /* In the upper right corner of the image, as it's only shown, while the mouse is above the image. A touch screen
+       shows it always, so there it's beside the image, or above its right edge, if the page has no room beside it. */
     place() {
       if (this.element.parentElement !== this.drawing) {
         return;  /* It's in a zoom box. */
       }
 
-      const right = this.image.getBoundingClientRect().right + this.button.offsetWidth + MENU_MARGIN;
-      const free =  this.drawing.getBoundingClientRect().right - right;
+      const {right, width, height} = this.image.getBoundingClientRect();
+      const isInside =
+        !window.matchMedia("(hover: none)").matches && width >= MINIMUM_WIDTH && height >= MINIMUM_HEIGHT;
+      this.element.classList.toggle("is-inside", isInside);
+      this.element.style.setProperty("--pyTooling-save-margin", `${BUTTON_MARGIN}px`);
+
+      const edge = isInside ? right - BUTTON_MARGIN : right + this.button.offsetWidth + MENU_MARGIN;
+      const free = this.drawing.getBoundingClientRect().right - edge;
       this.element.style.paddingRight = `${Math.max(0, free)}px`;
     }
 
