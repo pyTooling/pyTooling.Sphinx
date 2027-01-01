@@ -80,12 +80,12 @@ class Registration(Testcase):
 	@testcase("Priorities")
 	def Priorities(self) -> None:
 		"""
-		Links written with their URI are marked before Sphinx resolves the references (priority 10), the others after;
-		the sizes are written after all are marked.
+		Links written with their URI are marked before the references are resolved (priority 5 and 10), the others
+		after; the sizes are written after all are marked.
 
 		Checks the post-transforms' priorities and output formats.
 		"""
-		self.assertLess(MarkExternalLinks.default_priority, 10)
+		self.assertLess(MarkExternalLinks.default_priority, 5)
 		self.assertGreater(MarkIntersphinxLinks.default_priority, 10)
 		self.assertGreater(AddDownloadSizes.default_priority, MarkIntersphinxLinks.default_priority)
 		self.assertEqual(("html", ), MarkExternalLinks.formats)
@@ -425,6 +425,31 @@ class Rendering(Project):
 			'<a class="pytooling-intersphinx-link pytooling-link-icon-external reference external" '
 			'href="../local/api.html#Local.Thing"', html
 		)
+
+	@testcase("Links in a class reference")
+	def ClassReference(self) -> None:
+		"""
+		With 'all', an intersphinx link in the description of a Python object isn't marked, a link with its URI is.
+
+		Builds a document describing a class, whose content and a parameter's type have links, and a description of another
+		domain. Checks the classes of the links.
+		"""
+		self._document += (
+			"\n.. py:class:: Described\n\n"
+			"   See :py:class:`In class <Other.Thing>` and `Sphinx inside <https://www.sphinx-doc.org/inside>`__.\n\n"
+			"   :param thing: A thing.\n   :type thing:  Other.Thing\n"
+			"\n.. rst:directive:: described\n\n   See :py:class:`In directive <Other.Thing>`.\n"
+		)
+		self._buildLinks(pyTooling_ExternalLink_Icons="all")
+
+		self.assertEqual([], self._warningLines())
+		html =    self._html("index")
+		inClass = html[html.index('id="Described"'):html.index('id="directive-described"')]
+		link =    '<a class="reference external" href="https://docs.python.org/3/api.html#Other.Thing"'
+		self.assertEqual(2, inClass.count(link))
+		self.assertNotIn("pytooling-intersphinx-link", inClass)
+		self.assertIn("pytooling-external-link pytooling-link-icon-sphinx", inClass)
+		self.assertIn("pytooling-intersphinx-link", html[html.index('id="directive-described"'):])
 
 	@testcase("Same tab")
 	def SameTab(self) -> None:

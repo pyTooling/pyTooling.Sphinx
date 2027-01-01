@@ -39,6 +39,7 @@ from sys                             import modules, path as sys_path, platform
 from textwrap                        import dedent
 from typing                          import Any
 from uuid                            import uuid4
+from zlib                            import compress
 
 from sphinx.errors                   import ExtensionError
 
@@ -738,3 +739,34 @@ class Reading(Package):
 
 		self.assertListEqual(["other", "shapes"], self._read(parallel=2, freshEnvironment=True))
 		self.assertListEqual(pages, [self._page(), self._page("shapes"), self._page("other")])
+
+
+@testsuite("External links")
+class ExternalLinks(Package):
+	"""The links of a class reference to other projects' documentations."""
+
+	@testcase("No icons")
+	def NoIcons(self) -> None:
+		"""
+		On the page of a module, a link to another project's documentation has no icon; on any other page, it has one.
+
+		Builds the pages of a package, whose module's doc-string has such a link, and an index having the same link.
+		"""
+		inventory = self._path / "Other.inv"
+		inventory.write_bytes(
+			b"# Sphinx inventory version 2\n# Project: Other\n# Version: 1.0\n"
+			b"# The remainder of this file is compressed using zlib.\n" + compress(b"Other.Thing py:class 1 api.html#$ -\n")
+		)
+		self._write("Module.py", '"""See :class:`Other.Thing`."""\n')
+		self._build(
+			f"Index\n#####\n\nSee :py:class:`Other.Thing`.\n\n.. toctree::\n\n   api/{self._name}\n",
+			conf=(
+				f"{CONF}extensions.append('sphinx.ext.intersphinx')\npyTooling_ExternalLink_Icons = 'all'\n"
+				f"intersphinx_mapping = {{'other': ('https://docs.python.org/3/', {str(inventory)!r})}}\n"
+				f"pyTooling_ClassReference_Packages = {{{self._name!r}: {{'directory': '../{self._name}', 'pages': 'api'}}}}\n"
+			)
+		)
+
+		self.assertIn('href="https://docs.python.org/3/api.html#Other.Thing"', self._page("Module"))
+		self.assertNotIn("pytooling-intersphinx-link", self._page("Module"))
+		self.assertIn("pytooling-intersphinx-link", self._html("index"))
