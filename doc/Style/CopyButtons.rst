@@ -77,6 +77,5 @@ Source: :gh:`sphinx-copybutton <executablebooks/sphinx-copybutton>`, on PyPI as 
 * The labels are translated into six further languages.
 * The prompts are configurable, e.g. as a regular expression. So a session is recognized in a block of any language, not
   only in ``console`` and ``pycon``.
-* If it's configured, a command of a session is copied with its further lines, which have no prompt: after a ``\`` at
-  the end of a line, and in a here document.
+* If it's configured, a here document in a session is copied, too.
 * A CSS selector chooses the blocks, which get a button.
