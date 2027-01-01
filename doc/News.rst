@@ -38,7 +38,7 @@ Version 1.x (2026)
    .. rubric:: Changes
 
    * The button saving a drawing is on the drawing, in its upper right corner, and only shown, while the mouse is above
-     the drawing. Before, it was beside the drawing.
+     the drawing. Before, it was beside the drawing. There it still is, if it would hide a text.
    * In a zoom box without a table, the buttons and the help say *Fit the width* and *Fit the height* instead of *Fit
      all columns* and *Fit all rows*.
    * With ``pyTooling_ExternalLink_Icons = "all"``, the links of a Python class reference to other documentations get no

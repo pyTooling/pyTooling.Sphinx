@@ -8,7 +8,7 @@ Saving Drawings
    .. grid-item::
       :columns: 6
 
-      A reader saves a drawing by the button in its upper right corner, an arrow down to a line. It opens a menu with
+      A reader saves a drawing by the button at its upper right corner, an arrow down to a line. It opens a menu with
       the formats:
 
       * ``SVG`` |rarr| the vector graphic, e.g. for a program to edit it.
@@ -16,9 +16,9 @@ Saving Drawings
       * ``Copy PNG`` |rarr| the same image in the clipboard, to paste it e.g. into a chat or an email. The button shows
         a check mark, when the image was copied.
 
-      The button is shown, while the mouse is above the drawing. On a touch screen, and for a very small drawing, it's
-      beside the drawing. In a :ref:`zoom box <DIR/ZoomBox>`, it's one of the box' buttons, and saves the whole drawing,
-      not only the visible part.
+      The button is shown, while the mouse is above the drawing. It's beside the drawing, if it would hide a text, if
+      the drawing is very small, and on a touch screen. In a :ref:`zoom box <DIR/ZoomBox>`, it's one of the box'
+      buttons, and saves the whole drawing, not only the visible part.
 
    .. grid-item::
       :columns: 6

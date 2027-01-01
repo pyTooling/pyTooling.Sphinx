@@ -32,6 +32,9 @@
   const MINIMUM_WIDTH =  120;
   const MINIMUM_HEIGHT = 60;
 
+  /* A text naming the kind of a box, e.g. '«class»'. */
+  const STEREOTYPE = /^\s*«.*»\s*$/;
+
   /* How long a button shows a copied image, and a failure, and how long the browser has time to read a download, in
      milliseconds. */
   const COPIED_DURATION =   2000;
@@ -249,22 +252,48 @@
       window.addEventListener("resize", () => this.toggle(false));
     }
 
-    /* In the upper right corner of the image, as it's only shown, while the mouse is above the image. A touch screen
-       shows it always, so there it's beside the image, or above its right edge, if the page has no room beside it. */
+    /* In the upper right corner of the image, if it doesn't hide a text there. It's only shown, while the mouse is
+       above the image. Else, it's beside the image, or above its right edge, if the page has no room beside it: for
+       a small image, a PNG image, whose texts aren't known, and on a touch screen, which shows the button always. */
     place() {
       if (this.element.parentElement !== this.drawing) {
         return;  /* It's in a zoom box. */
       }
 
-      const {right, width, height} = this.image.getBoundingClientRect();
+      const {right, top, width, height} = this.image.getBoundingClientRect();
       const isInside =
-        !window.matchMedia("(hover: none)").matches && width >= MINIMUM_WIDTH && height >= MINIMUM_HEIGHT;
+        !window.matchMedia("(hover: none)").matches && width >= MINIMUM_WIDTH && height >= MINIMUM_HEIGHT
+        && this.isCornerFree(right - BUTTON_MARGIN, top + BUTTON_MARGIN);
       this.element.classList.toggle("is-inside", isInside);
       this.element.style.setProperty("--pyTooling-save-margin", `${BUTTON_MARGIN}px`);
 
       const edge = isInside ? right - BUTTON_MARGIN : right + this.button.offsetWidth + MENU_MARGIN;
       const free = this.drawing.getBoundingClientRect().right - edge;
       this.element.style.paddingRight = `${Math.max(0, free)}px`;
+    }
+
+    /* The button, whose upper right corner is at the position, covers no text. In a large box, e.g. of a class with its
+       members, it may cover a stereotype like '«class»', as the drawing is understood without it. */
+    isCornerFree(right, top) {
+      if (this.image.localName !== "svg") {
+        return false;
+      }
+
+      const left =   right - this.button.offsetWidth;
+      const bottom = top + this.button.offsetHeight;
+      const covered = [...this.image.querySelectorAll("text")].filter((text) => {
+        const area = text.getBoundingClientRect();
+        return area.right > left && area.left < right && area.bottom > top && area.top < bottom;
+      });
+      if (covered.length === 0) {
+        return true;
+      }
+
+      return covered.every((text) => STEREOTYPE.test(text.textContent))
+        && [...this.image.querySelectorAll("rect, path")].some((box) => {
+          const area = box.getBoundingClientRect();
+          return area.left <= left && area.right >= right && area.top <= top && area.bottom >= bottom;
+        });
     }
 
     /* The menu is below the button, or above it, if the window has no room below it. */
