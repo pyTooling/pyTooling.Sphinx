@@ -390,6 +390,14 @@ Source: :gh:`sphinxcontrib-requirements-txt <sphinx-contrib/requirements-txt>`, 
 * It renders the lines of requirements files through a Jinja2 template. It asks no package index, so it shows neither
   licenses nor the dependencies of a dependency.
 
+.. rubric:: Standoff
+
+* Both read requirements files.
+
+.. rubric:: Advantages
+
+* The template is written by the project, so the output can have any form.
+
 
 .. _DIR/DependencyTable/Competitors/pip-licenses:
 
@@ -402,6 +410,10 @@ Source: :pypi:`pip-licenses`.
 
 * It's a command line tool, not a directive. It reports the packages **installed** in the environment it runs in, as a
   flat list, so its table is generated and committed, or included by another extension.
+
+.. rubric:: Standoff
+
+* Both show the license of each package.
 
 .. rubric:: Advantages
 

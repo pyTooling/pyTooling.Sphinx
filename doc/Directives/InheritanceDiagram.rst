@@ -339,6 +339,10 @@ Source: directive ``autoclasstree`` of :gh:`sphinxcontrib-mermaid <mgaitan/sphin
 
 * It draws the names of classes and their inheritance only, and imports the module.
 
+.. rubric:: Advantages
+
+* We found none. If one is missing, please :gh:`open an issue <pyTooling/pyTooling.Sphinx/issues>`.
+
 
 .. _DIR/InheritanceDiagram/Competitors/pyreverse:
 
@@ -351,6 +355,10 @@ Source: program ``pyreverse`` of :gh:`pylint <pylint-dev/pylint>`.
 
 * It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
   outdated.
+
+.. rubric:: Standoff
+
+* Both can draw or leave out built-in base-classes.
 
 .. rubric:: Advantages
 

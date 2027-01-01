@@ -84,9 +84,14 @@ Source: :gh:`sphinx-jsonschema <lnoor/sphinx-jsonschema>`, on PyPI as :pypi:`sph
 
 * It renders a JSON schema as tables rather than as a graph.
 
+.. rubric:: Standoff
+
+* Both read a schema from a file, when the documentation is built.
+
 .. rubric:: Advantages
 
 * It shows every property with its description.
+* A schema can be written into the document, or be read from an URL.
 
 
 .. _DIR/JSONSchemaGraph/Reference:

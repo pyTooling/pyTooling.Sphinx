@@ -483,6 +483,10 @@ Source: the HTML report of :gh:`coverage.py <coveragepy/coveragepy>`.
 
 * Its report is a website of its own, with another look, and can't be referred to by a role.
 
+.. rubric:: Standoff
+
+* Both list the files with their coverage, and show the source with its covered and missed lines.
+
 .. rubric:: Advantages
 
 * It shows, which tests ran a line, if contexts are recorded.

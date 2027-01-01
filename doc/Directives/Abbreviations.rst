@@ -257,6 +257,10 @@ Source: the role :rst:role:`abbr` and the directive :rst:dir:`glossary`, which a
 * A :rst:dir:`glossary` has no short and long forms, and no plurals. The text of a reference is the term, or written by
   hand.
 
+.. rubric:: Standoff
+
+* The long form is shown, while the mouse is above the short form.
+
 .. rubric:: Advantages
 
 * No extension is needed.
@@ -268,6 +272,14 @@ sphinx-tippy
 ============
 
 Source: :gh:`sphinx-tippy <sphinx-extensions2/sphinx-tippy>`.
+
+.. rubric:: Disadvantages
+
+* A box shows the target of a link. So an abbreviation needs an entry to link to, e.g. in a :rst:dir:`glossary`.
+
+.. rubric:: Standoff
+
+* Both show a box, while the mouse is above the text.
 
 .. rubric:: Advantages
 

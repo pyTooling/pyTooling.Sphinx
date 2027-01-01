@@ -351,6 +351,10 @@ Source: :mod:`sphinx.ext.coverage`, which is part of Sphinx.
 
 * It lists the undocumented objects in a file of its own builder, not on a page.
 
+.. rubric:: Standoff
+
+* Both find objects without documentation.
+
 .. rubric:: Advantages
 
 * No further package is needed.
@@ -367,6 +371,10 @@ Source: the programs :gh:`interrogate <econchick/interrogate>` and :gh:`docstr_c
 .. rubric:: Disadvantages
 
 * They write to the console or create a badge.
+
+.. rubric:: Standoff
+
+* Both count the objects with and without a doc-string.
 
 .. rubric:: Advantages
 

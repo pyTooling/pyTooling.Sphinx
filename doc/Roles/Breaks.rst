@@ -39,6 +39,10 @@ docutils.
 
 * A line break written with ``raw`` is written once per output format - ``html`` and ``latex``.
 
+.. rubric:: Standoff
+
+* Both are usually written as a short substitution like ``|br|``.
+
 .. rubric:: Advantages
 
 * No extension is needed.

@@ -133,6 +133,10 @@ Source: XML editors generate the documentation of an XML schema, e.g. `Oxygen XM
 
 * The pages are created outside of the Sphinx build, and have a look of their own.
 
+.. rubric:: Standoff
+
+* Both draw diagrams of the components of a schema.
+
 .. rubric:: Advantages
 
 * HTML or PDF pages list every component, with diagrams.

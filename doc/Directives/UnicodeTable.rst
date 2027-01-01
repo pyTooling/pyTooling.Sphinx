@@ -194,6 +194,10 @@ Source: :gh:`sphinxemoji <sphinx-contrib/emojicodes>`.
 
 * It has no table of icons with their Unicode names and code points.
 
+.. rubric:: Standoff
+
+* By default, the browser draws the characters with its own font.
+
 .. rubric:: Advantages
 
 * An emoji is written by its name as a substitution, e.g. ``|:package:|``, in any text.

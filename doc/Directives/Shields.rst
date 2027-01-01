@@ -279,6 +279,10 @@ Source: extension ``sphinx_toolbox.shields`` of :gh:`sphinx-toolbox <sphinx-tool
 * Every badge is a directive of its own - ``pypi-shield``, ``github-shield``, ``actions-shield`` and others - so the
   project's coordinates are repeated per badge, and the rows are laid out by hand.
 
+.. rubric:: Standoff
+
+* Both show badges of `shields.io <https://shields.io>`__, which are links to the service.
+
 .. rubric:: Advantages
 
 * Badges of services ``shields`` doesn't know, e.g. Read the Docs, Coveralls, CodeFactor and pre-commit.

@@ -88,6 +88,10 @@ Source: the directive `role
 * A role created by ``.. role::`` only sets a CSS class, so every project writes the stylesheet itself, and declares
   the role in every document or in ``rst_prolog``.
 
+.. rubric:: Standoff
+
+* A role is used the same way in a text.
+
 .. rubric:: Advantages
 
 * No extension is needed.

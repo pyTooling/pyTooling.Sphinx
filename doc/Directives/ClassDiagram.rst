@@ -352,7 +352,7 @@ Source: program ``pyreverse`` of :gh:`pylint <pylint-dev/pylint>`.
 
 .. rubric:: Advantages
 
-* It draws the classes of a whole package, and the dependencies between its modules, too.
+* It draws the classes of a whole package with their inheritance, and the dependencies between its modules, too.
 
 
 .. _DIR/ClassDiagram/Competitors/py2puml:
@@ -369,6 +369,15 @@ Source: :gh:`py2puml <lucsorel/py2puml>`.
 * It draws attributes and relations, but no methods.
 * It needs PlantUML.
 
+.. rubric:: Standoff
+
+* It draws the attributes with their types, and the references between the classes.
+
+.. rubric:: Advantages
+
+* It draws the inheritance in the same diagram.
+* The diagram is a text, which can be changed before it's drawn.
+
 
 .. _DIR/ClassDiagram/Competitors/erdantic:
 
@@ -383,6 +392,15 @@ Source: :gh:`erdantic <drivendataorg/erdantic>`.
   outdated.
 * It draws data models only, e.g. of dataclasses or pydantic.
 * It needs Graphviz.
+
+.. rubric:: Standoff
+
+* It draws the fields with their types, and the references between the classes.
+
+.. rubric:: Advantages
+
+* It knows the fields of Pydantic, attrs and msgspec.
+* It's a Python library, too. So a program can change a diagram before it's drawn.
 
 
 .. _DIR/ClassDiagram/Reference:

@@ -405,6 +405,10 @@ Source: :gh:`sphinx-test-reports <useblocks/sphinx-needs>`.
   their sums.
 * The extension needs sphinx-needs.
 
+.. rubric:: Standoff
+
+* Both read JUnit XML files.
+
 .. rubric:: Advantages
 
 * It links test results with requirements, as it's a part of sphinx-needs.
@@ -420,3 +424,11 @@ Source: :gh:`pytest-html <pytest-dev/pytest-html>`.
 .. rubric:: Disadvantages
 
 * Its report is a page of its own, with another look, and can't be referred to by a role.
+
+.. rubric:: Standoff
+
+* Both show the result and the duration of each testcase, and its captured output.
+
+.. rubric:: Advantages
+
+* A test can add pictures, links and other content to its report.

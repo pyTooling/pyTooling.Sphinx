@@ -84,6 +84,10 @@ Source: :mod:`sphinx.ext.autodoc` and :mod:`sphinx.ext.autosummary`, which are p
   one code block.
 * :mod:`~sphinx.ext.autodoc` imports the module, so an annotation is rendered as it resolves, not as it is written.
 
+.. rubric:: Standoff
+
+* Signatures are shown with their type hints.
+
 .. rubric:: Advantages
 
 * Complete API documentation of modules, classes and functions, cross-referenced, not just one class' interface.

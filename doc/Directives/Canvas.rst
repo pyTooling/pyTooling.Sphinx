@@ -276,6 +276,14 @@ Source: :mod:`sphinx.ext.graphviz`, which is part of Sphinx.
 
 * Graphviz computes the places of the nodes. So it's for graphs, not for a drawing with given coordinates.
 
+.. rubric:: Standoff
+
+* Both write SVG images for HTML, and vector graphics for LaTeX.
+
+.. rubric:: Advantages
+
+* A graph is described in the language DOT, without Python code.
+
 
 .. _DIR/Canvas/Competitors/tikz:
 
@@ -287,6 +295,10 @@ Source: :pypi:`sphinxcontrib-tikz`.
 .. rubric:: Disadvantages
 
 * It runs LaTeX and a converter for each drawing, also for HTML.
+
+.. rubric:: Standoff
+
+* LaTeX gets a TikZ picture.
 
 .. rubric:: Advantages
 
