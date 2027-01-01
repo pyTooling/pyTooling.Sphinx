@@ -404,7 +404,21 @@ class ReportIndentation(nodes.inline):
 
 	Attribute ``level`` holds the number of indentation steps, e.g. ``2`` for a testcase in a testsuite. A wrapped name
 	stays at its indentation. A format writing its base-class - an inline element - writes the name without indentation.
+
+	The name is written as it is: Sphinx doesn't replace quotes, dashes and dots by typographic ones.
 	"""
+
+	def __init__(self, rawsource: str = "", text: str = "", *children: nodes.Node, **attributes: Any) -> None:
+		"""
+		Initializes an indented name.
+
+		:param rawsource:  Optional, the source of the name. Default: ``""``.
+		:param text:       Optional, the name. Default: ``""``.
+		:param children:   Further children, like a reference.
+		:param attributes: Attributes of the node, like ``level``.
+		"""
+		super().__init__(rawsource, text, *children, **attributes)
+		self["support_smartquotes"] = False
 
 
 @export

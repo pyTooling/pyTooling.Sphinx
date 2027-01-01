@@ -382,6 +382,34 @@ class Rendering(ReportProject):
 			'style="--pyTooling-report-level: 2">\u2699\ufe0fModule</span></p></td>', html
 		)
 
+	@testcase("Names with quotes and dashes")
+	def NamesAsWritten(self) -> None:
+		"""
+		The name of a testcase is shown as it is: quotes, dashes and dots aren't replaced by typographic ones.
+
+		Builds the table of a report having testcases with parameters, and checks their names.
+		"""
+		report = self._path / "names.xml"
+		report.write_text(dedent("""\
+			<?xml version="1.0" encoding="utf-8"?>
+			<testsuites name="pytest" tests="2" failures="0" errors="0" skipped="0" time="0.1">
+			<testsuite name="pytest" errors="0" failures="0" skipped="0" tests="2" time="0.1"
+				timestamp="2027-01-01T10:00:00.000000" hostname="host">
+			<testcase classname="tests.unit.Options" name="test_Option[--verbose]" time="0.01"/>
+			<testcase classname="tests.unit.Options" name="test_Option['a'...]" time="0.01"/>
+			</testsuite>
+			</testsuites>
+			"""), encoding="utf-8")
+		self._build(
+			"Index\n#####\n\n.. report:unittest-summary::\n   :reportid: ut\n",
+			pyTooling_Unittest_Testsuites={"ut": {"xml_report": str(report)}}
+		)
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("index")
+		self.assertIn("test_Option[--verbose]</span>", html)
+		self.assertIn("test_Option['a'...]</span>", html)
+
 	@testcase("Indented names in LaTeX")
 	def IndentationLaTeX(self) -> None:
 		"""

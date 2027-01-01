@@ -34,7 +34,7 @@ Each testcase writes a small package beside a Sphinx project.
 """
 from os                              import utime
 from pathlib                         import Path
-from re                              import findall
+from re                              import findall, sub
 from sys                             import modules, path as sys_path, platform
 from textwrap                        import dedent
 from typing                          import Any
@@ -739,6 +739,104 @@ class Reading(Package):
 
 		self.assertListEqual(["other", "shapes"], self._read(parallel=2, freshEnvironment=True))
 		self.assertListEqual(pages, [self._page(), self._page("shapes"), self._page("other")])
+
+
+@testsuite("Inherited methods")
+class Inherited(Package):
+	"""Methods inherited from a class of another package."""
+
+	def setUp(self) -> None:
+		super().setUp()
+		self._other = f"other_{uuid4().hex}"
+		(self._path / f"{self._other}.py").write_text(dedent("""\
+			class OtherError(Exception):
+				\"\"\"An error.\"\"\"
+
+			def create(self) -> None:
+				\"\"\"
+				A method created by a meta-class.
+
+				:raises OtherError: If it isn't created.
+				\"\"\"
+
+			class Meta(type):
+				def __new__(cls, name, bases, members):
+					def Created(self) -> None:
+						pass
+
+					Created.__doc__ =    create.__doc__
+					Created.__module__ = members["__module__"]
+					return super().__new__(cls, name, bases, members | {"Created": Created})
+
+			class Base(metaclass=Meta):
+				def Method(self) -> None:
+					\"\"\"
+					A method.
+
+					:raises OtherError: If it fails.
+					:raises ValueError: If a value is wrong.
+					:raises Unknown:    Never.
+					\"\"\"
+
+				@property
+				def Property(self) -> int:
+					\"\"\"
+					A property.
+
+					:returns:           A number.
+					:raises OtherError: If it has no number.
+					\"\"\"
+			"""), encoding="utf-8")
+
+	def tearDown(self) -> None:
+		modules.pop(self._other, None)
+		super().tearDown()
+
+	@testcase("Links to exceptions")
+	def Exceptions(self) -> None:
+		"""
+		The exceptions in the doc-string of an inherited method and property, and of a method created by a meta-class of
+		another package are links, shown without their module.
+
+		Builds the page of a class derived from a class of another package, whose inventory has the exception. Checks the
+		links, and that a built-in and an unknown exception keep their names.
+		"""
+		inventory = self._path / "Other.inv"
+		inventory.write_bytes(
+			b"# Sphinx inventory version 2\n# Project: Other\n# Version: 1.0\n"
+			b"# The remainder of this file is compressed using zlib.\n" +
+			compress(f"{self._other}.OtherError py:exception 1 api.html#$ -\n".encode("utf-8"))
+		)
+		self._write("Module.py", dedent(f"""\
+			from {self._other} import Base
+
+			__all__ = ["Derived"]
+
+			class Derived(Base):
+				\"\"\"A derived class.\"\"\"
+
+				def Own(self) -> None:
+					\"\"\"
+					An own method.
+
+					:raises KeyError: If a key is missing.
+					\"\"\"
+			"""))
+		self._buildPackage(
+			conf=(
+				f"{CONF}extensions.append('sphinx.ext.intersphinx')\n"
+				f"intersphinx_mapping = {{'other': ('https://example.org/', {str(inventory)!r})}}\n"
+			),
+			classes={"inherited": True}
+		)
+
+		html =  self._page("Module")
+		link =  f'href="https://example.org/api.html#{self._other}.OtherError"'
+		names = findall(rf'<a [^>]*{link}[^>]*>(.*?)</a>', html)
+		self.assertEqual(["OtherError"] * 3, [sub("<[^>]*>", "", name) for name in names])
+		for name in ("ValueError", "Unknown", "KeyError"):
+			with self.subTest(exception=name):
+				self.assertIn(f"<strong>{name}</strong>", html)
 
 
 @testsuite("External links")
