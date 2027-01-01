@@ -48,7 +48,7 @@ file is the source of its page.
 from __future__                      import annotations
 
 from importlib                       import import_module
-from inspect                         import getdoc, isclass, isfunction
+from inspect                         import getdoc, isclass, isfunction, unwrap
 from pathlib                         import Path
 from pprint                          import pformat
 from re                              import compile as re_compile
@@ -77,7 +77,7 @@ from pyTooling.Sphinx.ReferenceModel import PACKAGES_CONFIG, TEMPLATE_CONFIG, Cl
                                             ReferenceModule, ReferencePackage
 
 
-__all__ = ["DEFAULT_TEMPLATE", "TEMPLATE_PREFIX", "MEMORY_ADDRESS"]
+__all__ = ["DEFAULT_TEMPLATE", "TEMPLATE_PREFIX", "MEMORY_ADDRESS", "RAISES_FIELD"]
 
 DEFAULT_TEMPLATE = "ClassReference.rst.jinja"
 """File name of the template shipped with this package."""
@@ -87,6 +87,9 @@ TEMPLATE_PREFIX = "pyTooling.Sphinx"
 
 MEMORY_ADDRESS = re_compile(r" at 0x[0-9A-Fa-f]+(?=>)")
 """The memory address in the representation of an object, which differs in every build."""
+
+RAISES_FIELD = re_compile(r"(?P<field>\s*:(?:raises?|except(?:ion)?)\s+)(?P<name>\w+):")
+"""The begin of a field naming an exception without its module, like ``:raises ValueError:``."""
 
 
 @export
@@ -285,8 +288,9 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 			ex.add_note("Add 'sphinx.ext.autodoc' to 'extensions'.")
 			raise ex
 
-		# the event exists only, if 'sphinx.ext.autodoc' is loaded
+		# the events exist only, if 'sphinx.ext.autodoc' is loaded
 		sphinxApplication.connect("autodoc-skip-member", cls.SkipMember)
+		sphinxApplication.connect("autodoc-process-docstring", cls.QualifyExceptions)
 
 		cls.LoadTemplate(root, sphinxConfiguration[TEMPLATE_CONFIG])
 
@@ -400,6 +404,42 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 			moduleName = getattr(owner, "__module__", None)
 
 		return True if moduleName in skippedModules else None
+
+	@classmethod
+	def QualifyExceptions(
+		cls, sphinxApplication: Sphinx, what: str, name: str, member: Any, options: Any, lines: list[str]
+	) -> None:
+		"""
+		Call-back for Sphinx' ``autodoc-process-docstring`` event: write the full names of the exceptions in the
+		``:raises:`` fields of a method inherited from another package.
+
+		A doc-string names an exception as the module of the method knows it. In this package, Sphinx doesn't find that
+		name, and the exception isn't a link. The page shows the name without its module, as before.
+
+		:param sphinxApplication: Sphinx application instance.
+		:param what:              Kind of the described object.
+		:param name:              Full name of the described object.
+		:param member:            The described object.
+		:param options:           The options of the autodoc directive.
+		:param lines:             The lines of the doc-string, which are changed in place.
+		"""
+		docName = sphinxApplication.env.current_document.docname
+		if not isinstance(pages := cls._pagesOfDocument.get(docName, None), ClassReferencePages):
+			return
+
+		# a meta-class can set '__module__' of a method it creates, but not its namespace
+		function =  unwrap(member.fget if isinstance(member, property) else getattr(member, "__func__", member))
+		namespace = getattr(function, "__globals__", None)
+		if namespace is None or f"{namespace.get('__name__', '')}.".startswith(f"{pages._pagesID}."):
+			return
+
+		for index, line in enumerate(lines):
+			if (match := RAISES_FIELD.match(line)) is None:
+				continue
+
+			exception = namespace.get(match["name"], None)
+			if isclass(exception) and issubclass(exception, BaseException) and exception.__module__ != "builtins":
+				lines[index] = f"{match['field']}~{exception.__module__}.{exception.__qualname__}:{line[match.end():]}"
 
 	def _Name(self, entity: ReferenceModule) -> str:
 		"""

@@ -59,6 +59,10 @@ Version 1.x (2026)
      ``oneOf``, and ``array`` instead of ``tuple``.
    * A zoom box, which a directive adds by itself, e.g. :rst:dir:`class-diagram`, was shown in a narrow window, and
      stayed after the window got wider again (:ref:`DIR/ZoomBox/Automatic`).
+   * In a Python class reference, an exception in the ``:raises:`` field of a method inherited from another package
+     wasn't a link.
+   * In the table of a report without pages, quotes, dashes and dots in the name of a testcase, file or module were
+     replaced by typographic ones: ``test_option[--verbose]`` was shown with one long dash.
    * In the text builder, the cells of the report tables were written letter by letter: ``F i l e`` in several lines.
    * The copy button of a session left out the second line of a command, whose first line ends with a backslash
      (:ref:`STYLE/CopyButtons`).
