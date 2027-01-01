@@ -966,7 +966,9 @@ def createFileName(title: str) -> str:
 	"""
 	Create the name of a file from a title.
 
-	:param title: The title, e.g. the alternative text of a drawing.
+	The title is e.g. the alternative text of a drawing.
+
+	:param title: The title.
 	:returns:     The title without characters, which an operating system doesn't allow in the name of a file, and with at
 	              most 100 characters; or ``Drawing``, if nothing is left.
 	"""

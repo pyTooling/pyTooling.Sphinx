@@ -197,7 +197,7 @@ class CoverageScale(nodes.paragraph):
 		                    ``error`` isn't a part of the scale.
 		:param coverage:    The report's coverage, in range 0.0..1.0.
 		:param limit:       The coverage below which the report fails, in range 0.0..1.0.
-		:param legendClass: The CSS class of the legend's table, e.g. ``report-codecov-legend``.
+		:param legendClass: The CSS class of the legend's table.
 		:param attributes:  Further attributes of the node.
 		:returns:           The node.
 		:raises ValueError: If parameter 'levels' is None.

@@ -528,7 +528,7 @@ class UnittestSummaryBase(BaseDirective):
 		"""
 		Yield the values of a mapping, sorted by key.
 
-		:param d: The mapping, e.g. a testsuite's testcases by name.
+		:param d: The mapping.
 		:returns: A generator of the values, sorted by their keys.
 		"""
 		for key in sorted(d.keys()):
@@ -539,8 +539,10 @@ class UnittestSummaryBase(BaseDirective):
 		"""
 		Return the symbol shown for a testcase's status.
 
+		A passed testcase is shown as ✅.
+
 		:param status: The testcase's status.
-		:returns:      An emoji, e.g. ✅ for a passed testcase.
+		:returns:      An emoji.
 		"""
 		from pyEDAA.Reports.Unittesting import TestcaseStatus
 
@@ -568,8 +570,10 @@ class UnittestSummaryBase(BaseDirective):
 		"""
 		Return the symbol shown for a testsuite's status.
 
+		A passed testsuite is shown as ✅.
+
 		:param status: The testsuite's status.
-		:returns:      An emoji, e.g. ✅ for a passed testsuite.
+		:returns:      An emoji.
 		"""
 		from pyEDAA.Reports.Unittesting import TestsuiteStatus
 

@@ -633,12 +633,14 @@ class ClassInterface(BaseMember):
 		"""
 		Initializes the interface of a class without members.
 
+		A documentation describes a class e.g. by its name with the module.
+
 		:param name:        Name of the class.
 		:param kind:        Optional, what the class is. Default: ``ClassKind.Class``.
 		:param bases:       Optional, names of the base classes. Default: ``None``, no base class.
 		:param isAbstract:  Optional, ``True``, if the class can't be instantiated. Default: ``False``.
-		:param dottedName:  Optional, name, by which a documentation describes the class, e.g. the name with its module.
-		                    Default: ``None``, no such name.
+		:param dottedName:  Optional, name, by which a documentation describes the class. Default: ``None``, no such
+		                    name.
 		:raises ValueError: If parameter 'name' is None.
 		:raises TypeError:  If parameter 'name' is not of type :class:`str`.
 		:raises ValueError: If parameter 'name' is empty.
@@ -778,7 +780,9 @@ class ClassInterface(BaseMember):
 		"""
 		Read-only property to access the name, by which a documentation describes the class (:attr:`_dottedName`).
 
-		:returns: The name, e.g. the one with its module, or ``None``, if it isn't known.
+		It's e.g. the name with its module.
+
+		:returns: The name, or ``None``, if it isn't known.
 		"""
 		return self._dottedName
 

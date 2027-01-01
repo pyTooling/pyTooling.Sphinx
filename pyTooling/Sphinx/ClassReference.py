@@ -361,7 +361,7 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 		Call-back for Sphinx' ``autodoc-skip-member`` event: skip a member defined in a module named by option ``skip``.
 
 		:param sphinxApplication: Sphinx application instance.
-		:param what:              Kind of the object the member belongs to, e.g. ``class``.
+		:param what:              Kind of the object the member belongs to.
 		:param name:              Name of the member.
 		:param member:            The member.
 		:param skip:              Whether autodoc skips the member already.
