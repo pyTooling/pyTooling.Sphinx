@@ -127,7 +127,8 @@ XML Editors
 ===========
 
 Source: XML editors generate the documentation of an XML schema, e.g. `Oxygen XML Editor
-<https://www.oxygenxml.com/doc/ug-editor/topics/documentation-XML-Schema.html>`__.
+<https://www.oxygenxml.com/doc/ug-editor/topics/documentation-XML-Schema.html>`__. Version 29.0, compared in January
+2027.
 
 .. rubric:: Disadvantages
 
@@ -140,6 +141,7 @@ Source: XML editors generate the documentation of an XML schema, e.g. `Oxygen XM
 .. rubric:: Advantages
 
 * HTML or PDF pages list every component, with diagrams.
+* A component is shown with its source, an example, and the components using it.
 
 
 .. _DIR/XMLSchemaGraph/Reference:

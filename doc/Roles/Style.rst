@@ -81,7 +81,8 @@ Roles of docutils
 =================
 
 Source: the directive `role
-<https://docutils.sourceforge.io/docs/ref/rst/directives.html#custom-interpreted-text-roles>`__ of docutils.
+<https://docutils.sourceforge.io/docs/ref/rst/directives.html#custom-interpreted-text-roles>`__ of docutils. Version
+0.23.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -95,3 +96,28 @@ Source: the directive `role
 .. rubric:: Advantages
 
 * No extension is needed.
+* A project names its own roles, and can derive a role from another one, e.g. from ``emphasis``.
+
+
+.. _ROLE/Style/Competitors/sphinxcontrib-text-styles:
+
+sphinxcontrib-text-styles
+=========================
+
+Source: :gh:`sphinxcontrib-text-styles <martinpriestley/sphinxcontrib-text-styles>`, on PyPI as
+:pypi:`sphinxcontrib-text-styles`. Version 0.2.1, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It writes its stylesheet for the builder ``html`` only, e.g. not for ``dirhtml``.
+* It replaces Sphinx' translator for LaTeX. So it can't be combined with another extension doing this.
+
+.. rubric:: Standoff
+
+* Both have roles for underlined, struck through and colored text, and a stylesheet for them.
+
+.. rubric:: Advantages
+
+* LaTeX writes colored text, too.
+* It has 19 colors, for the text and for its background.
+* A project defines further styles and roles in :file:`conf.py`.

@@ -33,7 +33,7 @@ Raw Text of docutils
 ====================
 
 Source: the directive `raw <https://docutils.sourceforge.io/docs/ref/rst/directives.html#raw-data-pass-through>`__ of
-docutils.
+docutils. Version 0.23.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -46,3 +46,4 @@ docutils.
 .. rubric:: Advantages
 
 * No extension is needed.
+* It writes any code of an output format, not only breaks.

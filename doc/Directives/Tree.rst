@@ -429,13 +429,14 @@ Competing Solutions
 sphinx-treeview
 ===============
 
-Source: :gh:`sphinx-treeview <Altearn/Sphinx-Tree-View>`.
+Source: :gh:`sphinx-treeview <Altearn/Sphinx-Tree-View>`. Version 1.1.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * The icon is a role in front of each entry. There is no icon per kind of entry.
 * An entry has no description in a second column, and the icons have no legend.
 * It has no directive, which reads a class hierarchy.
+* Folding needs JavaScript and the mouse. It doesn't work by keys.
 
 .. rubric:: Standoff
 
@@ -444,3 +445,4 @@ Source: :gh:`sphinx-treeview <Altearn/Sphinx-Tree-View>`.
 .. rubric:: Advantages
 
 * A marker at an entry states, whether this entry can fold, and whether it's folded at first.
+* A project's own images can be icons. ``tree`` has characters only.

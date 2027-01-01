@@ -250,19 +250,24 @@ Competing Solutions
 matplotlib
 ==========
 
-Source: the directive ``plot`` of :gh:`matplotlib <matplotlib/matplotlib>`.
+Source: the directive ``plot`` of :gh:`matplotlib <matplotlib/matplotlib>`. Version 3.11.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* HTML shows the plot as PNG image, and its fonts and colors don't follow the page.
+* By default, HTML shows the plot as PNG image.
+* The fonts and colors of the plot don't follow the page.
 
 .. rubric:: Standoff
 
 * The plot is Python code in the document or in a file, too.
+* LaTeX gets a vector graphic.
 
 .. rubric:: Advantages
 
 * It draws charts with axes, scales and legends.
+* Option ``:context:`` lets a plot use the variables of the ones before. The code of each ``pytooling:canvas`` starts
+  anew.
+* Links download the plot as PDF, and its source code.
 
 
 .. _DIR/Canvas/Competitors/graphviz:
@@ -270,19 +275,23 @@ Source: the directive ``plot`` of :gh:`matplotlib <matplotlib/matplotlib>`.
 sphinx.ext.graphviz
 ===================
 
-Source: :mod:`sphinx.ext.graphviz`, which is part of Sphinx.
+Source: :mod:`sphinx.ext.graphviz`, which is part of Sphinx. Sphinx 9.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* Graphviz computes the places of the nodes. So it's for graphs, not for a drawing with given coordinates.
+* The program Graphviz has to be installed.
+* It's for graphs, not for shapes constructed from others. Only the nodes can have given coordinates, by attribute
+  ``pos`` and the engines ``neato`` and ``fdp``.
+* By default, HTML shows the graph as PNG image. The setting ``graphviz_output_format`` changes it to SVG.
 
 .. rubric:: Standoff
 
-* Both write SVG images for HTML, and vector graphics for LaTeX.
+* Both can write SVG images for HTML, and write vector graphics for LaTeX.
 
 .. rubric:: Advantages
 
 * A graph is described in the language DOT, without Python code.
+* Graphviz computes the places of the nodes, so a graph needs no coordinates.
 
 
 .. _DIR/Canvas/Competitors/tikz:
@@ -290,11 +299,12 @@ Source: :mod:`sphinx.ext.graphviz`, which is part of Sphinx.
 sphinxcontrib-tikz
 ==================
 
-Source: :pypi:`sphinxcontrib-tikz`.
+Source: :pypi:`sphinxcontrib-tikz`. Version 0.4.20, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * It runs LaTeX and a converter for each drawing, also for HTML.
+* In HTML, the fonts and colors of the drawing don't follow the page.
 
 .. rubric:: Standoff
 
@@ -303,3 +313,4 @@ Source: :pypi:`sphinxcontrib-tikz`.
 .. rubric:: Advantages
 
 * TikZ has many libraries for special drawings.
+* The role ``:tikz:`` draws within a line of text.

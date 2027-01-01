@@ -345,18 +345,23 @@ Competing Solutions
 sphinx.ext.coverage
 ===================
 
-Source: :mod:`sphinx.ext.coverage`, which is part of Sphinx.
+Source: :mod:`sphinx.ext.coverage`, which is part of Sphinx. Sphinx 9.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * It lists the undocumented objects in a file of its own builder, not on a page.
+* It imports the modules, and checks their public classes, functions and methods, but no fields and variables.
 
 .. rubric:: Standoff
 
-* Both find objects without documentation.
+* Both find objects without documentation, and compute the coverage of each module.
 
 .. rubric:: Advantages
 
+* It compares the source with the documentation. So it also finds an object, which has a doc-string, but isn't described
+  on a page.
+* It checks a C API, too.
+* Regular expressions in :file:`conf.py` leave out modules, classes and functions.
 * No further package is needed.
 
 
@@ -366,11 +371,12 @@ interrogate and docstr_coverage
 ===============================
 
 Source: the programs :gh:`interrogate <econchick/interrogate>` and :gh:`docstr_coverage
-<HunterMcGushion/docstr_coverage>`.
+<HunterMcGushion/docstr_coverage>`. Versions 1.7.0 and 2.3.2, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* They write to the console or create a badge.
+* They write a text or create a badge, but no page of a documentation.
+* They count doc-strings, but no documentation of fields and variables.
 
 .. rubric:: Standoff
 
@@ -379,3 +385,5 @@ Source: the programs :gh:`interrogate <econchick/interrogate>` and :gh:`docstr_c
 .. rubric:: Advantages
 
 * They end with an error, if the coverage is too low, so a pipeline stops.
+* They are hooks for pre-commit, too.
+* Options leave out kinds of objects, e.g. private ones or initializers, and names matching a pattern.

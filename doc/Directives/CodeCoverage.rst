@@ -477,11 +477,12 @@ Competing Solutions
 coverage.py
 ===========
 
-Source: the HTML report of :gh:`coverage.py <coveragepy/coveragepy>`.
+Source: the HTML report of :gh:`coverage.py <coveragepy/coveragepy>`. Version 7.18.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * Its report is a website of its own, with another look, and can't be referred to by a role.
+* It shows what coverage.py measured, but no reports of other programs.
 
 .. rubric:: Standoff
 
@@ -490,3 +491,5 @@ Source: the HTML report of :gh:`coverage.py <coveragepy/coveragepy>`.
 .. rubric:: Advantages
 
 * It shows, which tests ran a line, if contexts are recorded.
+* It lists the coverage of each function and of each class, too.
+* A reader sorts and filters the tables, and jumps by keys from one missed line to the next.

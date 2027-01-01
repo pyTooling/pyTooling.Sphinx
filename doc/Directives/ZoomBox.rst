@@ -418,7 +418,8 @@ Lightbox2
 =========
 
 Source: :gh:`sphinxcontrib-images <sphinx-contrib/images>` and :gh:`sphinxcontrib-lightbox2
-<jonasehrlich/sphinxcontrib-lightbox2>`, which use the library Lightbox2.
+<jonasehrlich/sphinxcontrib-lightbox2>`, which use the library Lightbox2. Versions 1.0.1 and 0.7.0, compared in January
+2027.
 
 .. rubric:: Disadvantages
 
@@ -432,6 +433,33 @@ Source: :gh:`sphinxcontrib-images <sphinx-contrib/images>` and :gh:`sphinxcontri
 .. rubric:: Advantages
 
 * It groups images, so a reader steps from one to the next.
+* sphinxcontrib-lightbox2 works for each image of a documentation, without a further directive.
+* sphinxcontrib-images downloads images from other servers, while the documentation is built.
+
+
+.. _DIR/ZoomBox/Competitors/sphinx-zoomable-images:
+
+sphinx-zoomable-images
+======================
+
+Source: directive ``zoomable-figure`` of :gh:`sphinx-zoomable-images <bngoy/sphinx-zoomable-svg>`, on PyPI as
+:pypi:`sphinx-zoomable-images`. Version 0.1.1, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It's for image files only, neither for tables nor for drawings of other directives.
+* It has no overview, and no keys.
+* It writes HTML only. Other formats have neither the image nor its caption.
+
+.. rubric:: Standoff
+
+* An image is zoomed by the mouse and by buttons, and moved by the mouse. A button restores the start.
+* A button shows the image as large as the window. It opens a new page for it.
+
+.. rubric:: Advantages
+
+* The wheel zooms without a key. In a ``pytooling:zoom-box`` on a page, it needs :kbd:`Ctrl`, as the wheel scrolls the
+  page.
 
 
 .. _DIR/ZoomBox/Competitors/mermaid:
@@ -439,17 +467,22 @@ Source: :gh:`sphinxcontrib-images <sphinx-contrib/images>` and :gh:`sphinxcontri
 sphinxcontrib-mermaid
 =====================
 
-Source: the zoom of :gh:`sphinxcontrib-mermaid <mgaitan/sphinxcontrib-mermaid>`.
+Source: the zoom of :gh:`sphinxcontrib-mermaid <mgaitan/sphinxcontrib-mermaid>`. Version 2.1.1, compared in January
+2027.
 
 .. rubric:: Disadvantages
 
 * It's for Mermaid's diagrams only.
 * It has no overview.
+* It has no buttons and keys for zooming, and nothing restores the start.
 
 .. rubric:: Standoff
 
-* A diagram is zoomed and moved with the mouse, and can fill the whole screen.
+* A diagram is zoomed and moved with the mouse, and can fill the whole window.
 
 .. rubric:: Advantages
 
-* We found none. If one is missing, please :gh:`open an issue <pyTooling/pyTooling.Sphinx/issues>`.
+* One setting in :file:`conf.py` switches on the zoom for all of Mermaid's diagrams. A ``pytooling:zoom-box`` is written
+  around each of them.
+* The wheel zooms without a key. In a ``pytooling:zoom-box`` on a page, it needs :kbd:`Ctrl`, as the wheel scrolls the
+  page.
