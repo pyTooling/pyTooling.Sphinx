@@ -21,6 +21,16 @@ Version 1.x (2026)
      marks them by CSS classes like ``pytooling-sticky-top``. Such a drawing moves up to its edges, like a table
      (:ref:`DIR/ZoomBox/StickyGroups`).
 
+   .. rubric:: Changes
+
+   * In a zoom box without a table, the buttons and the help say *Fit the width* and *Fit the height* instead of *Fit
+     all columns* and *Fit all rows*.
+
+   .. rubric:: Bug Fixes
+
+   * In a zoom box with ``:movement: limited``, the button saving a drawing was outside of the box, if the drawing is
+     wider than the box.
+
 .. topic:: :gh:`v1.6.1 - 31.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.6.1>`
 
    .. rubric:: Bug Fixes

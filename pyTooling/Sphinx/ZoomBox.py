@@ -84,7 +84,7 @@ _CSS_LENGTH: Pattern[str] = re_compile(r"(?P<number>\d+(?:\.\d+)?)\s*(?P<unit>px
 """A length in CSS: a positive number and its unit."""
 
 _STICKY_GROUP: Pattern[str] = re_compile(
-	r"""<g\s(?:[^>]*\s)?class=(["'])(?:(?!\1).)*(?<=["'\s])pytooling-sticky-(?:top|bottom|left|corner)(?=["'\s])"""
+	r"""<g\s(?:[^>]*\s)?class=(["'])(?:(?!\1).)*(?<=["'\s])pytooling-sticky-(?:top|bottom|left|right|corner)(?=["'\s])"""
 )
 """A group of an inline SVG image, which stays in view, while the image is moved."""
 

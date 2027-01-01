@@ -91,18 +91,19 @@
   /* The button showing the help. */
   const HELP_BUTTON = ["help", "Help (?)", (box) => box.toggleHelp()];
 
-  /* More buttons of a limited content. */
+  /* More buttons of a limited content. The last value is the title in a box without a table. */
   const FIT_BUTTONS = [
-    ["columns", "Fit all columns (c)", (box) => box.fit("columns")],
-    ["rows",    "Fit all rows (r)",    (box) => box.fit("rows")]
+    ["columns", "Fit all columns (c)", (box) => box.fit("columns"), "Fit the width (c)"],
+    ["rows",    "Fit all rows (r)",    (box) => box.fit("rows"),    "Fit the height (r)"]
   ];
 
-  /* The buttons switching the sticky parts, by the part's name. Only the parts a content has get a button. */
+  /* The buttons switching the sticky parts, by the part's name. Only the parts a content has get a button.
+     The last value is the title in a box without a table. */
   const STICKY_BUTTONS = [
-    ["header", "Sticky header rows",   (box) => box.toggleSticky("header")],
-    ["footer", "Sticky last rows",     (box) => box.toggleSticky("footer")],
-    ["first",  "Sticky left columns",  (box) => box.toggleSticky("first")],
-    ["last",   "Sticky right columns", (box) => box.toggleSticky("last")]
+    ["header", "Sticky header rows",   (box) => box.toggleSticky("header"), "Sticky upper part"],
+    ["footer", "Sticky last rows",     (box) => box.toggleSticky("footer"), "Sticky lower part"],
+    ["first",  "Sticky left columns",  (box) => box.toggleSticky("first"),  "Sticky left part"],
+    ["last",   "Sticky right columns", (box) => box.toggleSticky("last"),   "Sticky right part"]
   ];
 
   /* The buttons of a limited content in one row: above the view, as they would always cover the same part of it. */
@@ -127,15 +128,16 @@
     "?":          (box) => box.toggleHelp()
   };
 
-  /* The help: what a reader can do, and how. The last value states, whether it's for a limited content only. */
+  /* The help: what a reader can do, and how. The third value states, whether it's for a limited content only,
+     and the last one is the name in a box without a table. */
   const HELP = [
     ["Move",             "drag, <kbd>\u2190</kbd> <kbd>\u2191</kbd> <kbd>\u2193</kbd> <kbd>\u2192</kbd>", false],
     ["Zoom",             "<kbd>Ctrl</kbd> + wheel, <kbd>+</kbd> <kbd>-</kbd>",                              false],
     ["Zoom in",          "double click",                                                                   false],
     ["Zoom out",         "<kbd>Shift</kbd> + double click",                                                false],
     ["Touch screen",     "move and zoom with two fingers",                                                 false],
-    ["Fit all columns",  "<kbd>c</kbd>",                                                                   true],
-    ["Fit all rows",     "<kbd>r</kbd>",                                                                   true],
+    ["Fit all columns",  "<kbd>c</kbd>", true, "Fit the width"],
+    ["Fit all rows",     "<kbd>r</kbd>", true, "Fit the height"],
     ["Full size",        "<kbd>f</kbd>, back: <kbd>Esc</kbd>",                                             false],
     ["Overview",         "<kbd>o</kbd>",                                                                   false],
     ["Restore",          "<kbd>0</kbd>",                                                                   false],
@@ -150,7 +152,8 @@
   const STICKY_GROUPS = {
     header: ".pytooling-sticky-top",
     footer: ".pytooling-sticky-bottom",
-    first:  ".pytooling-sticky-left"
+    first:  ".pytooling-sticky-left",
+    last:   ".pytooling-sticky-right"
   };
   const STICKY_CORNER =     ".pytooling-sticky-corner";
   const STICKY_BACKGROUND = ":scope > .pytooling-sticky-background";
@@ -355,11 +358,13 @@
 
      header - the groups with the class 'pytooling-sticky-top',
      footer - the groups with the class 'pytooling-sticky-bottom',
-     first  - the groups with the class 'pytooling-sticky-left'.
+     first  - the groups with the class 'pytooling-sticky-left',
+     last   - the groups with the class 'pytooling-sticky-right'.
 
-     A group with the class 'pytooling-sticky-corner' is beside the first part, and above or below it: it moves with
-     both parts. The first child of a group is its background with the class 'pytooling-sticky-background', which the
-     stylesheet fills, while the group is moved. The background's size is the group's size. */
+     A group with the class 'pytooling-sticky-corner' is, where a row - the header or the footer - meets a column - the
+     first or the last part: it moves with both. The first child of a group is its background with the class
+     'pytooling-sticky-background', which the stylesheet fills, while the group is moved. The background's size is the
+     group's size. */
   class StickyGroups extends StickyParts {
     constructor(image, content) {
       super();
@@ -392,13 +397,20 @@
         this.sizes.first =     edges.first.right - edges.first.left;
         this.distances.first = edges.first.left - imageRectangle.left;
       }
+      if (this.has("last")) {
+        this.sizes.last =     edges.last.right - edges.last.left;
+        this.distances.last = imageRectangle.right - edges.last.right;
+      }
 
-      /* A corner belongs to the nearer one of the header and the footer. */
+      /* A corner belongs to the nearer one of two rows, and to the nearer one of two columns. */
       this.corners = [...image.querySelectorAll(STICKY_CORNER)].map((group) => {
-        const {top} =    this.edgesOf([group]);
-        const isBelow = this.has("footer")
-          && !(this.has("header") && Math.abs(top - edges.header.top) <= Math.abs(top - edges.footer.top));
-        return {group, row: isBelow ? "footer" : "header"};
+        const corner =   this.edgesOf([group]);
+        const distance = (name, edge) => name in edges ? Math.abs(corner[edge] - edges[name][edge]) : Infinity;
+        return {
+          group,
+          row:    distance("footer", "top") < distance("header", "top") ? "footer" : "header",
+          column: distance("last", "left") < distance("first", "left") ? "last" : "first"
+        };
       });
 
       /* A group is moved in the coordinates of its parent, which can be scaled, mirrored or rotated. */
@@ -423,8 +435,8 @@
       this.positions = {};
       super.show(left, top, width, height);
 
-      for (const {group, row} of this.corners) {
-        this.moveGroup(group, this.positions.first.x, this.positions[row].y);
+      for (const {group, row, column} of this.corners) {
+        this.moveGroup(group, this.positions[column].x, this.positions[row].y);
       }
     }
 
@@ -503,6 +515,7 @@
       this.element.classList.toggle("is-whole", this.isWhole);
       this.setHeight();
 
+      this.hasTable =    this.content.querySelector("table") !== null;
       this.stickyParts = this.findStickyParts();
       this.addButtons();
       this.addOverview();
@@ -567,7 +580,8 @@
       }
 
       this.buttons = {};
-      for (const [name, title, action] of buttons) {
+      for (const [name, tableTitle, action, otherTitle = tableTitle] of buttons) {
+        const title =  this.hasTable ? tableTitle : otherTitle;
         const button = createElement("button", `pytooling-zoom-button-${name}`, this.bar);
         button.type =      "button";
         button.title =     title;
@@ -590,8 +604,7 @@
 
       /* The button saving the drawing stays at its place, while the drawing is moved. */
       const saveButtons = this.content.querySelectorAll(".pytooling-save");
-      const hasGroups =   this.stickyParts.some((parts) => parts instanceof StickyGroups);
-      if (saveButtons.length === 1 && (!this.isLimited || hasGroups)) {
+      if (saveButtons.length === 1) {
         if (this.isLimited) {
           this.buttons.overview.before(saveButtons[0]);
         } else {
@@ -604,7 +617,9 @@
     addHelp() {
       const rows = HELP
         .filter(([, , isLimited]) => this.isLimited || !isLimited)
-        .map(([name, how]) => `<tr><th>${name}</th><td>${how}</td></tr>`);
+        .map(([name, how, , otherName = name]) =>
+          `<tr><th>${this.hasTable ? name : otherName}</th><td>${how}</td></tr>`
+        );
       this.help = createElement("div", "pytooling-zoom-help", this.tools);
       this.help.hidden =    true;
       this.help.innerHTML = `<table>${rows.join("")}</table><p>The keys work after a click into the box.</p>`;

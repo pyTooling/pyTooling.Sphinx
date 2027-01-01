@@ -208,6 +208,7 @@ class Rendering(Project):
 			('class="pytooling-sticky-top"',                                         "",                     "limited"),
 			('class="pytooling-sticky-bottom"',                                      "",                     "limited"),
 			('id="names" class="labels pytooling-sticky-left" transform="scale(2)"', "",                     "limited"),
+			('class="pytooling-sticky-right"',                                       "",                     "limited"),
 			("class='pytooling-sticky-corner'",                                      "",                     "limited"),
 			('class="pytooling-sticky-top"',                                         "   :movement: free\n", "free"),
 			('class="pytooling-sticky-background"',                                  "",                     "free"),
