@@ -1249,7 +1249,7 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	from pyTooling.Sphinx.CondensedClass     import CondensedClass
 	from pyTooling.Sphinx.DependencyTable    import CONFIG_PREFIX, PROJECT_ROOT_CONFIG, DependencyTable, \
 	                                                ReplaceFoldedDependencies, ReplaceOverrideNotes, \
-	                                                prepareEntrypoints, reportBuildTime
+	                                                clearReport, mergeReport, prepareEntrypoints, reportBuildTime
 	from pyTooling.Sphinx.DocCoverage        import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
 	                                                DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
 	from pyTooling.Sphinx.Drawing            import PutDrawingsOnLandscapePages, ReplaceDrawings, ignoreMissingTarget
@@ -1399,6 +1399,8 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("env-before-read-docs", ClassReferencePages.StartReading)
 	sphinx.connect("env-updated", ClassReferencePages.FinishReading)
 	sphinx.connect("html-page-context", ClassReferencePages.HideSource)
+	sphinx.connect("env-before-read-docs", clearReport)
+	sphinx.connect("env-merge-info", mergeReport)
 	sphinx.connect("build-finished", reportBuildTime)
 	sphinx.connect("builder-inited", installStaticFiles)
 	sphinx.connect("builder-inited", installLaTeXPackage)
