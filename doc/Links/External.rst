@@ -127,6 +127,8 @@ Marked links
      - No.
    * - A toctree entry and the navigation.
      - No.
+   * - A link in a :class:`drawing <pyTooling.Sphinx.Node.Drawing>`, e.g. of :rst:dir:`class-diagram`.
+     - No. It opens in the same browser tab, also if it leads to another site.
    * - A link of Sphinx' ``:download:`` role, to a file of the documentation or of another site.
      - The download icon, or the archive icon for an archive, unless ``pyTooling_ExternalLink_Icons`` is ``none``. It
        stays in the browser's tab, which saves the file.

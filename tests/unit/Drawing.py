@@ -34,10 +34,11 @@ of a finished drawing.
 """
 from os                            import utime
 from pathlib                       import Path
-from re                            import search
+from re                            import findall, search
 from tempfile                      import TemporaryDirectory
 from textwrap                      import dedent
 from unittest.mock                 import patch
+from zlib                          import compress
 
 from docutils                      import nodes
 
@@ -477,6 +478,38 @@ class HTML(DrawingProject):
 			"</map>",
 			html
 		)
+
+	@testcase("Link to another site")
+	def Links_SameTab(self) -> None:
+		"""
+		A link of a drawing to another site has no icon, and opens in the same browser tab, unlike a link in a text.
+
+		Builds a drawing as vector graphic and as PNG image, whose area is linked to an object of another documentation, and
+		the same link in a text. Checks the attributes of the links.
+		"""
+		inventory = self._path / "Other.inv"
+		inventory.write_bytes(
+			b"# Sphinx inventory version 2\n# Project: Other\n# Version: 1.0\n"
+			b"# The remainder of this file is compressed using zlib.\n" +
+			compress(b"there std:label -1 page.html#there There\n")
+		)
+		for options, element in (("", "a"), ("   :format: png\n", "area")):
+			with self.subTest(element=element):
+				self._build(
+					f"Index\n#####\n\nSee :ref:`there`.\n\n.. rectangle:: 100 50\n   :links: there\n{options}",
+					conf=(
+						f"{CONF}extensions.append('sphinx.ext.intersphinx')\npyTooling_ExternalLink_Icons = 'all'\n"
+						f"intersphinx_mapping = {{'other': ('https://example.org/', {str(inventory)!r})}}\n"
+					)
+				)
+
+				self.assertEqual([], self._warningLines())
+				links = findall(r'<(?:a|area) [^>]*href="https://example\.org/page\.html#there"[^>]*>', self._html("index"))
+				self.assertEqual(2, len(links))
+				self.assertIn('target="_blank"', links[0])
+				self.assertTrue(links[1].startswith(f"<{element} "))
+				self.assertNotIn("target=", links[1])
+				self.assertNotIn("pytooling-link-icon", links[1])
 
 	@testcase("Attributes of links")
 	def Links_Attributes(self) -> None:
