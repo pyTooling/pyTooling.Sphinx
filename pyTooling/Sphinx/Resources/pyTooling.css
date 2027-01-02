@@ -88,25 +88,25 @@
   --pyTooling-github-topic-title-border: 1px solid #e1e4e5;
 
   /* --pyTooling-zoom-height and --pyTooling-zoom-width are set per box: by the directive's options or the script. */
-  --pyTooling-zoom-border:              1px solid #c8ccd4;
-  --pyTooling-zoom-background:          #fff;
-  --pyTooling-zoom-bar-background:      #f0f2f6;
-  --pyTooling-zoom-legend-background:   #fcfcfc;
+  --pyTooling-zoom-border:                1px solid #c8ccd4;
+  --pyTooling-zoom-background:            #fff;
+  --pyTooling-zoom-bar-background:        #f0f2f6;
+  --pyTooling-zoom-legend-background:     #fcfcfc;
   --pyTooling-coverage-scale-color:       #404040;
   --pyTooling-coverage-scale-limit-color: #b00020;
   --pyTooling-report-info-color:          #717c96;
   --pyTooling-report-info-hover-color:    #2980b9;
-  --pyTooling-zoom-sticky-background:   #e8edf7;
-  --pyTooling-zoom-button-size:         28px;
-  --pyTooling-zoom-button-color:        #404040;
-  --pyTooling-zoom-button-border:       1px solid #b5bac5;
-  --pyTooling-zoom-button-background:   rgba(255, 255, 255, 0.92);
-  --pyTooling-zoom-hover-background:    #e6edff;
-  --pyTooling-zoom-pressed-background:  #bcd0fb;
-  --pyTooling-zoom-minimize-background: #f28080;
-  --pyTooling-zoom-frame-border:        1.5px solid #3366dd;
-  --pyTooling-zoom-frame-background:    rgba(51, 102, 221, 0.12);
-  --pyTooling-drawing-link-background:  rgba(128, 128, 128, 0.25);
+  --pyTooling-zoom-sticky-background:     #e8edf7;
+  --pyTooling-zoom-button-size:           28px;
+  --pyTooling-zoom-button-color:          #404040;
+  --pyTooling-zoom-button-border:         1px solid #b5bac5;
+  --pyTooling-zoom-button-background:     rgba(255, 255, 255, 0.92);
+  --pyTooling-zoom-hover-background:      #e6edff;
+  --pyTooling-zoom-pressed-background:    #bcd0fb;
+  --pyTooling-zoom-minimize-background:   #f28080;
+  --pyTooling-zoom-frame-border:          1.5px solid #3366dd;
+  --pyTooling-zoom-frame-background:      rgba(51, 102, 221, 0.12);
+  --pyTooling-drawing-link-background:    rgba(128, 128, 128, 0.25);
 }
 
 span.bolditalic {
