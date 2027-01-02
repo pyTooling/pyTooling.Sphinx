@@ -26,12 +26,12 @@ inheritance-diagram
 
       .. code-block:: ReST
 
-         .. inheritance-diagram:: pyTooling.Table.Row
+         .. inheritance-diagram:: pyTooling.Cartesian2D.Drawing.Square
             :parts: 1
 
-This is how the example renders:
+This is how the example renders: a class with several levels of base-classes, many of them mixins.
 
-.. inheritance-diagram:: pyTooling.Table.Row
+.. inheritance-diagram:: pyTooling.Cartesian2D.Drawing.Square
    :parts: 1
 
 
