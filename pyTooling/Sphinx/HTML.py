@@ -989,7 +989,8 @@ def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 	its suffix (see :func:`createFileName`), and the script :file:`SaveDrawing.js` adds the button.
 
 	Each resolved :class:`~pyTooling.Sphinx.Node.DrawingLink` is a link: in the SVG image an ``<a>`` element with a
-	transparent rectangle above the drawing, for a PNG image an ``<area>`` element of an image map.
+	transparent rectangle above the drawing, for a PNG image an ``<area>`` element of an image map. It opens in the same
+	browser tab, also a link to another site: no icon tells the reader, that it would open a new one.
 
 	:param translator: The HTML translator writing the page.
 	:param node:       The drawing.
@@ -1007,8 +1008,7 @@ def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 	links = []
 	for link in node.findall(DrawingLink):
 		if (reference := link.next_node(nodes.reference)) is not None:
-			attributes =         {name: reference[name] for name in ("target", "rel") if name in reference}
-			attributes["href"] = reference["refuri"] if "refuri" in reference else f"#{reference['refid']}"
+			attributes = {"href": reference["refuri"] if "refuri" in reference else f"#{reference['refid']}"}
 			if not link.get("focusable", True):
 				attributes["tabindex"] = "-1"
 
