@@ -845,8 +845,6 @@ class Fields(Package):
 
 	#: A module with classes and a function having type hints.
 	_MODULE = dedent('''\
-		from typing import Optional as Nullable
-
 		__all__ = ["reset", "measure", "FieldError", "Initialized", "Inheriting", "Described", "Partly"]
 
 		def reset(size: int) -> None:
@@ -886,7 +884,7 @@ class Fields(Package):
 			def Value(self) -> int:
 				"""Return a value."""
 
-			def Maybe(self) -> Nullable[int]:
+			def Maybe(self) -> int | None:
 				"""Return a value or nothing."""
 
 			@property
