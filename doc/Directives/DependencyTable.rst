@@ -372,6 +372,72 @@ them with ``"pyTooling"``, or one kind with ``"pyTooling.<subtype>"``:
 documentation renders.
 
 
+.. _DIR/DependencyTable/Process:
+
+From the Requirements to the Table
+**********************************
+
+The steps are done at three times: while :file:`conf.py` is read, for each table, and when the build ends. How a
+requirement becomes a release, and which warnings it can cause, is described in pyTooling's documentation:
+:external+pyTool:ref:`DEPENDENCIES/Resolver`.
+
+.. pytooling:canvas::
+   :file:    DependencyTable/Process.py
+   :caption: The steps (blue), the configuration values and options they read (orange), and pyTooling's classes they use
+             (green).
+   :alt:     Steps from the configuration in conf.py to the rows of a dependency table.
+
+   canvas = drawProcess()
+
+#. **Combine the license overrides.** The sources are read and combined in the order they are named
+   (:ref:`License Overrides <DIR/DependencyTable/overrides>`).
+#. **Read the files of the entrypoints.** A requirements file is read by
+   :class:`~pyTooling.Dependency.Python.RequirementsFile`, a :file:`pyproject.toml` file by
+   :class:`~pyTooling.Dependency.Python.PyProjectFile`. Each entrypoint becomes an
+   :class:`~pyTooling.Sphinx.DependencyTable.Entrypoint`. The package index isn't asked yet.
+#. **Find the entrypoint.** The directive's argument names it. An entrypoint stated by ``package`` or ``packages`` gets
+   its requirements now: the index is asked for the newest release. The answer is kept for the next table of this
+   entrypoint.
+#. **Resolve the requirements.** The :class:`~pyTooling.Sphinx.DependencyTable.DependencyCollector` creates a
+   :class:`~pyTooling.Dependency.Resolver.Resolver` per table, as each table has its own ``:depth:``. All levels are
+   resolved before the table is created. The resolvers share one
+   :class:`~pyTooling.Dependency.Python.PythonPackageIndex`, which keeps what was downloaded.
+
+   Environment markers aren't evaluated, so a table doesn't depend on the computer it's built on: a dependency needed on
+   Windows only (``colorama; sys_platform == "win32"``) is listed, too.
+#. **Find the duplicates.** ``:duplicates:`` and ``:duplicate-match:`` decide which lines are folded or replaced by a
+   link.
+#. **Create the rows.** Each requirement of the entrypoint becomes a row, sorted by name.
+#. **Report.** The log gets the time spent on the package index, and a warning lists the packages with an unknown
+   license.
+
+All other warnings are reported by the step causing them (:ref:`Warnings <DIR/DependencyTable/warnings>`).
+
+.. note::
+
+   If Sphinx reads the documents in parallel (``sphinx-build -j``), each process has a package index of its own. So a
+   package can be downloaded once per process. The last step reports the time and the licenses of all processes.
+
+The cells of a row show:
+
+Package
+  |rarr| the package's name, and the extras named by the requirement. The link is the first one known of: documentation,
+  repository, page on the package index.
+Version
+  |rarr| the version constraint of the **requirement**, not the version of the selected release. Options
+  ``:simplified-versions:`` and ``:version-format:`` shorten it.
+License
+  |rarr| the license of the selected release. If several licenses apply at the same time, each has its own line. The
+  link is the license file stated by an override, else the license's page of its publisher, OSI or SPDX. An unknown
+  license is shown in italics, as the package index published it.
+Dependencies
+  |rarr| the requirements of the selected release, and of the extras named by the requirement, as a tree. Option
+  ``:dependency-format:`` selects what a line states.
+
+A requirement without a selected release still gets its row: the license is *unknown*, the dependencies are *not
+evaluated*.
+
+
 .. _DIR/DependencyTable/Competitors:
 
 Competing Solutions

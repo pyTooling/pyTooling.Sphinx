@@ -98,6 +98,7 @@ from docutils                          import nodes
 from docutils.parsers.rst              import directives
 from sphinx                            import addnodes
 from sphinx.application                import Sphinx
+from sphinx.environment                import BuildEnvironment
 from sphinx.transforms.post_transforms import SphinxPostTransform
 from sphinx.util                       import logging
 
@@ -332,10 +333,18 @@ def _ReportWarning(prefix: str, warning: BaseException, *, subtype: str) -> None
 
 _COLLECTORS: dict[int, "DependencyCollector"] = {}
 """
-The collector of each running build, by the id of its Sphinx application.
+The collector of each running build, by the id of its Sphinx application's event manager, which is the one of the build
+environment, too.
 
 It can't live on the build environment, which Sphinx pickles between runs - an open HTTP session and the locks
 guarding lazy loading are not picklable, and a cached view of a package index would be stale anyway.
+"""
+
+_REPORT_ATTRIBUTE = "pyTooling_DependencyReport"
+"""
+Name of the build environment's attribute for the parameters of :meth:`DependencyCollector.Merge`.
+
+If Sphinx reads documents in parallel, the environment is what a process hands back.
 """
 
 
@@ -461,6 +470,8 @@ class DependencyCollector(metaclass=ExtendedType, slots=True):
 	_stopwatch:   Stopwatch                                #: Runs only while a resolution is in progress.
 	_unresolved:  dict[str, tuple[str, ...]]               #: Packages whose license the index couldn't answer for,
 	                                                       #: mapped to what it published instead.
+	_mergedCount: int                                      #: Number of resolutions in other processes.
+	_mergedTime:  float                                    #: Seconds spent on the index in other processes.
 
 	def __init__(
 		self,
@@ -484,6 +495,8 @@ class DependencyCollector(metaclass=ExtendedType, slots=True):
 		self._graph =       None
 		self._index =       None
 		self._unresolved =  {}
+		self._mergedCount = 0
+		self._mergedTime =  0.0
 
 		# 'preferPause', so each 'with' around a resolution is one active span: 'Activity' is the time spent resolving
 		# rather than the age of the collector, and 'ActiveCount' is the number of resolutions
@@ -520,11 +533,11 @@ class DependencyCollector(metaclass=ExtendedType, slots=True):
 
 		The stopwatch runs for exactly one span per resolution, so this is its
 		:attr:`~pyTooling.Stopwatch.Stopwatch.ActiveCount` - counting them a second time in a field of our own
-		would be a second answer to one question.
+		would be a second answer to one question. The resolutions of other processes are added by :meth:`Merge`.
 
 		:returns: Number of resolutions.
 		"""
-		return self._stopwatch.ActiveCount
+		return self._stopwatch.ActiveCount + self._mergedCount
 
 	@readonly
 	def Seconds(self) -> float:
@@ -533,11 +546,11 @@ class DependencyCollector(metaclass=ExtendedType, slots=True):
 
 		This is the stopwatch's :attr:`~pyTooling.Stopwatch.Stopwatch.Activity` - the sum of the intervals it ran -
 		not its duration, because it is paused between resolutions and everything the build does in between is not
-		time this collector spent.
+		time this collector spent. The time of other processes is added by :meth:`Merge`.
 
 		:returns: Seconds spent on the index.
 		"""
-		return self._stopwatch.ActivityInSeconds
+		return self._stopwatch.ActivityInSeconds + self._mergedTime
 
 	@readonly
 	def UnresolvedLicenses(self) -> dict[str, tuple[str, ...]]:
@@ -551,6 +564,34 @@ class DependencyCollector(metaclass=ExtendedType, slots=True):
 		:returns: Canonical names of the packages needing a license override, mapped to what the index published for them.
 		"""
 		return self._unresolved
+
+	@readonly
+	def Report(self) -> tuple[int, float, dict[str, tuple[str, ...]]]:
+		"""
+		Read-only property to return what this process collected, as the parameters of :meth:`Merge`.
+
+		Numbers merged before are left out: Sphinx starts a process reading documents as a copy of the main process, which
+		might have merged other processes already.
+
+		:returns: A 3-tuple consisting of:
+
+		          * The number of resolutions.
+		          * The seconds spent on the index.
+		          * The packages whose license the index couldn't answer for, mapped to what it published.
+		"""
+		return self._stopwatch.ActiveCount, self._stopwatch.ActivityInSeconds, self._unresolved
+
+	def Merge(self, resolutionCount: int, seconds: float, unresolvedLicenses: Mapping[str, tuple[str, ...]]) -> None:
+		"""
+		Add what another process collected, which read a part of the documents.
+
+		:param resolutionCount:    Number of resolutions in the other process.
+		:param seconds:            Seconds the other process spent on the package index.
+		:param unresolvedLicenses: Packages whose license the index couldn't answer for, mapped to what it published.
+		"""
+		self._mergedCount += resolutionCount
+		self._mergedTime +=  seconds
+		self._unresolved.update(unresolvedLicenses)
 
 	def Resolve(self, requirements: Iterable[Requirement], limit: Nullable[int]) -> Resolution:
 		"""
@@ -957,7 +998,7 @@ def prepareEntrypoints(sphinx: Sphinx, config: Config) -> None:
 			except (DependencyError, ConfigurationError, OSError) as cause:
 				raise SphinxExtensionError(f"{location}: Override file '{path}' can't be read: {cause}") from cause
 
-	_COLLECTORS[id(sphinx)] = DependencyCollector(
+	_COLLECTORS[id(sphinx.events)] = DependencyCollector(
 		readEntrypoints(declarations, confDirectory, projectRoot),
 		getattr(config, f"{CONFIG_PREFIX}_IndexURL", DEFAULT_INDEX_URL),
 		getattr(config, f"{CONFIG_PREFIX}_APIURL", DEFAULT_API_URL),
@@ -1043,6 +1084,7 @@ class DependencyTable(BaseDirective):
 				collector = self._Collector()
 				requirements = self._Requirements(identifier, collector)
 				resolution = collector.Resolve(requirements.values(), limit)
+				setattr(self.env, _REPORT_ATTRIBUTE, collector.Report)
 				self._identifier =        identifier
 				self._duplicateOf =       self._FindDuplicates(resolution)
 				self._originals =         set(self._duplicateOf.values())
@@ -1076,7 +1118,7 @@ class DependencyTable(BaseDirective):
 		:returns:                     The collector shared by every table of this build.
 		:raises SphinxExtensionError: If no entrypoint was configured.
 		"""
-		if (collector := _COLLECTORS.get(id(self.env.app), None)) is None:
+		if (collector := _COLLECTORS.get(id(self.env.events), None)) is None:
 			raise SphinxExtensionError(
 				f"No entrypoint is configured. Declare one in conf.py: {CONFIG_PREFIX}_Requirements."
 			)
@@ -1183,7 +1225,7 @@ class DependencyTable(BaseDirective):
 		release =     _SelectedRelease(resolved)
 		location =    self.get_location()
 
-		tableRow += self._PackageEntry(requirement, resolved.Project, location)
+		tableRow += self._PackageEntry(requirement, resolved.Project, release, location)
 		specifier = self._FormatSpecifier(requirement.specifier, self._simplify, self._versionFormat)
 
 		tableRow += nodes.entry("", nodes.paragraph(text=specifier))
@@ -1255,7 +1297,7 @@ class DependencyTable(BaseDirective):
 		return ", ".join(dict.fromkeys(rendered))
 
 	@staticmethod
-	def _PackageURL(project: Nullable[Project]) -> Nullable[str]:
+	def _PackageURL(project: Nullable[Project], release: Nullable[Release]) -> Nullable[str]:
 		"""
 		Return the page a package's name should link to, most useful first.
 
@@ -1263,30 +1305,42 @@ class DependencyTable(BaseDirective):
 		*what is this*, its **repository** answers *where does it come from*, and its page on the **package index**
 		is what the index itself can always answer. Only a package the index doesn't know at all goes unlinked.
 
+		The selected release is asked, as it's the one whose details were downloaded. The project only mirrors its newest
+		release, which might be another one.
+
 		:param project: The project, or ``None`` if the index doesn't know it.
+		:param release: The selected release, or ``None`` if none was selected.
 		:returns:       The URL to link the name to, or ``None`` if there is nothing to link to.
 		"""
 		if project is None:
 			return None
 
-		for url in (project.DocumentationURL, project.RepositoryURL, project.URL):
+		source = project if release is None else release
+		for url in (source.DocumentationURL, source.RepositoryURL, project.URL):
 			if url is not None:
 				return str(url)
 
 		return None
 
 	@classmethod
-	def _PackageEntry(cls, requirement: Requirement, project: Nullable[Project], location: Nullable[str]) -> nodes.entry:
+	def _PackageEntry(
+		cls,
+		requirement: Requirement,
+		project: Nullable[Project],
+		release: Nullable[Release],
+		location: Nullable[str]
+	) -> nodes.entry:
 		"""
 		Render the package's name, linked to where a reader can find out about it.
 
 		A name linked to a repository stated by a license override
-		(:attr:`~pyTooling.Dependency.Package.RepositoryJustification`) is followed by an
+		(:attr:`~pyTooling.Dependency.PackageVersion.RepositoryJustification`) is followed by an
 		:class:`~pyTooling.Sphinx.Node.OverrideJustification`: a pencil showing the override's justification (see
 		:meth:`_CreateNote`).
 
 		:param requirement: The requirement naming the package.
 		:param project:     The project, or ``None`` if the index doesn't know it.
+		:param release:     The selected release, or ``None`` if none was selected.
 		:param location:    Location the warnings about the justification are reported at, or ``None``.
 		:returns:           The table entry.
 		"""
@@ -1294,7 +1348,7 @@ class DependencyTable(BaseDirective):
 		entry += (paragraph := nodes.paragraph())
 
 		name = cls._PackageName(requirement, project)
-		if (url := cls._PackageURL(project)) is not None:
+		if (url := cls._PackageURL(project, release)) is not None:
 			paragraph += nodes.reference("", name, refuri=url)
 		else:
 			paragraph += nodes.Text(name)
@@ -1302,9 +1356,10 @@ class DependencyTable(BaseDirective):
 		if (extras := cls._ExtrasText(requirement)) != "":
 			paragraph += nodes.Text(extras)
 
+		source = project if release is None else release
 		if (
-			url is not None and url == str(project.RepositoryURL) and
-			(justification := project.RepositoryJustification) is not None
+			url is not None and url == str(source.RepositoryURL) and
+			(justification := source.RepositoryJustification) is not None
 		):
 			paragraph += nodes.Text(" ")
 			paragraph += cls._CreateNote(OverrideJustification, _JUSTIFICATION_ICON, justification, name, location)
@@ -1784,7 +1839,7 @@ class DependencyTable(BaseDirective):
 		paragraph = nodes.paragraph()
 
 		name = self._PackageName(requirement, project)
-		if (url := self._PackageURL(project)) is not None:
+		if (url := self._PackageURL(project, release)) is not None:
 			paragraph += nodes.reference("", name, refuri=url)
 		else:
 			paragraph += nodes.Text(name)
@@ -1954,6 +2009,34 @@ def formatUnresolvedLicenses(unresolved: Mapping[str, tuple[str, ...]]) -> str:
 	return "\n".join(lines)
 
 
+@export
+def clearReport(app: Sphinx, environment: BuildEnvironment, documentNames: list[str]) -> None:
+	"""
+	Call-back for Sphinx' ``env-before-read-docs`` event: remove the numbers of a previous build, as Sphinx stores the
+	environment between two builds.
+
+	:param app:           The Sphinx application.
+	:param environment:   The build environment.
+	:param documentNames: Names of the documents to read.
+	"""
+	environment.__dict__.pop(_REPORT_ATTRIBUTE, None)
+
+
+@export
+def mergeReport(app: Sphinx, environment: BuildEnvironment, documentNames: set[str], other: BuildEnvironment) -> None:
+	"""
+	Call-back for Sphinx' ``env-merge-info`` event: take over what a process reading a part of the documents collected.
+
+	:param app:           The Sphinx application.
+	:param environment:   The build environment.
+	:param documentNames: Names of the documents the other process read.
+	:param other:         The other process' build environment.
+	"""
+	if (report := other.__dict__.get(_REPORT_ATTRIBUTE, None)) is not None:
+		_COLLECTORS[id(app.events)].Merge(*report)
+
+
+@export
 def reportBuildTime(app: Sphinx, exception: Nullable[Exception]) -> None:
 	"""
 	Report what querying the package index cost this build.
@@ -1965,7 +2048,7 @@ def reportBuildTime(app: Sphinx, exception: Nullable[Exception]) -> None:
 	:param app:       The Sphinx application that finished building.
 	:param exception: The exception that ended the build, or ``None`` if it succeeded.
 	"""
-	if (collector := _COLLECTORS.pop(id(app), None)) is None or collector.ResolutionCount == 0:
+	if (collector := _COLLECTORS.pop(id(app.events), None)) is None or collector.ResolutionCount == 0:
 		return
 
 	_logger.info(
