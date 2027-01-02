@@ -249,7 +249,8 @@ In HTML, the scale stays at the lower edge of the window together with the table
 through the table. Every other format, e.g. LaTeX, writes the levels as a sentence. Option
 :rst:dir:`report:doc-coverage:legend` draws the scale above the table instead, or leaves it out.
 
-Button *i* in the table's header explains the columns.
+The title of a column shows its description, while the mouse is above it. Button *i* at the right edge of the header
+explains all columns and the colors. In a :ref:`zoom box <DIR/ZoomBox>`, it's one of the box' buttons.
 
 Directive :rst:dir:`report:doc-coverage-legend` renders the levels as a table of its own, e.g. on another page:
 

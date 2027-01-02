@@ -607,7 +607,8 @@ class DocCoverage(DocCoverageBase):
 			],
 			classes=cssClasses
 		)
-		tableGroup.next_node(nodes.entry)[0].append(self._CreateInfo())
+		info = self._CreateInfo()
+		self._ExplainTable(tableGroup, info, [description for _, description in info["entries"]])
 		tableBody = nodes.tbody()
 		tableGroup += tableBody
 

@@ -583,6 +583,21 @@ class CodeCoverage(CodeCoverageBase):
 		self._name =             packageConfiguration["name"]
 		self._failBelow =        packageConfiguration["failBelow"]
 
+	_LINE_COLUMNS:   ClassVar[tuple[tuple[str, str], ...]] = (
+		("Total",    "Lines that can be executed."),
+		("Excluded", "Lines excluded from the measurement."),
+		("Covered",  "Lines that were executed."),
+		("Missing",  "Lines that weren't executed."),
+		("Coverage", "The covered lines in percent.")
+	)  #: The columns of the line coverage, with their descriptions.
+	_BRANCH_COLUMNS: ClassVar[tuple[tuple[str, str], ...]] = (
+		("Total",    "Branches that can be taken."),
+		("Covered",  "Branches that were taken."),
+		("Partial",  "Lines with some branches taken, but not all."),
+		("Missing",  "Branches that weren't taken."),
+		("Coverage", "The covered branches in percent.")
+	)  #: The columns of the branch coverage, with their descriptions.
+
 	def _GenerateCoverageTable(self) -> nodes.table:
 		"""
 		Build the table: two header rows, a row per directory and source file, and a summary row.
@@ -601,8 +616,12 @@ class CodeCoverage(CodeCoverageBase):
 		if self._noBranchCoverage:
 			columns.pop(2)
 
-		tableGroup = self._CreateDoubleRowTableHeader(identifier=self._reportID, columns=columns, classes=cssClasses)
-		tableGroup.next_node(nodes.entry)[0].append(self._CreateInfo())
+		tableGroup =   self._CreateDoubleRowTableHeader(identifier=self._reportID, columns=columns, classes=cssClasses)
+		descriptions = [description for _, description in self._LINE_COLUMNS]
+		if not self._noBranchCoverage:
+			descriptions.extend(description for _, description in self._BRANCH_COLUMNS)
+
+		self._ExplainTable(tableGroup, self._CreateInfo(), descriptions)
 		tableBody = nodes.tbody()
 		tableGroup += tableBody
 
@@ -625,13 +644,7 @@ class CodeCoverage(CodeCoverageBase):
 		"""
 		if self._noBranchCoverage:
 			summary = "The color of a row is the level of its line coverage."
-			entries = [
-				("Total",    "Lines that can be executed."),
-				("Excluded", "Lines excluded from the measurement."),
-				("Covered",  "Lines that were executed."),
-				("Missing",  "Lines that weren't executed."),
-				("Coverage", "The covered lines in percent.")
-			]
+			entries = list(self._LINE_COLUMNS)
 		else:
 			summary = "The color of a row is the level of its line coverage or branch coverage, whichever is lower."
 			entries = [

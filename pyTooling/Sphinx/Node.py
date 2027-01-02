@@ -161,11 +161,22 @@ class TreeLegendItem(nodes.inline):
 @export
 class ReportInfo(nodes.inline):
 	"""
-	A button explaining a report table, which HTML draws as an *i* opening a box; every other format writes nothing.
+	A button explaining a report table, which HTML draws as an *i* in a circle at the right edge of the table's header. It
+	opens a box. Every other format writes nothing.
 
 	Attribute ``summary`` holds the first paragraph, and ``entries`` a list of ``(name, description)`` pairs, e.g. of the
 	table's columns. ``identifier`` is the box' ID, which is unique on the page. The node has no children, so a format
 	writing its base-class - an inline element - writes nothing.
+	"""
+
+
+@export
+class ReportColumnTitle(nodes.inline):
+	"""
+	The title of a column in a report table, explained by a tooltip in HTML.
+
+	Attribute ``description`` is the text of the tooltip. A format writing its base-class - an inline element - writes the
+	title only.
 	"""
 
 

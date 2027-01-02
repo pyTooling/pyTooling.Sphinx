@@ -168,6 +168,7 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateAbbreviation, translateTreeItem, translateTreeLabel, \
                                     translateTreeSeparator, translateTreeDescription, translateTreeLegend, \
                                     translateTreeLegendItem, translateCopyButton, translateReportInfo, \
+                                    translateReportColumnTitle, \
                                     translateCoverageScale, translateEmoji, \
                                     translateLineBreak as translateLineBreakAsHTML, \
                                     translateReportIndentation as translateReportIndentationAsHTML, \
@@ -183,7 +184,8 @@ from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLa
                                     translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX, \
                                     translateDrawing as translateDrawingAsLaTeX
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
-                                    CopyButton, CoverageScale, ReportInfo, CoverageListing, DocCoverageListing, \
+                                    CopyButton, CoverageScale, ReportInfo, ReportColumnTitle, \
+                                    CoverageListing, DocCoverageListing, \
                                     TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
                                     FoldedDependencies, FoldedSummary, LicenseFinding, OverrideJustification, \
@@ -267,6 +269,7 @@ NODES: tuple[RegisteredNode, ...] = (
 	{"name": "TreeLegendItem",        "node": TreeLegendItem,        "html": translateTreeLegendItem},
 	{"name": "CopyButton",            "node": CopyButton,            "html": translateCopyButton},
 	{"name": "ReportInfo",            "node": ReportInfo,            "html": translateReportInfo},
+	{"name": "ReportColumnTitle",     "node": ReportColumnTitle,     "html": translateReportColumnTitle},
 	{"name": "CoverageScale",         "node": CoverageScale,         "html": translateCoverageScale},
 	{"name": "Abbreviation",          "node": Abbreviation,          "html": translateAbbreviation},
 	{"name": "Landscape",             "node": Landscape,             "html": translateLandscapeAsHTML,
@@ -607,6 +610,26 @@ class BaseDirective(ObjectDescription[str]):
 			headerRow += nodes.entry("", div, classes=[] if columnClasses is None else columnClasses)
 
 		return tableGroup
+
+	@staticmethod
+	def _ExplainTable(tableGroup: nodes.tgroup, info: ReportInfo, descriptions: Iterable[str]) -> None:
+		"""
+		Add the button explaining a table to the right edge of the table's header, and a tooltip to the titles of the
+		columns.
+
+		:param tableGroup:   The table's column group, with the header in it.
+		:param info:         The button.
+		:param descriptions: The descriptions of the last columns, in their order. A column before them gets no tooltip.
+		"""
+		rows =  tableGroup.next_node(nodes.thead).children
+		texts = tuple(descriptions)
+		for entry, description in zip(rows[-1].children[-len(texts):], texts):
+			paragraph =    entry[0]
+			paragraph[:] = [ReportColumnTitle("", "", *paragraph.children, description=description)]
+
+		corner = rows[0][-1]
+		corner["classes"].append("report-info-cell")
+		corner[0].append(info)
 
 	def _internalError(
 		self,

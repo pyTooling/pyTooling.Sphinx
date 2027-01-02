@@ -489,7 +489,7 @@
       this.legend =      element.matches(".report-table-with-legend > *") ? element.nextElementSibling : null;
       this.hasHeight =   element.style.getPropertyValue("--pyTooling-zoom-height") !== "";  /* Set by the writer. */
       this.listeners =   null;     /* Ends the listeners, when the box is left out. */
-      this.savePlace =   null;     /* The place of the button saving the drawing, before it moved to the others. */
+      this.places =      [];       /* The places of the content's buttons, before they moved to the others. */
 
       this.width =         0;      /* Size of the content at scale 1; 0 until it's measured. */
       this.height =        0;
@@ -557,10 +557,8 @@
         parts.release();
       }
 
-      if (this.savePlace !== null) {
-        const {button, parent, next} = this.savePlace;
+      for (const {button, parent, next} of this.places.splice(0)) {
         parent.insertBefore(button, next);
-        this.savePlace = null;
       }
 
       this.tools.remove();
@@ -660,9 +658,7 @@
       /* The button saving the drawing stays at its place, while the drawing is moved. */
       const saveButtons = this.content.querySelectorAll(".pytooling-save");
       if (saveButtons.length === 1) {
-        this.savePlace = {
-          button: saveButtons[0], parent: saveButtons[0].parentNode, next: saveButtons[0].nextSibling
-        };
+        this.rememberPlace(saveButtons[0]);
         if (this.isLimited) {
           this.buttons.overview.before(saveButtons[0]);
         } else {
@@ -670,6 +666,17 @@
         }
         saveButtons[0].style.removeProperty("padding-right");  /* its distance to the drawing beside it */
       }
+
+      /* So does the button explaining a report table. */
+      const infoButtons = this.content.querySelectorAll("button.report-info");
+      if (infoButtons.length === 1) {
+        this.rememberPlace(infoButtons[0]);
+        this.buttons.help.after(infoButtons[0]);
+      }
+    }
+
+    rememberPlace(button) {
+      this.places.push({button, parent: button.parentNode, next: button.nextSibling});
     }
 
     addHelp() {

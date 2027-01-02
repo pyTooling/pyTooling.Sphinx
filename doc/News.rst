@@ -37,6 +37,9 @@ Version 1.x (2026)
 
    .. rubric:: Changes
 
+   * In the tables of :rst:dir:`report:code-coverage` and ``report:doc-coverage``, the title of a column has a tooltip
+     with its description. The button explaining the table is a pale icon at the right edge of the header, and its box
+     doesn't hide the titles anymore.
    * The button saving a drawing is on the drawing, in its upper right corner, and only shown, while the mouse is above
      the drawing. Before, it was beside the drawing. There it still is, if it would hide a text.
    * In a zoom box without a table, the buttons and the help say *Fit the width* and *Fit the height* instead of *Fit

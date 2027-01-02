@@ -94,7 +94,8 @@
   --pyTooling-zoom-legend-background:   #fcfcfc;
   --pyTooling-coverage-scale-color:       #404040;
   --pyTooling-coverage-scale-limit-color: #b00020;
-  --pyTooling-report-info-color:          #2980b9;
+  --pyTooling-report-info-color:          #717c96;
+  --pyTooling-report-info-hover-color:    #2980b9;
   --pyTooling-zoom-sticky-background:   #e8edf7;
   --pyTooling-zoom-button-size:         28px;
   --pyTooling-zoom-button-color:        #404040;
@@ -776,20 +777,44 @@ div.report-coverage-scale-limits > span.report-coverage-scale-limit {
   font-weight: bold;
 }
 
-/* The button explaining a report table, and its box, which the browser shows above everything. */
-button.report-info {
-  width: 18px;
-  height: 18px;
-  margin-left: 8px;
-  padding: 0;
+/* The button explaining a report table, at the right edge of the header, and its box, which the browser shows above
+   everything. In a zoom box, the button is one of the box' buttons. */
+table.docutils > thead > tr > th.report-info-cell {
+  position: relative;
+  padding-right: 34px;
+}
+th.report-info-cell > p > button.report-info {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  padding: 1px;
   border: none;
-  border-radius: 50%;
-  background: var(--pyTooling-report-info-color);
-  color: #fff;
-  font: italic bold 13px/18px serif;
-  text-align: center;
-  vertical-align: middle;
+  background: none;
+  color: var(--pyTooling-report-info-color);
+  transform: translateY(-50%);
   cursor: pointer;
+}
+button.report-info > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+th.report-info-cell > p > button.report-info:hover,
+th.report-info-cell > p > button.report-info:focus-visible {
+  color: var(--pyTooling-report-info-hover-color);
+}
+
+/* The tooltip of a column's title is shown above the whole cell. */
+table.docutils > thead > tr > th:has(> p > span.report-column-title) {
+  position: relative;
+}
+span.report-column-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 span.report-info-box {
   max-width: min(640px, 90vw);
