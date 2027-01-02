@@ -196,6 +196,22 @@ the public members are described, as autodoc does:
   ``pyTooling_ReplaceInheritanceDiagram = True``, the diagrams need Graphviz.
 
 
+.. _PAGES/Python/Fields:
+
+Fields of Type Hints
+********************
+
+The type hints of a method are shown in fields like *Parameters* and *Return type*. They are added by autodoc, or by the
+extension :pypi:`sphinx-autodoc-typehints`. On the pages of the class reference, two kinds of these fields are left out:
+
+* The parameters of a class without a description, if the class' method ``__init__`` is described: it lists the same
+  parameters. Parameters described in the doc-string of the class stay.
+* The return type ``None``. Any other return type stays, and the text of a field ``:returns:``, too.
+
+No setting is needed for it. If ``__init__`` isn't described, e.g. without the option ``special``, the class lists its
+parameters. Other pages of the documentation aren't changed.
+
+
 .. _PAGES/Python/Template:
 
 Template

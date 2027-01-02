@@ -16,3 +16,6 @@ mdit-py-plugins ~= 0.8
 
 # Drawings of domain 'pytooling' in LaTeX: extra 'canvas'
 matplotlib ~= 3.11
+
+# Fields of type hints on the pages of a class reference
+sphinx_autodoc_typehints ~= 3.17

@@ -839,6 +839,207 @@ class Inherited(Package):
 				self.assertIn(f"<strong>{name}</strong>", html)
 
 
+@testsuite("Fields of type hints")
+class Fields(Package):
+	"""The fields created from type hints, like ``Parameters`` and ``Return type``."""
+
+	#: A module with classes and a function having type hints.
+	_MODULE = dedent('''\
+		from typing import Optional as Nullable
+
+		__all__ = ["reset", "measure", "FieldError", "Initialized", "Inheriting", "Described", "Partly"]
+
+		def reset(size: int) -> None:
+			"""
+			Reset.
+
+			:param size: Size after the reset.
+			"""
+
+		def measure() -> int:
+			"""Measure."""
+
+		class FieldError(Exception):
+			"""An error."""
+
+			def __init__(self, reason: str) -> None:
+				"""
+				Initialize.
+
+				:param reason: Reason of the error.
+				"""
+
+		class Initialized:
+			"""A class with an initializer."""
+
+			def __init__(self, width: int, *others: int) -> None:
+				"""
+				Initialize.
+
+				:param width:  Width of it.
+				:param others: Other widths.
+				"""
+
+			def Nothing(self) -> None:
+				"""Return nothing."""
+
+			def Value(self) -> int:
+				"""Return a value."""
+
+			def Maybe(self) -> Nullable[int]:
+				"""Return a value or nothing."""
+
+			@property
+			def Width(self) -> int:
+				"""
+				The width.
+
+				:returns: A width.
+				"""
+
+			def __exit__(self, exc_type: type) -> None:
+				"""
+				Exit the context.
+
+				:param exc_type: Exception type
+				:returns:        ``None``
+				"""
+
+		class Inheriting(Initialized):
+			"""A class without an own initializer."""
+
+		class Described:
+			"""
+			A class describing its parameter.
+
+			:param width: Width described by the class.
+			"""
+
+			def __init__(self, width: int) -> None:
+				"""Initialize."""
+
+		class Partly:
+			"""
+			A class describing one of two parameters.
+
+			:param width: Width described by the class.
+			"""
+
+			def __init__(self, width: int, height: int) -> None:
+				"""Initialize."""
+	''')
+
+	def _fields(self, name: str) -> dict[str, str]:
+		"""
+		Return the fields of an object on the module's page, without the ones of its members.
+
+		:param name: Name of the object in the module.
+		:returns:    A dictionary of texts by the field's name.
+		"""
+		description = self._page("Module").partition(f'id="{self._name}.Module.{name}"')[2]
+		# a class' fields are above its first member
+		fields = description.partition('<dt class="sig')[0].partition('<dl class="field-list')[2]
+		return {
+			sub("<[^>]*>", "", field): " ".join(sub("<[^>]*>", "", text).split())
+			for field, text in findall(r"(?s)<dt class=\"field-\w+\">(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>", fields)
+		}
+
+	def _buildModule(self, conf: str, **options: Any) -> None:
+		"""
+		Build the page of the module, and check that there is no warning.
+
+		:param conf:    Python code appended to :file:`conf.py`.
+		:param options: Options of the classes and exceptions.
+		"""
+		self._write("Module.py", self._MODULE)
+		self._buildPackage(conf=f"{CONF}{conf}", classes=options, exceptions=options)
+		self.assertListEqual([], self._warningLines())
+
+	@testcase("Parameters and return types")
+	def TypeHints(self) -> None:
+		"""
+		A class doesn't repeat the parameters of its described initializer, and a return type ``None`` isn't shown. All
+		other fields are kept.
+
+		Builds the page of a module with and without ``sphinx_autodoc_typehints``, and with the type hints in the
+		signature only, and in the description, too.
+		"""
+		for extension in (False, True):
+			for typeHints in ("both", "signature"):
+				with self.subTest(extension=extension, typeHints=typeHints):
+					conf = f"autodoc_typehints = {typeHints!r}\n"
+					if extension:
+						conf += "extensions.append('sphinx_autodoc_typehints')\n"
+
+					self._buildModule(conf, special=True, inherited=True, skip=["builtins"])
+
+					# without the extension, the types are only in the signature
+					hasTypes =   extension or typeHints == "both"
+					integer =    " (int)" if hasTypes else ""
+					returnType = {"Return type:": "int"} if hasTypes else {}
+
+					self.assertDictEqual({"Parameters:": f"size{integer} – Size after the reset."}, self._fields("reset"))
+					self.assertDictEqual(returnType, self._fields("measure"))
+
+					for name in ("FieldError", "Initialized", "Inheriting"):
+						self.assertDictEqual({}, self._fields(name))
+
+					for name in ("Initialized", "Inheriting"):
+						initializer = self._fields(f"{name}.__init__")
+						self.assertListEqual(["Parameters:"], list(initializer))
+						self.assertIn(f"width{integer} – Width of it.", initializer["Parameters:"])
+						self.assertIn(f"others{integer} – Other widths.", initializer["Parameters:"])
+
+					self.assertDictEqual({}, self._fields("Initialized.Nothing"))
+					self.assertDictEqual(returnType, self._fields("Initialized.Value"))
+					self.assertDictEqual({"Return type:": "int | None"} if hasTypes else {}, self._fields("Initialized.Maybe"))
+					self.assertDictEqual({"Returns:": "A width."}, self._fields("Initialized.Width"))
+
+					exit = self._fields("Initialized.__exit__")
+					self.assertListEqual(["Parameters:", "Returns:"], list(exit))
+					self.assertEqual("None", exit["Returns:"])
+
+					for name in ("Described", "Partly"):
+						self.assertDictEqual(
+							{"Parameters:": f"width{integer} – Width described by the class."}, self._fields(name)
+						)
+
+	@testcase("Initializer isn't described")
+	def NoInitializer(self) -> None:
+		"""
+		A class lists its parameters, if its initializer isn't described: nothing else names their types.
+
+		Builds the page of a module without describing the special methods.
+		"""
+		self._buildModule("autodoc_typehints = 'both'\n")
+
+		self.assertDictEqual({"Parameters:": "reason (str)"}, self._fields("FieldError"))
+		self.assertDictEqual({"Parameters:": "width (int) others (int)"}, self._fields("Initialized"))
+
+	@testcase("Other pages")
+	def OtherPages(self) -> None:
+		"""
+		The fields on a page, which isn't part of the class reference, aren't changed.
+
+		Describes a class and a function of the package on the index page.
+		"""
+		self._write("Module.py", self._MODULE)
+		self._build(
+			f"Index\n#####\n\n"
+			f".. autoclass:: {self._name}.Module.Initialized\n   :special-members: __init__\n   :no-index:\n\n"
+			f".. toctree::\n\n   api/{self._name}\n",
+			conf=(
+				f"{CONF}autodoc_typehints = 'both'\n"
+				f"pyTooling_ClassReference_Packages = {{{self._name!r}: {{'directory': '../{self._name}', 'pages': 'api'}}}}\n"
+			)
+		)
+
+		self.assertListEqual([], self._warningLines())
+		html = self._html("index")
+		self.assertEqual(2, html.count("Parameters<span"))
+		self.assertEqual(1, html.count("Return type<span"))
+
+
 @testsuite("External links")
 class ExternalLinks(Package):
 	"""The links of a class reference to other projects' documentations."""

@@ -56,9 +56,11 @@ from types                           import ModuleType
 from typing                          import Any, ClassVar, Iterable, Iterator, Optional as Nullable, ParamSpec, \
                                             TypeVar, TypeVarTuple
 
+from docutils.nodes                  import Element, field_list
 from jinja2                          import ChoiceLoader, Environment, FileSystemLoader, PrefixLoader, \
                                             StrictUndefined, Template, TemplateError
 from jinja2.meta                     import find_referenced_templates
+from sphinx.addnodes                 import desc_signature
 from sphinx.application              import Sphinx
 from sphinx.config                   import Config
 from sphinx.environment              import BuildEnvironment
@@ -291,6 +293,8 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 		# the events exist only, if 'sphinx.ext.autodoc' is loaded
 		sphinxApplication.connect("autodoc-skip-member", cls.SkipMember)
 		sphinxApplication.connect("autodoc-process-docstring", cls.QualifyExceptions)
+		# after autodoc and other extensions added the fields of the type hints
+		sphinxApplication.connect("object-description-transform", cls.RemoveFields, priority=900)
 
 		cls.LoadTemplate(root, sphinxConfiguration[TEMPLATE_CONFIG])
 
@@ -440,6 +444,47 @@ class ClassReferencePages(SourcePages[ReferenceModule]):
 			exception = namespace.get(match["name"], None)
 			if isclass(exception) and issubclass(exception, BaseException) and exception.__module__ != "builtins":
 				lines[index] = f"{match['field']}~{exception.__module__}.{exception.__qualname__}:{line[match.end():]}"
+
+	@classmethod
+	def RemoveFields(cls, sphinxApplication: Sphinx, domain: str, objectType: str, content: Element) -> None:
+		"""
+		Call-back for Sphinx' ``object-description-transform`` event: remove the fields, which describe nothing.
+
+		These are the return type ``None``, and the parameters of a class without a description, if the method
+		``__init__`` is described in the class. They are created from the type hints, either by autodoc or by
+		``sphinx_autodoc_typehints``.
+
+		:param sphinxApplication: Sphinx application instance.
+		:param domain:            Name of the object's domain.
+		:param objectType:        Kind of the described object.
+		:param content:           The description, whose fields are removed in place.
+		"""
+		if domain != "py" or not cls.IsPage(sphinxApplication.env.current_document.docname):
+			return
+
+		hasInitializer = False
+		if objectType in ("class", "exception"):
+			initializer =    f"{content.parent[0].get('fullname', '')}.__init__"
+			hasInitializer = any(
+				signature.get("fullname", None) == initializer for signature in content.findall(desc_signature)
+			)
+
+		# copied lists, because nodes are removed in the loops
+		for fields in [node for node in content if isinstance(node, field_list)]:
+			undescribed = set()
+			if hasInitializer:
+				for field in fields:
+					kind, _, name = field[0].astext().partition(" ")
+					if kind == "param" and field[1].astext() == "":
+						undescribed.add(name)
+
+			for field in list(fields):
+				kind, _, name = field[0].astext().partition(" ")
+				if (kind == "rtype" and field[1].astext() == "None") or (kind in ("param", "type") and name in undescribed):
+					fields.remove(field)
+
+			if len(fields) == 0:
+				content.remove(fields)
 
 	def _Name(self, entity: ReferenceModule) -> str:
 		"""
