@@ -42,6 +42,7 @@ from sphinx.writers.html5  import HTML5Translator
 
 from pyTooling.Decorators  import export
 from pyTooling.Sphinx.Node import Abbreviation, CopyButton, CoverageScale, Landscape, ReportInfo, TreeDescription, \
+                                  ReportColumnTitle, \
                                   TreeItem, TreeLabel, \
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
@@ -50,13 +51,13 @@ from pyTooling.Sphinx.Node import Abbreviation, CopyButton, CoverageScale, Lands
 
 
 __all__ = [
-	"translateLandscape", "translateTreeItem", "translateTreeLabel", "translateTreeSeparator", "translateTreeDescription",
-	"translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation", "translateCoverageListing",
-	"translateDocCoverageListing", "translateReportInfo", "translateCoverageScale", "translateCopyButton",
-	"translateEmoji", "translateTaskListCheckbox",
+	"translateLandscape", "translateTreeItem", "translateTreeLabel", "translateTreeSeparator",
+	"translateTreeDescription", "translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation",
+	"translateCoverageListing", "translateDocCoverageListing", "translateReportInfo", "translateReportColumnTitle",
+	"translateCoverageScale", "translateCopyButton", "translateEmoji", "translateTaskListCheckbox",
 	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateLicenseFinding",
-	"translateZoomContainer",
-	"translateOverrideJustification", "translateDrawing", "COPY_ICONS", "PIXELS_PER_POINT"
+	"translateZoomContainer", "translateOverrideJustification", "translateDrawing", "COPY_ICONS", "INFO_ICON",
+	"PIXELS_PER_POINT"
 ]
 
 PIXELS_PER_POINT = 96 / 72
@@ -67,6 +68,9 @@ _SVG = (
 	'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
 )
 """The attributes of a copy button's icons: hidden from a screen reader, as large as the text, and drawn as lines."""
+
+INFO_ICON = f'<svg {_SVG}><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg>'
+"""The icon of the button explaining a report table, as inline SVG hidden from a screen reader: an *i* in a circle."""
 
 COPY_ICONS = (
 	f'<svg class="copy-icon" {_SVG}><rect x="8" y="8" width="12" height="12" rx="2"/>'
@@ -614,7 +618,7 @@ def visit_ReportInfo(translator: HTML5Translator, node: ReportInfo) -> None:
 	entries = "".join(f"<b>{encode(name)}</b><span>{encode(description)}</span>" for name, description in node["entries"])
 	translator.body.append(
 		f'<button type="button" class="report-info" popovertarget="{node["identifier"]}" title="Explain the table" '
-		f'aria-label="Explain the table">i</button>'
+		f'aria-label="Explain the table">{INFO_ICON}</button>'
 		f'<span popover class="report-info-box" id="{node["identifier"]}">'
 		f'<span class="report-info-summary">{encode(node["summary"])}</span>'
 		f'<span class="report-info-entries">{entries}</span></span>'
@@ -635,6 +639,32 @@ def depart_ReportInfo(translator: HTML5Translator, node: ReportInfo) -> None:
 
 translateReportInfo: tuple[visitFunc, departFunc] = (visit_ReportInfo, depart_ReportInfo)
 """Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.ReportInfo` in HTML."""
+
+
+@export
+def visit_ReportColumnTitle(translator: HTML5Translator, node: ReportColumnTitle) -> None:
+	"""
+	Open the title of a report table's column in HTML: a ``<span>`` whose tooltip is the column's description.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The title.
+	"""
+	translator.body.append(f'<span class="report-column-title" title="{translator.attval(node["description"])}">')
+
+
+@export
+def depart_ReportColumnTitle(translator: HTML5Translator, node: ReportColumnTitle) -> None:
+	"""
+	Close the title of a report table's column in HTML.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The title.
+	"""
+	translator.body.append("</span>")
+
+
+translateReportColumnTitle: tuple[visitFunc, departFunc] = (visit_ReportColumnTitle, depart_ReportColumnTitle)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.ReportColumnTitle` in HTML."""
 
 
 @export

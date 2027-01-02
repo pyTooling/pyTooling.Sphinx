@@ -650,6 +650,36 @@ class Scale(ReportProject):
 				self.assertIn(f">Overall {coverage} %</div>", html)
 				self.assertIn(f"Overall: {coverage} %, limit: 80 %.", html)
 
+	@testcase("Descriptions of the columns")
+	def ColumnTitles(self) -> None:
+		"""
+		The titles of the columns have tooltips, except the first one's, and the button explaining the table is in the last
+		cell of the header's first row.
+
+		Builds a document with the tables of a code coverage report, with and without the branch coverage, and of a
+		documentation coverage report. Checks the titles with tooltips, and the cells with the button.
+		"""
+		self._buildReport(
+			"Index\n#####\n\n.. report:code-coverage::\n   :reportid: cov\n\n"
+			".. report:code-coverage::\n   :reportid: cov\n   :no-branch-coverage:\n\n"
+			".. report:doc-coverage::\n   :reportid: doc\n"
+		)
+
+		self.assertEqual([], self._warningLines())
+		html =   self._html("index")
+		titles = findall(r'<th [^>]*><p><span class="report-column-title" title="([^"]+)">([^<]+)</span>', html)
+		lines =  ["Total", "Excluded", "Covered", "Missing", "Coverage"]
+		self.assertListEqual(
+			[*lines, "Total", "Covered", "Partial", "Missing", "Coverage", *lines, "Total", "Covered", "Missing",
+			"Coverage in %"],
+			[title for _, title in titles]
+		)
+		self.assertEqual("Lines that can be executed.", titles[0][0])
+		self.assertEqual("Branches that can be taken.", titles[5][0])
+
+		cells = findall(r'<th class="[^"]*report-info-cell[^"]*"[^>]*><p>(?:<span[^>]*>)?([^<]+)(?:</span>)?<button', html)
+		self.assertListEqual(["Branches", "Lines", "Coverage in %"], cells)
+
 	@testcase("Info button")
 	def Info(self) -> None:
 		"""
