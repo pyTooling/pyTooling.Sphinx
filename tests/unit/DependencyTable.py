@@ -51,7 +51,7 @@ from pytest                           import mark
 from pyTooling.Dependency             import BrokenRequirementWarning, DependencyError, UnknownLicenseWarning, \
                                              UnsupportedVersionWarning
 from pyTooling.Dependency.Python      import SHARED_PACKAGE_OVERRIDES_URL, LicenseOverrides
-from pyTooling.Dependency.Resolver    import ResolutionStatus
+from pyTooling.Dependency.Resolver    import Resolution, ResolutionStatus, Resolver
 from pyTooling.Exceptions             import MissingDependencyError
 from pyTooling.Licensing              import BaseLicense, LicenseExpression
 from pyTooling.Versioning             import SemanticVersion
@@ -143,7 +143,7 @@ class PackageOverrides(Testcase):
 
 	@staticmethod
 	def _Overrides(confDirectory: Path, setting: Any, shared: LicenseOverrides) -> tuple[LicenseOverrides, int]:
-		sphinx = SimpleNamespace(confdir=str(confDirectory))
+		sphinx = SimpleNamespace(confdir=str(confDirectory), events=object())
 		config = SimpleNamespace(pyTooling_Dependency_Requirements={"package": {"package": "pyTooling"}})
 		if setting is not None:
 			config.pyTooling_Dependency_PackageOverrides = setting
@@ -151,7 +151,7 @@ class PackageOverrides(Testcase):
 		with patch.object(LicenseOverrides, "FromSharedFile", return_value=shared) as fetch:
 			prepareEntrypoints(sphinx, config)
 
-		return _COLLECTORS.pop(id(sphinx))._overrides, fetch.call_count
+		return _COLLECTORS.pop(id(sphinx.events))._overrides, fetch.call_count
 
 	@testcase("Unset")
 	def Unset(self) -> None:
@@ -323,14 +323,14 @@ class PackageOverrides(Testcase):
 			def get(self, url: str, timeout: float) -> None:
 				raise ConnectionError("No route to host.")
 
-		sphinx = SimpleNamespace(confdir=".")
+		sphinx = SimpleNamespace(confdir=".", events=object())
 		config = SimpleNamespace(pyTooling_Dependency_Requirements={"package": {"package": "pyTooling"}})
 
 		with patch("pyTooling.Dependency.Python.Session", FailingSession):
 			with self.assertLogs(LOGGER_NAME, level="WARNING") as logCapture:
 				prepareEntrypoints(sphinx, config)
 
-		overrides = _COLLECTORS.pop(id(sphinx))._overrides
+		overrides = _COLLECTORS.pop(id(sphinx.events))._overrides
 
 		self.assertEqual(1, len(logCapture.records))
 		record = logCapture.records[0]
@@ -353,7 +353,7 @@ class PackageOverrides(Testcase):
 
 		Lets reading the shared overrides raise a DependencyError and checks the SphinxExtensionError's message and cause.
 		"""
-		sphinx = SimpleNamespace(confdir=".")
+		sphinx = SimpleNamespace(confdir=".", events=object())
 		config = SimpleNamespace(pyTooling_Dependency_Requirements={"package": {"package": "pyTooling"}})
 		broken = DependencyError("License override file 'PackageOverrides.yaml' states no 'version'.")
 
@@ -376,7 +376,7 @@ class PackageOverrides(Testcase):
 		Lets reading the override file raise the MissingDependencyError pyTooling raises without ruamel.yaml and checks the
 		SphinxExtensionError's message and cause.
 		"""
-		sphinx = SimpleNamespace(confdir=".")
+		sphinx = SimpleNamespace(confdir=".", events=object())
 		config = SimpleNamespace(
 			pyTooling_Dependency_Requirements={"unittest": {"file": "requirements.txt"}},
 			pyTooling_Dependency_PackageOverrides=["Dependency.PackageOverrides.yaml"]
@@ -402,7 +402,7 @@ class PackageOverrides(Testcase):
 		Lets reading the shared overrides raise the MissingDependencyError and checks the SphinxExtensionError's message
 		and cause.
 		"""
-		sphinx =  SimpleNamespace(confdir=".")
+		sphinx =  SimpleNamespace(confdir=".", events=object())
 		config =  SimpleNamespace(pyTooling_Dependency_Requirements={"package": {"package": "pyTooling"}})
 		missing = MissingDependencyError(dependency="ruamel.yaml", extra="yaml")
 
@@ -970,7 +970,7 @@ class ProjectRoot(Testcase):
 
 	@staticmethod
 	def _Files(confDirectory: Path, projectRoot: Nullable[str]) -> tuple[Path, ...]:
-		sphinx = SimpleNamespace(confdir=str(confDirectory))
+		sphinx = SimpleNamespace(confdir=str(confDirectory), events=object())
 		config = SimpleNamespace(
 			pyTooling_Dependency_Requirements={"packaging": {"pyproject": True}},
 			pyTooling_Dependency_PackageOverrides=[]
@@ -980,7 +980,7 @@ class ProjectRoot(Testcase):
 
 		prepareEntrypoints(sphinx, config)
 
-		return _COLLECTORS.pop(id(sphinx)).Entrypoints["packaging"].Files
+		return _COLLECTORS.pop(id(sphinx.events)).Entrypoints["packaging"].Files
 
 	@testcase("Default project root")
 	def Default(self) -> None:
@@ -2006,7 +2006,7 @@ class OverrideJustifications(Testcase):
 		the paragraph: the link to the repository, the extras, a space, the pencil holding the justification.
 		"""
 		project = _projectWithRepository("PyPI names the homepage only.")
-		entry =   DependencyTable._PackageEntry(Requirement("colorama[test]"), project, None)
+		entry =   DependencyTable._PackageEntry(Requirement("colorama[test]"), project, None, None)
 
 		paragraph = entry[0]
 		self.assertEqual(4, len(paragraph))
@@ -2018,6 +2018,31 @@ class OverrideJustifications(Testcase):
 		self.assertEqual("\u270e", paragraph[3][0].astext())
 		self.assertEqual("PyPI names the homepage only.", paragraph[3][1].astext())
 
+	@testcase("Links of the selected release")
+	def SelectedRelease(self) -> None:
+		"""
+		A name is linked to the page the selected release states, as the details of a newer release aren't loaded.
+
+		Renders the Package column of a project without links, whose selected release has a repository stated by hand and a
+		documentation, or the repository only. Checks the links and the pencil, and the link to the package index for a
+		requirement without a selected release.
+		"""
+		repository = "https://github.com/tartley/colorama"
+		project =    SimpleNamespace(
+			Name="colorama", DocumentationURL=None, RepositoryURL=None, RepositoryJustification=None,
+			URL="https://pypi.org/project/colorama/"
+		)
+		for documentation, url, notes in ((f"{repository}#readme", f"{repository}#readme", 0), (None, repository, 1)):
+			with self.subTest(documentation=documentation):
+				release = _projectWithRepository("PyPI names the homepage only.", documentation)
+				entry =   DependencyTable._PackageEntry(Requirement("colorama"), project, release, None)
+
+				self.assertEqual(url, entry[0][0]["refuri"])
+				self.assertEqual(notes, len(list(entry.findall(OverrideJustification))))
+
+		entry = DependencyTable._PackageEntry(Requirement("colorama"), project, None, None)
+		self.assertEqual("https://pypi.org/project/colorama/", entry[0][0]["refuri"])
+
 	@testcase("No pencil after a name linked to the documentation")
 	def RepositoryNotLinked(self) -> None:
 		"""
@@ -2027,7 +2052,7 @@ class OverrideJustifications(Testcase):
 		OverrideJustification is in it.
 		"""
 		project = _projectWithRepository("PyPI names the homepage only.", "https://github.com/tartley/colorama#readme")
-		entry =   DependencyTable._PackageEntry(Requirement("colorama"), project, None)
+		entry =   DependencyTable._PackageEntry(Requirement("colorama"), project, None, None)
 
 		self.assertEqual("https://github.com/tartley/colorama#readme", entry[0][0]["refuri"])
 		self.assertEqual(0, len(list(entry.findall(OverrideJustification))))
@@ -2040,8 +2065,8 @@ class OverrideJustifications(Testcase):
 		Renders the Package column of a project whose repository has no justification, and of an unknown project, and
 		checks no OverrideJustification is in either.
 		"""
-		published = DependencyTable._PackageEntry(Requirement("colorama"), _projectWithRepository(None), None)
-		unknown =   DependencyTable._PackageEntry(Requirement("colorama"), None, None)
+		published = DependencyTable._PackageEntry(Requirement("colorama"), _projectWithRepository(None), None, None)
+		unknown =   DependencyTable._PackageEntry(Requirement("colorama"), None, None, None)
 
 		self.assertEqual(0, len(list(published.findall(OverrideJustification))))
 		self.assertEqual(0, len(list(unknown.findall(OverrideJustification))))
@@ -2093,7 +2118,7 @@ class OverrideJustifications(Testcase):
 			_releaseWithFinding("A finding.", "A justification."), "colorama", None
 		)[0]))
 		tableBody += nodes.row("", nodes.entry("", DependencyTable._PackageEntry(
-			Requirement("colorama"), _projectWithRepository("PyPI names the homepage only."), None
+			Requirement("colorama"), _projectWithRepository("PyPI names the homepage only."), None, None
 		)[0]))
 		document += nodes.table("", nodes.tgroup("", tableBody))
 
@@ -2706,13 +2731,13 @@ class WarningReport(Testcase):
 
 		Records an unresolved license on a collector which resolved once, ends the build, and checks the warning.
 		"""
-		app =       SimpleNamespace()
+		app =       SimpleNamespace(events=object())
 		collector = DependencyCollector({}, "https://pypi.org", "https://pypi.org/pypi", None)
 		collector._ReportWarnings([_licenseWarning("colorama")])
 		with collector._stopwatch:
 			pass
 
-		_COLLECTORS[id(app)] = collector
+		_COLLECTORS[id(app.events)] = collector
 		with self.assertLogs(LOGGER_NAME, level="WARNING") as logCapture:
 			reportBuildTime(app, None)
 
@@ -2723,6 +2748,67 @@ class WarningReport(Testcase):
 		self.assertEqual("unknown_license", record.subtype)
 
 
+@testsuite("Report at the end of a build")
+class BuildReport(Project):
+	"""The report at the end of a build, whose documents are read by one or by several processes."""
+
+	@testcase("Documents read in parallel")
+	def Parallel(self) -> None:
+		"""
+		The report names the unknown licenses found by each process, and isn't repeated by the next build.
+
+		Builds eight documents, each with a table, by one and by two processes. Instead of asking the package index, a table
+		records a package named by its depth. Checks the warning and the number of resolutions, then builds again by
+		two processes without the tables.
+		"""
+		if sys_platform == "win32":
+			self.skipTest("Sphinx reads documents in parallel only on platforms with fork().")
+
+		def resolve(collector: DependencyCollector, requirements: Any, limit: int) -> Resolution:
+			"""
+			Nested function resolving no requirement.
+
+			:param collector:    The collector.
+			:param requirements: The requirements, which are ignored.
+			:param limit:        The table's depth.
+			:returns:            An empty resolution.
+			"""
+			with collector._stopwatch:
+				collector._ReportWarnings([_licenseWarning(f"package{limit}")])
+
+			return Resolver(collector.Index).ResolveRequirements([])
+
+		requirementsFile = self._path / "requirements.txt"
+		requirementsFile.write_text("colorama\n", encoding="utf-8")
+		documents = {
+			f"page{number}": f"Page {number}\n######\n\n.. dependency-table:: main\n   :depth: {number}\n"
+			for number in range(1, 9)
+		}
+		config =    {
+			"pyTooling_Dependency_Requirements":     {"main": {"file": str(requirementsFile)}},
+			"pyTooling_Dependency_PackageOverrides": []
+		}
+		for parallel in (0, 2):
+			with self.subTest(parallel=parallel), patch.object(DependencyCollector, "Resolve", resolve):
+				app =      self._build("Index\n#####\n", documents=documents, parallel=parallel, **config)
+				warnings = self._warnings.getvalue()
+
+				self.assertIn("8 package(s) need a license override", warnings)
+				for number in range(1, 9):
+					self.assertIn(f"package{number}", warnings)
+
+				self.assertIn("8 resolution(s) against the package index", app.status.getvalue())
+
+				# Sphinx stores the environment, so the numbers of the first build could be reported again
+				withoutTables = {name: content.partition("..")[0] for name, content in documents.items()}
+				app =           self._build(
+					"Index\n#####\n", documents=withoutTables, parallel=2, freshEnvironment=False, **config
+				)
+				self.assertNotIn("license override", self._warnings.getvalue())
+				self.assertNotIn("resolution(s)", app.status.getvalue())
+
+
+@testsuite("Report of unknown licenses")
 class UnresolvedLicenseReport(Testcase):
 	"""A package needing a license override is reported with what the index published, because that is the reason."""
 

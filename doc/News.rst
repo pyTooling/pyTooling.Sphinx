@@ -12,6 +12,14 @@ Version 1.x (2026)
 
 .. topic:: :gh:`v1.7.1 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.7.1>`
 
+   .. rubric:: Bug Fixes
+
+   * If Sphinx reads documents in parallel (``sphinx-build -j``), the report of all :rst:dir:`dependency-table` was
+     missing at the end of the build: the time spent on the package index, and the warning listing the packages with an
+     unknown license.
+   * In a :rst:dir:`dependency-table`, a package was linked to the package index instead of its documentation or
+     repository, if the selected release isn't the newest one.
+
    .. rubric:: Documentation
 
    * The page of :ref:`dependency-table <DIR/DependencyTable>` explains the steps from the requirements to the rows of

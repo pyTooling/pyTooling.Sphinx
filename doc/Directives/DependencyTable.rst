@@ -416,7 +416,7 @@ All other warnings are reported by the step causing them (:ref:`Warnings <DIR/De
 .. note::
 
    If Sphinx reads the documents in parallel (``sphinx-build -j``), each process has a package index of its own. So a
-   package can be downloaded once per process, and the last step has nothing to report.
+   package can be downloaded once per process. The last step reports the time and the licenses of all processes.
 
 The cells of a row show:
 
