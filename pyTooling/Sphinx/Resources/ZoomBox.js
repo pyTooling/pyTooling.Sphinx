@@ -545,6 +545,7 @@
       this.addButtons();
       this.addOverview();
       this.addListeners();
+      this.setHeight();  /* Again, as the height of the buttons is known. */
       this.viewWidth =  this.view.clientWidth;
       this.viewHeight = this.view.clientHeight;
       this.reset();
@@ -593,8 +594,22 @@
 
       const scale =   this.isLimited ? 1 : Math.min(1, this.view.clientWidth / this.width);
       const maximum = this.isLimited ? MAXIMUM_HEIGHT : Infinity;
-      const height =  limit(Math.ceil(this.height * scale), MINIMUM_HEIGHT, maximum);
+      const height =  limit(Math.ceil(this.height * scale) + this.buttonsHeight(scale), MINIMUM_HEIGHT, maximum);
       this.element.style.setProperty("--pyTooling-zoom-height", `${height}px`);
+    }
+
+    /* The height of the buttons above a flat drawing: at the start, they don't cover its right end. It's 0, if the
+       drawing fits beside the buttons, or if it's high. */
+    buttonsHeight(scale) {
+      if (this.isLimited || this.bar === undefined || this.height * scale > MAXIMUM_HEIGHT) {
+        return 0;
+      }
+
+      const box =  this.element.getBoundingClientRect();
+      const edge = Math.min(...[...this.tools.children].filter((part) => !part.hidden)
+        .map((part) => part.getBoundingClientRect().left));
+      const room = this.view.clientWidth - (this.view.clientWidth - this.width * scale) / 2;
+      return room <= edge - box.left ? 0 : this.bar.offsetHeight + 2 * OVERVIEW_MARGIN;
     }
 
     /* The page has enough room for the content: without a height, a table can be as high as it is, and a drawing as the
@@ -956,7 +971,12 @@
     restore() {
       this.scale = this.isLimited ? 1 : this.wholeScale();
       this.x =     this.isLimited ? 0 : (this.viewWidth - this.width * this.scale) / 2;
-      this.y =     this.isLimited ? 0 : (this.viewHeight - this.height * this.scale) / 2;
+      this.y =     0;
+      if (!this.isLimited) {
+        const rest = this.viewHeight - this.height * this.scale;
+        this.y = Math.max(rest / 2, Math.min(rest, this.buttonsHeight(this.scale)));
+      }
+
       this.isUntouched = true;
       this.fitted =      null;
       this.show();
