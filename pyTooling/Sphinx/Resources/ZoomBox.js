@@ -51,6 +51,10 @@
   const OVERVIEW_MINIMUM_WIDTH = 80;
   const OVERVIEW_PART =          0.6;
 
+  /* The pixels, which an automatic box is wider than its content, before it's left out again: wider than a scroll bar
+     of the page, which can appear, as the page gets higher without the box. */
+  const RELEASE_MARGIN = 20;
+
   /* Distance of the overview from the view's edges in pixels, as in the stylesheet. */
   const OVERVIEW_MARGIN = 8;
 
@@ -91,18 +95,19 @@
   /* The button showing the help. */
   const HELP_BUTTON = ["help", "Help (?)", (box) => box.toggleHelp()];
 
-  /* More buttons of a limited content. */
+  /* More buttons of a limited content. The last value is the title in a box without a table. */
   const FIT_BUTTONS = [
-    ["columns", "Fit all columns (c)", (box) => box.fit("columns")],
-    ["rows",    "Fit all rows (r)",    (box) => box.fit("rows")]
+    ["columns", "Fit all columns (c)", (box) => box.fit("columns"), "Fit the width (c)"],
+    ["rows",    "Fit all rows (r)",    (box) => box.fit("rows"),    "Fit the height (r)"]
   ];
 
-  /* The buttons switching the sticky parts of a table, by the part's name. Only the parts a table has get a button. */
+  /* The buttons switching the sticky parts, by the part's name. Only the parts a content has get a button.
+     The last value is the title in a box without a table. */
   const STICKY_BUTTONS = [
-    ["header", "Sticky header rows",   (box) => box.toggleSticky("header")],
-    ["footer", "Sticky last rows",     (box) => box.toggleSticky("footer")],
-    ["first",  "Sticky left columns",  (box) => box.toggleSticky("first")],
-    ["last",   "Sticky right columns", (box) => box.toggleSticky("last")]
+    ["header", "Sticky header rows",   (box) => box.toggleSticky("header"), "Sticky upper part"],
+    ["footer", "Sticky last rows",     (box) => box.toggleSticky("footer"), "Sticky lower part"],
+    ["first",  "Sticky left columns",  (box) => box.toggleSticky("first"),  "Sticky left part"],
+    ["last",   "Sticky right columns", (box) => box.toggleSticky("last"),   "Sticky right part"]
   ];
 
   /* The buttons of a limited content in one row: above the view, as they would always cover the same part of it. */
@@ -127,15 +132,16 @@
     "?":          (box) => box.toggleHelp()
   };
 
-  /* The help: what a reader can do, and how. The last value states, whether it's for a limited content only. */
+  /* The help: what a reader can do, and how. The third value states, whether it's for a limited content only,
+     and the last one is the name in a box without a table. */
   const HELP = [
     ["Move",             "drag, <kbd>\u2190</kbd> <kbd>\u2191</kbd> <kbd>\u2193</kbd> <kbd>\u2192</kbd>", false],
     ["Zoom",             "<kbd>Ctrl</kbd> + wheel, <kbd>+</kbd> <kbd>-</kbd>",                              false],
     ["Zoom in",          "double click",                                                                   false],
     ["Zoom out",         "<kbd>Shift</kbd> + double click",                                                false],
     ["Touch screen",     "move and zoom with two fingers",                                                 false],
-    ["Fit all columns",  "<kbd>c</kbd>",                                                                   true],
-    ["Fit all rows",     "<kbd>r</kbd>",                                                                   true],
+    ["Fit all columns",  "<kbd>c</kbd>", true, "Fit the width"],
+    ["Fit all rows",     "<kbd>r</kbd>", true, "Fit the height"],
     ["Full size",        "<kbd>f</kbd>, back: <kbd>Esc</kbd>",                                             false],
     ["Overview",         "<kbd>o</kbd>",                                                                   false],
     ["Restore",          "<kbd>0</kbd>",                                                                   false],
@@ -145,6 +151,16 @@
 
   /* The largest part of the view covered by the sticky rows, and by the sticky columns: more, and they move along. */
   const STICKY_PART = 0.5;
+
+  /* The groups of an inline SVG image, which are sticky parts, by the part's name; and the ones between two parts. */
+  const STICKY_GROUPS = {
+    header: ".pytooling-sticky-top",
+    footer: ".pytooling-sticky-bottom",
+    first:  ".pytooling-sticky-left",
+    last:   ".pytooling-sticky-right"
+  };
+  const STICKY_CORNER =     ".pytooling-sticky-corner";
+  const STICKY_BACKGROUND = ":scope > .pytooling-sticky-background";
 
   function limit(value, minimum, maximum) {
     return Math.min(maximum, Math.max(minimum, value));
@@ -162,17 +178,84 @@
       + `stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name]}"/></svg>`;
   }
 
-  /* The sticky parts of a table, which stay at the view's edges, while the table is moved:
+  /* The parts of a content, which stay at the view's edges, while the content is moved: 'header' at the upper edge,
+     'footer' at the lower one, 'first' at the left and 'last' at the right one. The reader switches each part off and
+     on again.
+
+     A derived class finds the elements of each part, measures them, and moves them by 'move(name, x, y)'. Positions and
+     sizes are the ones at scale 1. */
+  class StickyParts {
+    constructor() {
+      this.elements =        {header: [], footer: [], first: [], last: []};
+      this.sizes =           {header: 0, footer: 0, first: 0, last: 0};
+      this.distances =       {header: 0, footer: 0, first: 0, last: 0};  /* From a part to the content's edge. */
+      this.isSticky =        {};    /* The state of each part, by its name. */
+      this.hasStickyHeader = true;  /* The state of the header set by the writer. */
+
+      /* Position in the content, and the size, of the table or drawing. */
+      this.left =   0;
+      this.top =    0;
+      this.width =  0;
+      this.height = 0;
+    }
+
+    /* A part exists, if the table has a header, or if the writer marked the rows, columns or groups. */
+    has(name) {
+      return this.elements[name].length > 0;
+    }
+
+    /* The state set by the writer. */
+    reset() {
+      for (const name of Object.keys(this.elements)) {
+        this.set(name, name !== "header" || this.hasStickyHeader);
+      }
+    }
+
+    set(name, isSticky) {
+      this.isSticky[name] = isSticky && this.has(name);
+    }
+
+    /* The parts are at their places, and not marked anymore. */
+    release() {
+      for (const name of Object.keys(this.elements)) {
+        this.set(name, false);
+      }
+
+      this.show(0, 0, this.width, this.height);
+    }
+
+    /* Size of a part, which is switched on. */
+    sizeOf(name) {
+      return this.isSticky[name] ? this.sizes[name] : 0;
+    }
+
+    /* Move the parts to the edges of the view, whose size and position are given in the content's coordinates. */
+    show(left, top, width, height) {
+      const stickyHeight = this.sizeOf("header") + this.sizeOf("footer");
+      const stickyWidth =  this.sizeOf("first") + this.sizeOf("last");
+      const restHeight =   stickyHeight <= height * STICKY_PART ? this.height - stickyHeight : 0;
+      const restWidth =    stickyWidth <= width * STICKY_PART ? this.width - stickyWidth : 0;
+
+      const {header, footer, first, last} = this.distances;
+      const [right, bottom] = [this.left + this.width, this.top + this.height];
+      this.move("header", 0, limit(top - this.top - header, 0, Math.max(restHeight - header, 0)));
+      this.move("footer", 0, limit(top + height - bottom + footer, Math.min(footer - restHeight, 0), 0));
+      this.move("first", limit(left - this.left - first, 0, Math.max(restWidth - first, 0)), 0);
+      this.move("last", limit(left + width - right + last, Math.min(last - restWidth, 0), 0), 0);
+    }
+  }
+
+  /* The sticky parts of a table:
 
      header - the header rows, unless the table has the class 'no-sticky-header',
      footer - the last rows with the class 'sticky-footer',
      first  - the columns at the left with the class 'sticky-columns',
      last   - the columns at the right with the class 'sticky-right-columns'.
 
-     A number behind the class, like 'sticky-footer-2', is the number of rows or columns. The reader switches each part
-     off and on again. */
-  class StickyParts {
+     A number behind the class, like 'sticky-footer-2', is the number of rows or columns. */
+  class StickyCells extends StickyParts {
     constructor(table, content) {
+      super();
       const rows =        table.tBodies.length > 0 ? [...table.tBodies[table.tBodies.length - 1].rows] : [];
       const footerCount = this.countOf(table, "sticky-footer");
       const cells =       this.cellsOf(table);
@@ -186,7 +269,6 @@
         first:  cells.filter(({end}) => end <= firstEnd).map(({cell}) => cell),
         last:   cells.filter(({start}) => start >= lastStart).map(({cell}) => cell)
       };
-      this.isSticky =        {};  /* The state of each part, by its name. */
       this.hasStickyHeader = !table.classList.contains("no-sticky-header");
 
       /* An upper row lies above the lower ones, as one of its cells can span them. */
@@ -221,28 +303,26 @@
       }
     }
 
-    /* A part exists, if the table has a header, or if the writer marked the rows or columns. */
-    has(name) {
-      return this.elements[name].length > 0;
-    }
-
-    /* The state set by the writer. */
-    reset() {
-      for (const name of Object.keys(this.elements)) {
-        this.set(name, name !== "header" || this.hasStickyHeader);
-      }
-    }
-
     set(name, isSticky) {
       const isRow =     name === "header" || name === "footer";
       const className = isRow ? "pytooling-zoom-sticky" : "pytooling-zoom-sticky-cell";
 
-      this.isSticky[name] = isSticky && this.has(name);
+      super.set(name, isSticky);
       for (const element of this.elements[name]) {
         element.classList.toggle(className, this.isSticky[name]);
       }
       if (name === "footer") {
         this.elements.footer[0]?.classList.toggle("pytooling-zoom-sticky-footer", this.isSticky.footer);
+      }
+    }
+
+    release() {
+      super.release();
+      for (const row of this.elements.footer) {
+        row.style.removeProperty("z-index");
+      }
+      for (const cell of [...this.elements.first, ...this.elements.last]) {
+        cell.classList.remove("pytooling-zoom-sticky-first", "pytooling-zoom-sticky-last");
       }
     }
 
@@ -288,30 +368,114 @@
       return cells;
     }
 
-    /* Size of a part, which is switched on. */
-    sizeOf(name) {
-      return this.isSticky[name] ? this.sizes[name] : 0;
-    }
-
-    /* Move the parts to the edges of the view, whose size and position are given in the content's coordinates. */
-    show(left, top, width, height) {
-      const stickyHeight = this.sizeOf("header") + this.sizeOf("footer");
-      const stickyWidth =  this.sizeOf("first") + this.sizeOf("last");
-      const restHeight =   stickyHeight <= height * STICKY_PART ? this.height - stickyHeight : 0;
-      const restWidth =    stickyWidth <= width * STICKY_PART ? this.width - stickyWidth : 0;
-
-      this.move("header", 0, limit(top - this.top, 0, restHeight));
-      this.move("footer", 0, limit(top + height - this.top - this.height, -restHeight, 0));
-      this.move("first", limit(left - this.left, 0, restWidth), 0);
-      this.move("last", limit(left + width - this.left - this.width, -restWidth, 0), 0);
-    }
-
     move(name, x, y) {
       const isMoved = this.isSticky[name] && (x !== 0 || y !== 0);
       for (const element of this.elements[name]) {
         element.style.transform = isMoved ? `translate(${x}px, ${y}px)` : "";
         element.classList.toggle("is-moved", isMoved);
       }
+    }
+  }
+
+  /* The sticky parts of an inline SVG image: groups marked by a class.
+
+     header - the groups with the class 'pytooling-sticky-top',
+     footer - the groups with the class 'pytooling-sticky-bottom',
+     first  - the groups with the class 'pytooling-sticky-left',
+     last   - the groups with the class 'pytooling-sticky-right'.
+
+     A group with the class 'pytooling-sticky-corner' is, where a row - the header or the footer - meets a column - the
+     first or the last part: it moves with both. The first child of a group is its background with the class
+     'pytooling-sticky-background', which the stylesheet fills, while the group is moved. The background's size is the
+     group's size. */
+  class StickyGroups extends StickyParts {
+    constructor(image, content) {
+      super();
+
+      const contentRectangle = content.getBoundingClientRect();
+      const imageRectangle =   image.getBoundingClientRect();
+      this.left =   imageRectangle.left - contentRectangle.left;
+      this.top =    imageRectangle.top - contentRectangle.top;
+      this.width =  imageRectangle.width;
+      this.height = imageRectangle.height;
+
+      const edges = {};
+      for (const [name, selector] of Object.entries(STICKY_GROUPS)) {
+        const groups = [...image.querySelectorAll(selector)];
+        if (groups.length > 0) {
+          this.elements[name] = groups;
+          edges[name] =         this.edgesOf(groups);
+        }
+      }
+
+      if (this.has("header")) {
+        this.sizes.header =     edges.header.bottom - edges.header.top;
+        this.distances.header = edges.header.top - imageRectangle.top;
+      }
+      if (this.has("footer")) {
+        this.sizes.footer =     edges.footer.bottom - edges.footer.top;
+        this.distances.footer = imageRectangle.bottom - edges.footer.bottom;
+      }
+      if (this.has("first")) {
+        this.sizes.first =     edges.first.right - edges.first.left;
+        this.distances.first = edges.first.left - imageRectangle.left;
+      }
+      if (this.has("last")) {
+        this.sizes.last =     edges.last.right - edges.last.left;
+        this.distances.last = imageRectangle.right - edges.last.right;
+      }
+
+      /* A corner belongs to the nearer one of two rows, and to the nearer one of two columns. */
+      this.corners = [...image.querySelectorAll(STICKY_CORNER)].map((group) => {
+        const corner =   this.edgesOf([group]);
+        const distance = (name, edge) => name in edges ? Math.abs(corner[edge] - edges[name][edge]) : Infinity;
+        return {
+          group,
+          row:    distance("footer", "top") < distance("header", "top") ? "footer" : "header",
+          column: distance("last", "left") < distance("first", "left") ? "last" : "first"
+        };
+      });
+
+      /* A group is moved in the coordinates of its parent, which can be scaled, mirrored or rotated. */
+      this.matrices = new Map();
+      for (const group of [...Object.values(this.elements).flat(), ...this.corners.map(({group}) => group)]) {
+        this.matrices.set(group, group.parentNode.getScreenCTM().inverse());
+      }
+    }
+
+    /* The edges of the area, which the groups cover. */
+    edgesOf(groups) {
+      const areas = groups.map((group) => (group.querySelector(STICKY_BACKGROUND) ?? group).getBoundingClientRect());
+      return {
+        left:   Math.min(...areas.map(({left}) => left)),
+        top:    Math.min(...areas.map(({top}) => top)),
+        right:  Math.max(...areas.map(({right}) => right)),
+        bottom: Math.max(...areas.map(({bottom}) => bottom))
+      };
+    }
+
+    show(left, top, width, height) {
+      this.positions = {};
+      super.show(left, top, width, height);
+
+      for (const {group, row, column} of this.corners) {
+        this.moveGroup(group, this.positions[column].x, this.positions[row].y);
+      }
+    }
+
+    move(name, x, y) {
+      this.positions[name] = this.isSticky[name] ? {x, y} : {x: 0, y: 0};
+      for (const group of this.elements[name]) {
+        this.moveGroup(group, this.positions[name].x, this.positions[name].y);
+      }
+    }
+
+    /* The property 'translate' is applied before the attribute 'transform' of the group. */
+    moveGroup(group, x, y) {
+      const {a, b, c, d} = this.matrices.get(group);
+      const isMoved =      x !== 0 || y !== 0;
+      group.style.translate = isMoved ? `${a * x + c * y}px ${b * x + d * y}px` : "";
+      group.classList.toggle("is-moved", isMoved);
     }
   }
 
@@ -323,6 +487,9 @@
       this.isLimited = element.dataset.movement === "limited";
       this.isAutomatic = "automatic" in element.dataset;  /* The box is left out, while the content fits. */
       this.legend =      element.matches(".report-table-with-legend > *") ? element.nextElementSibling : null;
+      this.hasHeight =   element.style.getPropertyValue("--pyTooling-zoom-height") !== "";  /* Set by the writer. */
+      this.listeners =   null;     /* Ends the listeners, when the box is left out. */
+      this.places =      [];       /* The places of the content's buttons, before they moved to the others. */
 
       this.width =         0;      /* Size of the content at scale 1; 0 until it's measured. */
       this.height =        0;
@@ -369,18 +536,48 @@
         return;
       }
 
-      this.hasHeight = this.element.style.getPropertyValue("--pyTooling-zoom-height") !== "";
-      this.isWhole =   this.isLimited && this.isAutomatic && !this.hasHeight;  /* The box isn't moved up and down. */
+      this.isWhole = this.isLimited && this.isAutomatic && !this.hasHeight;  /* The box isn't moved up and down. */
       this.element.classList.toggle("is-whole", this.isWhole);
       this.setHeight();
 
-      this.tables = [...this.content.querySelectorAll("table")].map((table) => new StickyParts(table, this.content));
+      this.hasTable =    this.content.querySelector("table") !== null;
+      this.stickyParts = this.findStickyParts();
       this.addButtons();
       this.addOverview();
       this.addListeners();
+      this.setHeight();  /* Again, as the height of the buttons is known. */
       this.viewWidth =  this.view.clientWidth;
       this.viewHeight = this.view.clientHeight;
       this.reset();
+    }
+
+    /* Undo 'initialize': the page has enough room for the content again. */
+    release() {
+      this.listeners.abort();
+      for (const parts of this.stickyParts) {
+        parts.release();
+      }
+
+      for (const {button, parent, next} of this.places.splice(0)) {
+        parent.insertBefore(button, next);
+      }
+
+      this.tools.remove();
+      this.overview.parentElement.remove();
+      this.view.removeAttribute("tabindex");
+      this.view.removeAttribute("role");
+      this.view.removeAttribute("aria-label");
+      this.view.classList.remove("is-moving", "is-selecting");
+      this.element.classList.remove("is-active", "is-whole");
+      this.content.style.removeProperty("transform");
+      if (!this.hasHeight) {
+        this.element.style.removeProperty("--pyTooling-zoom-height");
+      }
+
+      this.pointers.clear();
+      this.anchor =        null;
+      this.overviewWidth = null;
+      this.width =         0;
     }
 
     /* Without option ':height:', the box is as high as the content in the width of the page. */
@@ -397,21 +594,48 @@
 
       const scale =   this.isLimited ? 1 : Math.min(1, this.view.clientWidth / this.width);
       const maximum = this.isLimited ? MAXIMUM_HEIGHT : Infinity;
-      const height =  limit(Math.ceil(this.height * scale), MINIMUM_HEIGHT, maximum);
+      const height =  limit(Math.ceil(this.height * scale) + this.buttonsHeight(scale), MINIMUM_HEIGHT, maximum);
       this.element.style.setProperty("--pyTooling-zoom-height", `${height}px`);
+    }
+
+    /* The height of the buttons above a flat drawing: at the start, they don't cover its right end. It's 0, if the
+       drawing fits beside the buttons, or if it's high. */
+    buttonsHeight(scale) {
+      if (this.isLimited || this.bar === undefined || this.height * scale > MAXIMUM_HEIGHT) {
+        return 0;
+      }
+
+      const box =  this.element.getBoundingClientRect();
+      const edge = Math.min(...[...this.tools.children].filter((part) => !part.hidden)
+        .map((part) => part.getBoundingClientRect().left));
+      const room = this.view.clientWidth - (this.view.clientWidth - this.width * scale) / 2;
+      return room <= edge - box.left ? 0 : this.bar.offsetHeight + 2 * OVERVIEW_MARGIN;
     }
 
     /* The page has enough room for the content: without a height, a table can be as high as it is, and a drawing as the
        window. */
-    isFitting() {
-      const hasHeight = this.element.style.getPropertyValue("--pyTooling-zoom-height") !== "";
-      const maximum =   this.isLimited ? Infinity : window.innerHeight;
-      const height =    hasHeight ? this.view.clientHeight : maximum;
-      return this.width <= this.view.clientWidth && this.height <= height;
+    isFitting(margin = 0) {
+      const maximum = this.isLimited ? Infinity : window.innerHeight;
+      const height =  this.hasHeight ? this.view.clientHeight : maximum;
+      return this.width + margin <= this.view.clientWidth && this.height <= height;
+    }
+
+    /* The sticky parts of each table, and of each inline SVG image with marked groups. An image, which isn't shown, has
+       no size, e.g. in a closed tab. */
+    findStickyParts() {
+      const marks =  [...Object.values(STICKY_GROUPS), STICKY_CORNER].join();
+      const tables = [...this.content.querySelectorAll("table")];
+      const images = [...this.content.querySelectorAll("svg")].filter((image) =>
+        image.ownerSVGElement === null && image.querySelector(marks) !== null && image.getBoundingClientRect().width > 0
+      );
+      return [
+        ...tables.map((table) => new StickyCells(table, this.content)),
+        ...images.map((image) => new StickyGroups(image, this.content))
+      ];
     }
 
     addButtons() {
-      const sticky =  STICKY_BUTTONS.filter(([name]) => this.tables.some((table) => table.has(name)));
+      const sticky =  STICKY_BUTTONS.filter(([name]) => this.stickyParts.some((parts) => parts.has(name)));
       const buttons = this.isLimited ? [HELP_BUTTON, ...BUTTONS, ...FIT_BUTTONS, ...sticky] : [HELP_BUTTON, ...BUTTONS];
 
       /* The tools stay at the upper edge of the window, while the reader scrolls through a high box. */
@@ -424,7 +648,8 @@
       }
 
       this.buttons = {};
-      for (const [name, title, action] of buttons) {
+      for (const [name, tableTitle, action, otherTitle = tableTitle] of buttons) {
+        const title =  this.hasTable ? tableTitle : otherTitle;
         const button = createElement("button", `pytooling-zoom-button-${name}`, this.bar);
         button.type =      "button";
         button.title =     title;
@@ -447,16 +672,34 @@
 
       /* The button saving the drawing stays at its place, while the drawing is moved. */
       const saveButtons = this.content.querySelectorAll(".pytooling-save");
-      if (saveButtons.length === 1 && !this.isLimited) {
-        side.append(saveButtons[0]);
+      if (saveButtons.length === 1) {
+        this.rememberPlace(saveButtons[0]);
+        if (this.isLimited) {
+          this.buttons.overview.before(saveButtons[0]);
+        } else {
+          side.append(saveButtons[0]);
+        }
         saveButtons[0].style.removeProperty("padding-right");  /* its distance to the drawing beside it */
       }
+
+      /* So does the button explaining a report table. */
+      const infoButtons = this.content.querySelectorAll("button.report-info");
+      if (infoButtons.length === 1) {
+        this.rememberPlace(infoButtons[0]);
+        this.buttons.help.after(infoButtons[0]);
+      }
+    }
+
+    rememberPlace(button) {
+      this.places.push({button, parent: button.parentNode, next: button.nextSibling});
     }
 
     addHelp() {
       const rows = HELP
         .filter(([, , isLimited]) => this.isLimited || !isLimited)
-        .map(([name, how]) => `<tr><th>${name}</th><td>${how}</td></tr>`);
+        .map(([name, how, , otherName = name]) =>
+          `<tr><th>${this.hasTable ? name : otherName}</th><td>${how}</td></tr>`
+        );
       this.help = createElement("div", "pytooling-zoom-help", this.tools);
       this.help.hidden =    true;
       this.help.innerHTML = `<table>${rows.join("")}</table><p>The keys work after a click into the box.</p>`;
@@ -496,6 +739,8 @@
 
     addListeners() {
       const view = this.view;
+      this.listeners = new AbortController();
+      const signal =   this.listeners.signal;
       view.tabIndex = 0;
       view.setAttribute("role", "region");
       view.setAttribute("aria-label", "Zoomable content");
@@ -517,15 +762,15 @@
         } else {
           this.move(-deltaX, -deltaY);
         }
-      }, {passive: false});
+      }, {passive: false, signal});
 
       view.addEventListener("dblclick", (event) => {
         if (event.target.closest("a") === null) {
           this.zoom(event.shiftKey ? 1 / ZOOM_DOUBLE : ZOOM_DOUBLE, this.positionOf(event));
         }
-      });
+      }, {signal});
 
-      view.addEventListener("dragstart", (event) => event.preventDefault());
+      view.addEventListener("dragstart", (event) => event.preventDefault(), {signal});
 
       /* The browser would extend an old selection, wherever it is on the page. */
       view.addEventListener("mousedown", (event) => {
@@ -533,7 +778,7 @@
           event.preventDefault();
           view.focus({preventScroll: true});
         }
-      });
+      }, {signal});
 
       view.addEventListener("pointerdown", (event) => {
         if (!this.help.hidden) {
@@ -541,17 +786,17 @@
         }
 
         this.pointerDown(event);
-      });
-      view.addEventListener("pointermove", (event) => this.pointerMove(event));
-      view.addEventListener("pointerup", (event) => this.pointerUp(event));
-      view.addEventListener("pointercancel", (event) => this.pointerUp(event));
+      }, {signal});
+      view.addEventListener("pointermove", (event) => this.pointerMove(event), {signal});
+      view.addEventListener("pointerup", (event) => this.pointerUp(event), {signal});
+      view.addEventListener("pointercancel", (event) => this.pointerUp(event), {signal});
 
       /* One finger scrolls the page, two fingers zoom and move the content; in full size, one finger moves it. */
       view.addEventListener("touchmove", (event) => {
         if (event.touches.length > 1 || this.isFullSize()) {
           event.preventDefault();
         }
-      }, {passive: false});
+      }, {passive: false, signal});
 
       /* The end of a movement on a link doesn't follow the link. */
       view.addEventListener("click", (event) => {
@@ -559,7 +804,7 @@
           event.preventDefault();
           event.stopPropagation();
         }
-      }, true);
+      }, {capture: true, signal});
 
       /* The keys work in the whole box, also after a click on a button. */
       this.element.addEventListener("keydown", (event) => {
@@ -575,7 +820,7 @@
           event.preventDefault();
           KEYS[event.key](this);
         }
-      });
+      }, {signal});
 
       /* The browser scrolls the view to a focused link or a target: move the content instead. */
       view.addEventListener("scroll", () => {
@@ -584,14 +829,14 @@
           view.scrollTo(0, 0);
           this.move(-x, -y);
         }
-      });
+      }, {signal});
 
-      this.element.addEventListener("fullscreenchange", () => this.showFullSize());
+      this.element.addEventListener("fullscreenchange", () => this.showFullSize(), {signal});
 
       /* The sticky rows of a whole table stay at the edges of the window. */
       if (this.isWhole) {
-        window.addEventListener("scroll", () => this.show(), {passive: true});
-        window.addEventListener("resize", () => this.show());
+        window.addEventListener("scroll", () => this.show(), {passive: true, signal});
+        window.addEventListener("resize", () => this.show(), {signal});
       }
 
       this.map.addEventListener("pointerdown", (event) => {
@@ -715,8 +960,8 @@
       this.overviewX =     0;
       this.overviewY =     0;
       this.overviewState = this.element.dataset.overview === "hidden" ? false : null;
-      for (const table of this.tables) {
-        table.reset();
+      for (const parts of this.stickyParts) {
+        parts.reset();
       }
 
       this.restore();
@@ -726,7 +971,12 @@
     restore() {
       this.scale = this.isLimited ? 1 : this.wholeScale();
       this.x =     this.isLimited ? 0 : (this.viewWidth - this.width * this.scale) / 2;
-      this.y =     this.isLimited ? 0 : (this.viewHeight - this.height * this.scale) / 2;
+      this.y =     0;
+      if (!this.isLimited) {
+        const rest = this.viewHeight - this.height * this.scale;
+        this.y = Math.max(rest / 2, Math.min(rest, this.buttonsHeight(this.scale)));
+      }
+
       this.isUntouched = true;
       this.fitted =      null;
       this.show();
@@ -784,13 +1034,13 @@
     }
 
     isStickyShown(name) {
-      return this.tables.some((table) => table.isSticky[name]);
+      return this.stickyParts.some((parts) => parts.isSticky[name]);
     }
 
     toggleSticky(name) {
       const isSticky = !this.isStickyShown(name);
-      for (const table of this.tables) {
-        table.set(name, isSticky);
+      for (const parts of this.stickyParts) {
+        parts.set(name, isSticky);
       }
 
       this.show();
@@ -830,12 +1080,17 @@
       this.resize();
     }
 
-    /* The box got another size: show the start again, or keep the center. */
+    /* The box got another size: show the start again, or keep the center. An automatic box is left out, if its content
+       fits again. */
     resize() {
       if (this.width === 0) {
         if (this.content.offsetWidth !== 0) {
           this.initialize();
         }
+        return;
+      } else if (this.isAutomatic && !this.isFullSize() && this.isFitting(RELEASE_MARGIN)) {
+        this.release();
+        this.initialize();
         return;
       }
 
@@ -896,8 +1151,8 @@
       this.content.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.scale})`;
       this.scaleLabel.textContent =  `${Math.round(this.scale * 100)} %`;
       const [first, last] = this.visibleRows();
-      for (const table of this.tables) {
-        table.show(
+      for (const parts of this.stickyParts) {
+        parts.show(
           -this.x / this.scale, (first - this.y) / this.scale, this.viewWidth / this.scale, (last - first) / this.scale
         );
       }

@@ -370,3 +370,83 @@ them with ``"pyTooling"``, or one kind with ``"pyTooling.<subtype>"``:
 
 `pyTooling's dependency page <https://pyTooling.github.io/pyTooling/Dependency.html>`__ shows the tables its
 documentation renders.
+
+
+.. _DIR/DependencyTable/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/DependencyTable/Competitors/requirements-txt:
+
+sphinxcontrib-requirements-txt
+==============================
+
+Source: :gh:`sphinxcontrib-requirements-txt <sphinx-contrib/requirements-txt>`, on PyPI as
+:pypi:`sphinxcontrib-requirements-txt` (last release 2023). Version 0.0.4, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It renders the lines of requirements files through a Jinja2 template. It asks no package index, so it shows neither
+  licenses nor the dependencies of a dependency.
+* A file included by ``-r`` isn't read.
+
+.. rubric:: Standoff
+
+* Both read requirements files.
+
+.. rubric:: Advantages
+
+* The template is written by the project, so the output can have any form.
+* The comments of a requirements file are shown, too.
+* A pattern like ``requirements/*.txt`` names several files.
+
+
+.. _DIR/DependencyTable/Competitors/pip-licenses:
+
+pip-licenses
+============
+
+Source: :pypi:`pip-licenses`. Version 6.0.2, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It's a command line tool, not a directive. It reports the packages **installed** in the environment it runs in, as a
+  flat list, so its table is generated and committed, or included by another extension.
+
+.. rubric:: Standoff
+
+* Both show the license of each package.
+
+.. rubric:: Advantages
+
+* It writes many formats - among them a reST grid table - and can fail on licenses that aren't allowed.
+* It needs no network, and shows the installed versions.
+* It can add the authors, and the text of each license.
+
+
+.. _DIR/DependencyTable/Competitors/sphinx-sbom-generator:
+
+sphinx-sbom-generator
+=====================
+
+Source: :gh:`sphinx-sbom-generator <ifdd-de/tools-sbom>`, on PyPI as :pypi:`sphinx-sbom-generator`. Version 0.3.1,
+compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It's a program, not a directive. So its page is created in a separate step, and can be outdated.
+* It writes Markdown, so Sphinx needs a further extension, e.g. MyST-Parser.
+* The dependencies of the dependencies are a flat list, which names one parent per package, not a tree.
+* A file included by ``-r`` isn't read.
+
+.. rubric:: Standoff
+
+* Both ask the package index, and show the license of each package, also of the dependencies of a dependency.
+
+.. rubric:: Advantages
+
+* It lists the known vulnerabilities of each package, from `OSV.dev <https://osv.dev>`__.
+* It reads the dependencies of a project in :file:`pyproject.toml`, and the ones of JavaScript in :file:`package.json`.
+  ``dependency-table`` reads only the build requirements in :file:`pyproject.toml`.
+* It shows the latest version and a description of each package.

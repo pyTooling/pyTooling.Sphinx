@@ -52,6 +52,14 @@ classes gets its edges:
    field.AddReference(host)
    url.AddMember(field)
 
+Names, by which a documentation describes the class and the classes named in its types, turn the drawing's texts into
+links:
+
+.. code-block:: python
+
+   url = ClassInterface("URL", dottedName="pyTooling.URI.URL")
+   url.AddTypeName("Host", ("pyTooling.URI.Host", ))
+
 .. seealso::
 
    :mod:`pyTooling.Sphinx.ClassReader`
@@ -603,29 +611,36 @@ class MemberSelection(metaclass=ExtendedType, slots=True):
 class ClassInterface(BaseMember):
 	"""The interface of a class with each of its members."""
 
-	_kind:       ClassKind             #: What the class is.
-	_isAbstract: bool                  #: ``True``, if the class can't be instantiated.
-	_bases:      list[str]             #: Names of the base classes.
-	_fields:     list[FieldMember]     #: Fields, in the order they were added.
-	_variables:  list[Variable]        #: Class variables, likewise.
-	_properties: list[PropertyMember]  #: Properties, likewise.
-	_methods:    list[MethodMember]    #: Methods, likewise.
-	_ancestors:  list[ClassInterface]  #: Classes, whose members are inherited, in the order Python looks for a member.
+	_kind:       ClassKind                  #: What the class is.
+	_isAbstract: bool                       #: ``True``, if the class can't be instantiated.
+	_bases:      list[str]                  #: Names of the base classes.
+	_fields:     list[FieldMember]          #: Fields, in the order they were added.
+	_variables:  list[Variable]             #: Class variables, likewise.
+	_properties: list[PropertyMember]       #: Properties, likewise.
+	_methods:    list[MethodMember]         #: Methods, likewise.
+	_ancestors:  list[ClassInterface]       #: Classes, whose members are inherited, in Python's order of lookup.
+	_dottedName: Nullable[str]              #: Name, by which a documentation describes the class, or ``None``.
+	_typeNames:  dict[str, tuple[str, ...]] #: Such names of the types and base classes, by their names in the source.
 
 	def __init__(
 		self,
 		name:       str,
 		kind:       ClassKind = ClassKind.Class,
 		bases:      Nullable[Iterable[str]] = None,
-		isAbstract: bool = False
+		isAbstract: bool = False,
+		dottedName: Nullable[str] = None
 	) -> None:
 		"""
 		Initializes the interface of a class without members.
+
+		A documentation describes a class e.g. by its name with the module.
 
 		:param name:        Name of the class.
 		:param kind:        Optional, what the class is. Default: ``ClassKind.Class``.
 		:param bases:       Optional, names of the base classes. Default: ``None``, no base class.
 		:param isAbstract:  Optional, ``True``, if the class can't be instantiated. Default: ``False``.
+		:param dottedName:  Optional, name, by which a documentation describes the class. Default: ``None``, no such
+		                    name.
 		:raises ValueError: If parameter 'name' is None.
 		:raises TypeError:  If parameter 'name' is not of type :class:`str`.
 		:raises ValueError: If parameter 'name' is empty.
@@ -636,6 +651,7 @@ class ClassInterface(BaseMember):
 		:raises TypeError:  If an element of parameter 'bases' is not of type :class:`str`.
 		:raises ValueError: If parameter 'isAbstract' is None.
 		:raises TypeError:  If parameter 'isAbstract' is not of type :class:`bool`.
+		:raises TypeError:  If parameter 'dottedName' is not of type :class:`str`.
 		"""
 		super().__init__(name)
 
@@ -672,8 +688,15 @@ class ClassInterface(BaseMember):
 			ex.add_note(f"Got type '{getFullyQualifiedName(isAbstract)}'.")
 			raise ex
 
+		if dottedName is not None and not isinstance(dottedName, str):
+			ex = TypeError("Parameter 'dottedName' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(dottedName)}'.")
+			raise ex
+
 		self._kind =       kind
 		self._isAbstract = isAbstract
+		self._dottedName = dottedName
+		self._typeNames =  {}
 		self._fields =     []
 		self._variables =  []
 		self._properties = []
@@ -752,6 +775,28 @@ class ClassInterface(BaseMember):
 		"""
 		return tuple(self._ancestors)
 
+	@readonly
+	def DottedName(self) -> Nullable[str]:
+		"""
+		Read-only property to access the name, by which a documentation describes the class (:attr:`_dottedName`).
+
+		It's e.g. the name with its module.
+
+		:returns: The name, or ``None``, if it isn't known.
+		"""
+		return self._dottedName
+
+	@readonly
+	def TypeNames(self) -> dict[str, tuple[str, ...]]:
+		"""
+		Read-only property to return the names, by which a documentation describes the types and base classes
+		(:attr:`_typeNames`).
+
+		:returns: A new dictionary. Its keys are names as written in the source, its values are tuples containing the names
+		          in a documentation.
+		"""
+		return dict(self._typeNames)
+
 	def AddMember(self, member: Union[FieldMember, Variable, PropertyMember, MethodMember]) -> None:
 		"""
 		Add a field, a class variable, a property or a method.
@@ -794,6 +839,54 @@ class ClassInterface(BaseMember):
 			raise ex
 
 		self._ancestors.append(ancestor)
+
+	def AddTypeName(self, name: str, dottedNames: Iterable[str]) -> None:
+		"""
+		Add the names, by which a documentation describes a type or base class.
+
+		A type can be described by the name of the module defining it, or of a module importing it. The name of the class
+		itself stands for a base class of the same name: a type of this name is the class.
+
+		:param name:        The name, as it's written in the types of the members or in the list of base classes.
+		:param dottedNames: The names in a documentation, the most likely one first.
+		:raises ValueError: If parameter 'name' is None.
+		:raises TypeError:  If parameter 'name' is not of type :class:`str`.
+		:raises ValueError: If parameter 'name' is empty.
+		:raises ValueError: If parameter 'dottedNames' is None.
+		:raises TypeError:  If parameter 'dottedNames' is a :class:`str`, not an iterable of names.
+		:raises TypeError:  If parameter 'dottedNames' is not iterable.
+		:raises TypeError:  If an element of parameter 'dottedNames' is not of type :class:`str`.
+		"""
+		if name is None:
+			raise ValueError("Parameter 'name' is None.")
+		elif not isinstance(name, str):
+			ex = TypeError("Parameter 'name' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(name)}'.")
+			raise ex
+		elif name == "":
+			raise ValueError("Parameter 'name' is empty.")
+
+		if dottedNames is None:
+			raise ValueError("Parameter 'dottedNames' is None.")
+		elif isinstance(dottedNames, str):
+			ex = TypeError("Parameter 'dottedNames' is a string, not an iterable of names.")
+			ex.add_note(f"Got value '{dottedNames}'.")
+			raise ex
+		elif not isinstance(dottedNames, Iterable):
+			ex = TypeError("Parameter 'dottedNames' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(dottedNames)}'.")
+			raise ex
+
+		nameList = []
+		for dottedName in dottedNames:
+			if not isinstance(dottedName, str):
+				ex = TypeError("An element of parameter 'dottedNames' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(dottedName)}'.")
+				raise ex
+
+			nameList.append(dottedName)
+
+		self._typeNames[name] = tuple(nameList)
 
 	def InheritedMembers(self) -> dict[ClassInterface, list[BaseMember]]:
 		"""

@@ -105,11 +105,12 @@ Zooming and Moving
      - small in a large rectangle
      - Click or drag in the overview to show that part. Drag its title to move it, and its top left corner to resize it.
      - :kbd:`o`
-   * - Fit all columns, or all rows, of a table
+   * - Fit all columns, or all rows, of a table; the width, or the height, of a drawing
      - arrows between two lines
      -
      - :kbd:`c`, :kbd:`r`
-   * - Switch :ref:`sticky rows and columns <DIR/ZoomBox/Sticky>` of a table off and on
+   * - Switch :ref:`sticky rows and columns <DIR/ZoomBox/Sticky>` of a table, or
+       :ref:`sticky groups <DIR/ZoomBox/StickyGroups>` of a drawing, off and on
      - table with a marked edge
      -
      -
@@ -128,6 +129,8 @@ Zooming and Moving
 
 * The keys work, while the box has the focus: after a click into it, or by :kbd:`Tab`.
 * If the box is higher than the window, the buttons and the overview stay in the window, while the page scrolls.
+* If the content is flat and as wide as the box, e.g. a diagram with a long row of classes, it starts below the
+  buttons, so they don't hide its right end.
 * On a page, the wheel and a single finger scroll the page, also above a box.
 * The overview is shown, while a part of the content is outside of the box, until the reader hides it. Its button is
   highlighted, while the overview is shown.
@@ -145,11 +148,12 @@ Option :rst:dir:`pytooling:zoom-box:movement` says how far the content is moved:
 ``free``
   |rarr| for a diagram: it can be moved partly out of the box. The box shows the whole diagram at first.
 ``limited``
-  |rarr| for a table: its edges stay at the box' edges, so the box never shows an empty area, unless the table is
-  smaller than the box. The box shows the table's top left corner in its original size at first. The buttons are above
-  the table, so they don't cover its cells.
+  |rarr| for a table or a chart: its edges stay at the box' edges, so the box never shows an empty area, unless the
+  table is smaller than the box. The box shows the table's top left corner in its original size at first. The buttons
+  are above the table, so they don't cover its cells.
 ``auto``
-  |rarr| ``limited``, if the content has a table, else ``free``. This is the default.
+  |rarr| ``limited``, if the content has a table or a drawing with :ref:`sticky groups <DIR/ZoomBox/StickyGroups>`,
+  else ``free``. This is the default.
 
 .. only:: html
 
@@ -230,6 +234,83 @@ If the sticky rows would cover more than half of the box, they move with the tab
 a reader can switch off one of the two sides.
 
 
+.. _DIR/ZoomBox/StickyGroups:
+
+Sticky Groups of a Drawing
+**************************
+
+The axis and the labels of a chart stay in view, too, while the chart is zoomed and moved. A drawing marks such groups
+by CSS classes:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Class of the group
+     - Meaning
+   * - ``pytooling-sticky-top``
+     - The group stays at the upper edge of the box, e.g. an axis above the chart.
+   * - ``pytooling-sticky-bottom``
+     - The group stays at the lower edge, e.g. an axis below the chart.
+   * - ``pytooling-sticky-left``
+     - The group stays at the left edge, e.g. the names of the rows.
+   * - ``pytooling-sticky-right``
+     - The group stays at the right edge, e.g. a total of each row.
+   * - ``pytooling-sticky-corner``
+     - The group covers a place, where an upper or lower group meets a left or right one.
+   * - ``pytooling-sticky-background``
+     - The background of a sticky group: a rectangle, or a group with a rectangle.
+
+.. code-block:: xml
+
+   <svg xmlns="http://www.w3.org/2000/svg" width="1468" height="424" viewBox="0 0 1468 424">
+     <g> <!-- bars and grid lines --> </g>
+     <g class="pytooling-sticky-left">
+       <rect class="pytooling-sticky-background" x="0" y="40" width="130" height="384" fill="none" />
+       <text x="8" y="60">Requirements</text>
+     </g>
+     <g class="pytooling-sticky-right">
+       <rect class="pytooling-sticky-background" x="1378" y="40" width="90" height="384" fill="none" />
+       <text x="1458" y="60" text-anchor="end">7 weeks</text>
+     </g>
+     <g class="pytooling-sticky-top">
+       <rect class="pytooling-sticky-background" x="130" y="0" width="1248" height="40" fill="none" />
+       <text x="134" y="26">Week 1</text>
+     </g>
+     <g class="pytooling-sticky-corner">
+       <rect class="pytooling-sticky-background" x="0" y="0" width="130" height="40" fill="none" />
+       <text x="8" y="26" font-weight="bold">Task</text>
+     </g>
+     <g class="pytooling-sticky-corner">
+       <rect class="pytooling-sticky-background" x="1378" y="0" width="90" height="40" fill="none" />
+       <text x="1458" y="26" text-anchor="end" font-weight="bold">Duration</text>
+     </g>
+   </svg>
+
+.. only:: html
+
+   This is such a drawing. The weeks, the names of the tasks and their durations stay in view:
+
+   .. pytooling:zoom-box::
+      :height: 300px
+
+      .. raw:: html
+         :file: ZoomBox/Plan.svg
+
+* The sticky groups are the last ones in the drawing, the corners after the others, so they lie above the bars.
+* A drawing has up to four corners. Each one moves with the nearer one of the upper and lower group, and with the nearer
+  one of the left and right group.
+* The background is the first element of the sticky group, or follows its ``<title>`` element. Its size is the size of
+  the sticky group.
+* The background is transparent in the drawing. While the group is moved, the box fills it in its own color,
+  ``--pyTooling-zoom-background``.
+* The drawing has to be an inline SVG image. In a PNG image, or in an image embedded by ``.. image::``, there are no
+  groups to be moved.
+* A reader switches the groups off and on by the same buttons as the rows and columns of a table. Here, too, groups
+  covering more than half of the box move with the drawing, e.g. wide labels on a small screen.
+* A saved drawing has its groups at their place.
+
+
 .. _DIR/ZoomBox/Automatic:
 
 Automatic Boxes
@@ -299,7 +380,8 @@ Options
       200 pixels, and
 
       * for a diagram as high as it is in the width of the page, so it's shown completely and as large as possible;
-      * for a table as high as the table, but at most 480 pixels.
+      * for a table, or a drawing with :ref:`sticky groups <DIR/ZoomBox/StickyGroups>`, as high as the content, but
+        at most 480 pixels.
 
    .. rst:directive:option:: width: <length>
 
@@ -325,3 +407,84 @@ Options
    .. rst:directive:option:: sticky-right-columns: <number>
 
       The number of last columns of a table staying at the right edge. Without a value: ``1``.
+
+
+.. _DIR/ZoomBox/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/ZoomBox/Competitors/Lightbox2:
+
+Lightbox2
+=========
+
+Source: :gh:`sphinxcontrib-images <sphinx-contrib/images>` and :gh:`sphinxcontrib-lightbox2
+<jonasehrlich/sphinxcontrib-lightbox2>`, which use the library Lightbox2. Versions 1.0.1 and 0.7.0, compared in January
+2027.
+
+.. rubric:: Disadvantages
+
+* It shows an image larger in a layer above the page, but doesn't zoom into it. It's for images, not for tables.
+* It has no overview, and doesn't keep the header of a table in view.
+
+.. rubric:: Standoff
+
+* A large image doesn't need more space on the page.
+
+.. rubric:: Advantages
+
+* It groups images, so a reader steps from one to the next.
+* sphinxcontrib-lightbox2 works for each image of a documentation, without a further directive.
+* sphinxcontrib-images downloads images from other servers, while the documentation is built.
+
+
+.. _DIR/ZoomBox/Competitors/sphinx-zoomable-images:
+
+sphinx-zoomable-images
+======================
+
+Source: directive ``zoomable-figure`` of :gh:`sphinx-zoomable-images <bngoy/sphinx-zoomable-svg>`, on PyPI as
+:pypi:`sphinx-zoomable-images`. Version 0.1.1, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It's for image files only, neither for tables nor for drawings of other directives.
+* It has no overview, and no keys.
+* It writes HTML only. Other formats have neither the image nor its caption.
+
+.. rubric:: Standoff
+
+* An image is zoomed by the mouse and by buttons, and moved by the mouse. A button restores the start.
+* A button shows the image as large as the window. It opens a new page for it.
+
+.. rubric:: Advantages
+
+* The wheel zooms without a key. In a ``pytooling:zoom-box`` on a page, it needs :kbd:`Ctrl`, as the wheel scrolls the
+  page.
+
+
+.. _DIR/ZoomBox/Competitors/mermaid:
+
+sphinxcontrib-mermaid
+=====================
+
+Source: the zoom of :gh:`sphinxcontrib-mermaid <mgaitan/sphinxcontrib-mermaid>`. Version 2.1.1, compared in January
+2027.
+
+.. rubric:: Disadvantages
+
+* It's for Mermaid's diagrams only.
+* It has no overview.
+* It has no buttons and keys for zooming, and nothing restores the start.
+
+.. rubric:: Standoff
+
+* A diagram is zoomed and moved with the mouse, and can fill the whole window.
+
+.. rubric:: Advantages
+
+* One setting in :file:`conf.py` switches on the zoom for all of Mermaid's diagrams. A ``pytooling:zoom-box`` is written
+  around each of them.
+* The wheel zooms without a key. In a ``pytooling:zoom-box`` on a page, it needs :kbd:`Ctrl`, as the wheel scrolls the
+  page.

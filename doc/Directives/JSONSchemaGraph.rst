@@ -68,6 +68,59 @@ Reading a Box
    isn't read: the directive warns about them as ``pyTooling.schema_graph``.
 
 
+.. _DIR/JSONSchemaGraph/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/JSONSchemaGraph/Competitors/sphinx-jsonschema:
+
+sphinx-jsonschema
+=================
+
+Source: :gh:`sphinx-jsonschema <lnoor/sphinx-jsonschema>`, on PyPI as :pypi:`sphinx-jsonschema`. Version 1.20.1,
+compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It renders a JSON schema as tables rather than as a graph.
+
+.. rubric:: Standoff
+
+* Both read a schema from a file, when the documentation is built.
+
+.. rubric:: Advantages
+
+* It shows every property with its description.
+* A schema can be written into the document, or be read from an URL or a Python object, and can be written in YAML.
+* It shows the content of conditions like ``if`` and ``not``, too.
+
+
+.. _DIR/JSONSchemaGraph/Competitors/jsonschema-diagram:
+
+jsonschema-diagram
+==================
+
+Source: the Sphinx extension of :gh:`jsonschema-diagram <miskler/jsonschema-diagram>`, on PyPI as
+:pypi:`jsonschema-diagram`. Version 0.1.0, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It draws in HTML only, by JavaScript in the reader's browser. Other formats get the text of the schema.
+* Each diagram embeds the whole viewer into the page, which is a file of 2 MB.
+* It has no option for drawing a part of a large schema.
+
+.. rubric:: Standoff
+
+* Both draw a schema as a graph, which a reader can zoom and move.
+
+.. rubric:: Advantages
+
+* A reader searches names in the graph, and copies the path of a property.
+* A schema can be written into the document.
+* It has several themes.
+
+
 .. _DIR/JSONSchemaGraph/Reference:
 
 Directive Reference

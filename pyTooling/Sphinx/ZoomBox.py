@@ -73,7 +73,7 @@ class Movement(StringEnum):
 	How far the content of a zoom box is moved, as the directive's option ``:movement:`` states it.
 	"""
 
-	Auto =    "auto"     #: ``limited``, if the content has a table, else ``free``.
+	Auto =    "auto"     #: ``limited``, if the content has a table or a drawing with sticky groups, else ``free``.
 	Free =    "free"     #: Beyond the content's edges, for a diagram. The box shows the whole content at first.
 	Limited = "limited"  #: Up to the content's edges, for a table. The box shows the top left corner at first, unscaled.
 
@@ -82,6 +82,11 @@ class Movement(StringEnum):
 
 _CSS_LENGTH: Pattern[str] = re_compile(r"(?P<number>\d+(?:\.\d+)?)\s*(?P<unit>px|pt|mm|cm|in|em|rem|vh|vw)?")
 """A length in CSS: a positive number and its unit."""
+
+_STICKY_GROUP: Pattern[str] = re_compile(
+	r"""<g\s(?:[^>]*\s)?class=(["'])(?:(?!\1).)*(?<=["'\s])pytooling-sticky-(?:top|bottom|left|right|corner)(?=["'\s])"""
+)
+"""A group of an inline SVG image, which stays in view, while the image is moved."""
 
 
 @export
@@ -186,6 +191,9 @@ class ZoomBox(BaseDirective):
 	and the columns at the right of a table in view, ``:no-sticky-header:`` lets its header rows move. They are written as
 	CSS classes of the table, unless the table has such a class itself.
 
+	A drawing marks the groups staying in view by CSS classes like ``pytooling-sticky-top``. Its box is moved like the one
+	of a table.
+
 	The automatic box of a table or drawing in the content is left out: the content is in the directive's box already.
 	"""
 
@@ -227,7 +235,7 @@ class ZoomBox(BaseDirective):
 		self._MarkStickyParts(tables)
 		movement = self.options.get("movement", Movement.Auto)
 		if movement is Movement.Auto:
-			movement = Movement.Limited if hasTable else Movement.Free
+			movement = Movement.Limited if hasTable or self._HasStickyGroups(content) else Movement.Free
 
 		container = ZoomContainer(
 			"", *content,
@@ -253,6 +261,27 @@ class ZoomBox(BaseDirective):
 		figure = figure_wrapper(self, container, caption)
 		self.add_name(figure)
 		return [figure]
+
+	@staticmethod
+	def _HasStickyGroups(content: list[nodes.Node]) -> bool:
+		"""
+		Check, if the content has an inline SVG image with a group marked as sticky.
+
+		The image is a drawing, or it's written as HTML by the document.
+
+		:param content: The nodes in the box.
+		:returns:       ``True``, if a group of an image is marked.
+		"""
+		for node in content:
+			for drawing in node.findall(Drawing):
+				if drawing["png"] is None and _STICKY_GROUP.search(drawing["svg"]) is not None:
+					return True
+
+			for raw in node.findall(nodes.raw):
+				if "html" in raw["format"].split() and _STICKY_GROUP.search(raw.astext()) is not None:
+					return True
+
+		return False
 
 	def _MarkStickyParts(self, tables: list[nodes.table]) -> None:
 		"""

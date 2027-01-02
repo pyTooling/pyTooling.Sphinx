@@ -10,6 +10,74 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.7.0 - 02.01.2027 <pyTooling/pyTooling.Sphinx/releases/v1.7.0>`
+
+   .. rubric:: New Features
+
+   * The button saving a drawing also copies it as PNG image into the clipboard, to paste it e.g. into a chat or an
+     email (:ref:`STYLE/SaveButtons`).
+   * Directive :rst:dir:`inheritance-diagram` draws classes with their base-classes as linked boxes, without Graphviz
+     (:ref:`DIR/InheritanceDiagram`). ``pyTooling_ReplaceInheritanceDiagram = True`` in :file:`conf.py` switches it on:
+     it replaces the directive of :mod:`sphinx.ext.inheritance_diagram`, so pages and templates don't change.
+     ``pyTooling_InheritanceDiagram`` sets the options' defaults.
+   * An area of a :class:`~pyTooling.Sphinx.Node.Drawing` can be a link in HTML. An extension passes
+     :class:`~pyTooling.Sphinx.Node.DrawingLink` nodes to :meth:`Drawing.FromCanvas()
+     <pyTooling.Sphinx.Node.Drawing.FromCanvas>`.
+   * In the boxes of :rst:dir:`class-diagram`, the class, its members, base classes and types are links to their
+     descriptions, also in other documentations. Option ``:links: no`` leaves them out (:ref:`DIR/ClassDiagram/Links`).
+   * Groups of an inline SVG image stay in view in a zoom box, e.g. the axis and the labels of a chart. The drawing
+     marks them by CSS classes like ``pytooling-sticky-top``. Such a drawing moves up to its edges, like a table
+     (:ref:`DIR/ZoomBox/StickyGroups`).
+   * A page per Python module, describing its public variables, functions, exceptions and classes.
+     ``pyTooling_ClassReference_Packages`` in :file:`conf.py` names the packages and sets options for a package, for
+     some of its modules, and per kind of member (:ref:`PAGES/Python`). ``pyTooling_ClassReference_Template`` replaces
+     the template writing the pages.
+   * Class :class:`~pyTooling.Sphinx.Pages.SourcePages`: generated pages, which Sphinx reads like documents - in
+     parallel, and only if the described source file changed.
+
+   .. rubric:: Changes
+
+   * In the tables of :rst:dir:`report:code-coverage` and ``report:doc-coverage``, the title of a column has a tooltip
+     with its description. The button explaining the table is a pale icon at the right edge of the header, and its box
+     doesn't hide the titles anymore.
+   * The button saving a drawing is on the drawing, in its upper right corner, and only shown, while the mouse is above
+     the drawing. Before, it was beside the drawing. There it still is, if it would hide a text.
+   * In a zoom box without a table, the buttons and the help say *Fit the width* and *Fit the height* instead of *Fit
+     all columns* and *Fit all rows*.
+   * With ``pyTooling_ExternalLink_Icons = "all"``, the links of a Python class reference to other documentations get no
+     icon (:ref:`LINK/External`).
+
+   .. rubric:: Bug Fixes
+
+   * In a Python class reference, type variables of other packages had the icon of an external link, if extension
+     ``sphinx_autodoc_typehints`` is used.
+   * In a zoom box with ``:movement: limited``, the button saving a drawing was outside of the box, if the drawing is
+     wider than the box.
+   * A directive reporting an error, e.g. a missing report file, stopped the build, if Sphinx reads documents in
+     parallel.
+   * A documentation with pages of a report was built very slowly or stopped, if Sphinx reads documents in parallel:
+     the environment was copied for each written page.
+   * An option without a value stopped the build, e.g. ``:class:`` of :rst:dir:`abbreviations`. It's reported as an
+     error on the page; ``:ordered:`` and ``:simplified-versions:`` without a value mean ``yes``.
+   * :rst:dir:`class-tree` stopped the build, if a class of the tree is a meta-class.
+   * ``report:doc-coverage`` and its legend stopped the build, if ``:reportid:`` names no configured package.
+   * ``fail_below`` of a coverage report accepted values up to 10000. Values above 100 are reported.
+   * In :rst:dir:`jsonschema-graph`, a property, which can also be ``null``, showed ``object`` instead of ``map`` or
+     ``oneOf``, and ``array`` instead of ``tuple``.
+   * A zoom box, which a directive adds by itself, e.g. :rst:dir:`class-diagram`, was shown in a narrow window, and
+     stayed after the window got wider again (:ref:`DIR/ZoomBox/Automatic`).
+   * In a zoom box, the buttons hid the right end of a flat and wide drawing. It starts below the buttons now.
+   * In a Python class reference, an exception in the ``:raises:`` field of a method inherited from another package
+     wasn't a link.
+   * In the table of a report without pages, quotes, dashes and dots in the name of a testcase, file or module were
+     replaced by typographic ones: ``test_option[--verbose]`` was shown with one long dash.
+   * In the text builder, the cells of the report tables were written letter by letter: ``F i l e`` in several lines.
+   * The copy button of a session left out the second line of a command, whose first line ends with a backslash
+     (:ref:`STYLE/CopyButtons`).
+   * The mark on the scale of :rst:dir:`report:code-coverage` was neither the line coverage nor the branch coverage of
+     the table, but computed from lines and branches together. The mark, the colors of the rows, and the coverage on the
+     pages are now the lower one of both (:ref:`DIR/CodeCoverage/Scale`).
+
 .. topic:: :gh:`v1.6.1 - 31.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.6.1>`
 
    .. rubric:: Bug Fixes

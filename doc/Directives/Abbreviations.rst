@@ -237,3 +237,57 @@ A reference to an abbreviation that isn't listed, or an abbreviation listed twic
 
    WARNING: abbreviation 'XYZ' isn't in a list of abbreviations [ref.acs]
    WARNING: abbreviation 'HDL' is in the list of document 'index' already
+
+
+.. _DIR/Abbreviations/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/Abbreviations/Competitors/Sphinx:
+
+Roles and Directives of Sphinx
+==============================
+
+Source: the role :rst:role:`abbr` and the directive :rst:dir:`glossary`, which are part of Sphinx. Sphinx 9.2, compared
+in January 2027.
+
+.. rubric:: Disadvantages
+
+* The role :rst:role:`abbr` repeats the long form at each use, and there is no list of the abbreviations.
+* A :rst:dir:`glossary` has no short and long forms, and no plurals. The text of a reference is the term, or written by
+  hand.
+
+.. rubric:: Standoff
+
+* The long form is shown, while the mouse is above the short form.
+
+.. rubric:: Advantages
+
+* No extension is needed.
+* In LaTeX, :rst:role:`abbr` writes the long form behind the short form at its first use. So a printed document explains
+  the abbreviation, where it's needed.
+* The terms of a :rst:dir:`glossary` are in the general index, and several terms can share a description.
+
+
+.. _DIR/Abbreviations/Competitors/sphinx-tippy:
+
+sphinx-tippy
+============
+
+Source: :gh:`sphinx-tippy <sphinx-extensions2/sphinx-tippy>`. Version 0.4.3, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* A box shows the target of a link. So an abbreviation needs an entry to link to, e.g. in a :rst:dir:`glossary`.
+* By default, the reader's browser loads the library Tippy.js from another server.
+
+.. rubric:: Standoff
+
+* Both show a box, while the mouse is above the text.
+
+.. rubric:: Advantages
+
+* It shows a box for each kind of link, e.g. to a section, a class or an article of Wikipedia, not only for an
+  abbreviation.
+* The box shows the target with its formatting, e.g. a picture or a table. The box of ``abbreviations`` is plain text.

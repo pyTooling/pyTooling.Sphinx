@@ -238,3 +238,79 @@ Options
 
       Shows the code as a Python code block below the drawing. With ``:file:``, the file's code is shown in a code block
       of its own above the content's code.
+
+
+.. _DIR/Canvas/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/Canvas/Competitors/matplotlib:
+
+matplotlib
+==========
+
+Source: the directive ``plot`` of :gh:`matplotlib <matplotlib/matplotlib>`. Version 3.11.2, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* By default, HTML shows the plot as PNG image.
+* The fonts and colors of the plot don't follow the page.
+
+.. rubric:: Standoff
+
+* The plot is Python code in the document or in a file, too.
+* LaTeX gets a vector graphic.
+
+.. rubric:: Advantages
+
+* It draws charts with axes, scales and legends.
+* Option ``:context:`` lets a plot use the variables of the ones before. The code of each ``pytooling:canvas`` starts
+  anew.
+* Links download the plot as PDF, and its source code.
+
+
+.. _DIR/Canvas/Competitors/graphviz:
+
+sphinx.ext.graphviz
+===================
+
+Source: :mod:`sphinx.ext.graphviz`, which is part of Sphinx. Sphinx 9.2, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* The program Graphviz has to be installed.
+* It's for graphs, not for shapes constructed from others. Only the nodes can have given coordinates, by attribute
+  ``pos`` and the engines ``neato`` and ``fdp``.
+* By default, HTML shows the graph as PNG image. The setting ``graphviz_output_format`` changes it to SVG.
+
+.. rubric:: Standoff
+
+* Both can write SVG images for HTML, and write vector graphics for LaTeX.
+
+.. rubric:: Advantages
+
+* A graph is described in the language DOT, without Python code.
+* Graphviz computes the places of the nodes, so a graph needs no coordinates.
+
+
+.. _DIR/Canvas/Competitors/tikz:
+
+sphinxcontrib-tikz
+==================
+
+Source: :pypi:`sphinxcontrib-tikz`. Version 0.4.20, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It runs LaTeX and a converter for each drawing, also for HTML.
+* In HTML, the fonts and colors of the drawing don't follow the page.
+
+.. rubric:: Standoff
+
+* LaTeX gets a TikZ picture.
+
+.. rubric:: Advantages
+
+* TikZ has many libraries for special drawings.
+* The role ``:tikz:`` draws within a line of text.

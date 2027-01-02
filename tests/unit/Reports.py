@@ -68,6 +68,9 @@ DATA = Path(__file__).parent.parent / "data" / "Report"
 COVERAGE = Path(__file__).parent.parent / "data" / "CodeCoverage" / "Python" / "coverage.json"
 """coverage.py's JSON report of the fixture package 'myPackage'."""
 
+LEVELS = Path(__file__).parent.parent / "data" / "CodeCoverage" / "Levels.xml"
+"""Cobertura report of files with a lower branch coverage, a lower line coverage, and without branches."""
+
 DIRECTIVES = {
 	"code-coverage", "code-coverage-legend", "file-coverage", "doc-coverage", "doc-coverage-legend", "unittest-summary"
 }
@@ -306,7 +309,7 @@ class Rendering(ReportProject):
 		self.assertIn("test_ByZero", html)
 		self.assertIn('class="report-codecov-table report-codecov-cov sticky-columns sticky-footer docutils', html)
 		self.assertIn('class="report-file report-cov-below60', html)
-		self.assertIn('class="report-directory report-cov-below80', html)
+		self.assertIn('class="report-directory report-cov-below60', html)
 		self.assertIn('class="report-codecov-legend docutils', html)
 		self.assertIn('class="report-doccov-table report-doccov-doc sticky-columns sticky-footer docutils', html)
 		self.assertIn('class="report-doccov-legend docutils', html)
@@ -370,14 +373,45 @@ class Rendering(ReportProject):
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
 		self.assertIn(
-			'<td><span class="report-indentation" style="--pyTooling-report-level: 12">\u274ctest_ByZero</span></td>', html
+			'<td><p><span class="report-indentation" style="--pyTooling-report-level: 12">\u274ctest_ByZero</span></p></td>',
+			html
 		)
 		self.assertIn(
-			'<td><span class="report-indentation" style="--pyTooling-report-level: 3">\U0001f4c4Length.py</span></td>', html
+			'<td><p><span class="report-indentation" '
+			'style="--pyTooling-report-level: 3">\U0001f4c4Length.py</span></p></td>', html
 		)
 		self.assertIn(
-			'<td><span class="report-indentation" style="--pyTooling-report-level: 2">\u2699\ufe0fModule</span></td>', html
+			'<td><p><span class="report-indentation" '
+			'style="--pyTooling-report-level: 2">\u2699\ufe0fModule</span></p></td>', html
 		)
+
+	@testcase("Names with quotes and dashes")
+	def NamesAsWritten(self) -> None:
+		"""
+		The name of a testcase is shown as it is: quotes, dashes and dots aren't replaced by typographic ones.
+
+		Builds the table of a report having testcases with parameters, and checks their names.
+		"""
+		report = self._path / "names.xml"
+		report.write_text(dedent("""\
+			<?xml version="1.0" encoding="utf-8"?>
+			<testsuites name="pytest" tests="2" failures="0" errors="0" skipped="0" time="0.1">
+			<testsuite name="pytest" errors="0" failures="0" skipped="0" tests="2" time="0.1"
+				timestamp="2027-01-01T10:00:00.000000" hostname="host">
+			<testcase classname="tests.unit.Options" name="test_Option[--verbose]" time="0.01"/>
+			<testcase classname="tests.unit.Options" name="test_Option['a'...]" time="0.01"/>
+			</testsuite>
+			</testsuites>
+			"""), encoding="utf-8")
+		self._build(
+			"Index\n#####\n\n.. report:unittest-summary::\n   :reportid: ut\n",
+			pyTooling_Unittest_Testsuites={"ut": {"xml_report": str(report)}}
+		)
+
+		self.assertEqual([], self._warningLines())
+		html = self._html("index")
+		self.assertIn("test_Option[--verbose]</span>", html)
+		self.assertIn("test_Option['a'...]</span>", html)
 
 	@testcase("Indented names in LaTeX")
 	def IndentationLaTeX(self) -> None:
@@ -582,6 +616,70 @@ class Scale(ReportProject):
 				self.assertIn(f'class="report-{prefix}-table', html)
 				self.assertNotIn("report-coverage-scale", html)
 
+	@testcase("Coverage deciding the level")
+	def LowerCoverage(self) -> None:
+		"""
+		The lower one of line and branch coverage colors a row and is marked on the scale; with option
+		``:no-branch-coverage:``, it's the line coverage.
+
+		Builds the table of a report, whose files have a lower branch coverage, a lower line coverage and no branches, with
+		and without the option, and checks the rows' colors, the mark and the text of the scale.
+		"""
+		for option, coverage, overall, branches in (
+			("",                            "50.0", "report-cov-below60", "report-cov-below30"),
+			("   :no-branch-coverage:\n", "66.7", "report-cov-below70", "report-cov-below100")
+		):
+			with self.subTest(option=option):
+				self._build(
+					f"Index\n#####\n\n.. report:code-coverage::\n   :reportid: levels\n{option}",
+					pyTooling_CodeCoverage_Packages={
+						"levels": {"name": "Levels", "xml_report": str(LEVELS), "fail_below": 80, "levels": "default"}
+					}
+				)
+
+				self.assertEqual([], self._warningLines())
+				html = self._html("index")
+				self.assertListEqual([
+					("package",   overall),
+					("directory", overall),
+					("file",      branches),
+					("file",      "report-cov-below30"),
+					("file",      "report-cov-below80"),
+					("summary",   overall)
+				], findall(r'<tr class="report-(package|directory|file|summary) (report-cov-\w+) ', html))
+				self.assertIn(f">Overall {coverage} %</div>", html)
+				self.assertIn(f"Overall: {coverage} %, limit: 80 %.", html)
+
+	@testcase("Descriptions of the columns")
+	def ColumnTitles(self) -> None:
+		"""
+		The titles of the columns have tooltips, except the first one's, and the button explaining the table is in the last
+		cell of the header's first row.
+
+		Builds a document with the tables of a code coverage report, with and without the branch coverage, and of a
+		documentation coverage report. Checks the titles with tooltips, and the cells with the button.
+		"""
+		self._buildReport(
+			"Index\n#####\n\n.. report:code-coverage::\n   :reportid: cov\n\n"
+			".. report:code-coverage::\n   :reportid: cov\n   :no-branch-coverage:\n\n"
+			".. report:doc-coverage::\n   :reportid: doc\n"
+		)
+
+		self.assertEqual([], self._warningLines())
+		html =   self._html("index")
+		titles = findall(r'<th [^>]*><p><span class="report-column-title" title="([^"]+)">([^<]+)</span>', html)
+		lines =  ["Total", "Excluded", "Covered", "Missing", "Coverage"]
+		self.assertListEqual(
+			[*lines, "Total", "Covered", "Partial", "Missing", "Coverage", *lines, "Total", "Covered", "Missing",
+			"Coverage in %"],
+			[title for _, title in titles]
+		)
+		self.assertEqual("Lines that can be executed.", titles[0][0])
+		self.assertEqual("Branches that can be taken.", titles[5][0])
+
+		cells = findall(r'<th class="[^"]*report-info-cell[^"]*"[^>]*><p>(?:<span[^>]*>)?([^<]+)(?:</span>)?<button', html)
+		self.assertListEqual(["Branches", "Lines", "Coverage in %"], cells)
+
 	@testcase("Info button")
 	def Info(self) -> None:
 		"""
@@ -607,8 +705,12 @@ class Scale(ReportProject):
 		self.assertEqual(2, len(identifiers))
 		self.assertEqual(2, len(set(identifiers)))
 		for identifier in identifiers:
-			self.assertEqual(1, html.count(f'<div popover class="report-info-box" id="{identifier}">'))
+			self.assertEqual(1, html.count(f'<span popover class="report-info-box" id="{identifier}">'))
 
+		self.assertEqual(
+			1, html.count("The color of a row is the level of its line coverage or branch coverage, whichever is lower.")
+		)
+		self.assertEqual(1, html.count("The color of a row is the level of its line coverage."))
 		self.assertEqual(1, html.count("<b>Partial</b>"))
 		self.assertEqual(2, html.count("<b>Missing</b>"))
 

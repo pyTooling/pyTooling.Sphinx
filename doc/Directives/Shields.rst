@@ -259,3 +259,35 @@ A mistake is reported on the page, where the badges would be, and in the build's
    shields: Option ':github:' is 'pyTooling', not '<organization>/<repository>'.
    shields: Option ':source-license:' links to 'LICENSE.md', neither 'github:<path>' nor a URL.
    shields: Option ':documentation-license:' states 'CC-BY-5.0', which isn't an SPDX license expression.
+
+
+.. _DIR/Shields/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/Shields/Competitors/sphinx-toolbox:
+
+sphinx-toolbox
+==============
+
+Source: extension ``sphinx_toolbox.shields`` of :gh:`sphinx-toolbox <sphinx-toolbox/sphinx-toolbox>`, on PyPI as
+:pypi:`sphinx-toolbox`. Version 4.4.0, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* Every badge is a directive of its own - ``pypi-shield``, ``github-shield``, ``actions-shield`` and others. So several
+  badges in a row need a substitution each.
+* It writes SVG images only, which a PDF can't embed without a converter.
+
+.. rubric:: Standoff
+
+* Both show badges of `shields.io <https://shields.io>`__, which are links to the service.
+* The GitHub repository is stated once: in :file:`conf.py`, or as an option of ``shields``.
+
+.. rubric:: Advantages
+
+* Badges of services ``shields`` doesn't know, e.g. Read the Docs, Coveralls, CodeFactor and pre-commit.
+* More badges of GitHub and PyPI, e.g. the number of contributors or downloads.
+* As substitution, a badge can be used within a text. Its size can be changed.
+* It is one extension of a larger collection.

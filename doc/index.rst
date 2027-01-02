@@ -97,6 +97,9 @@ Roles and Directives
   |rarr| A class' public interface as one code block, parsed from its source. Deprecated by ``class-diagram``.
 :ref:`class-diagram <DIR/ClassDiagram>`
   |rarr| Classes as boxes like in UML, and the references between them, parsed from their source.
+:ref:`inheritance-diagram <DIR/InheritanceDiagram>`
+  |rarr| Classes with their base-classes as linked boxes. On request, it replaces the directive of Sphinx, which needs
+  Graphviz.
 :ref:`dependency-table <DIR/DependencyTable>`
   |rarr| A project's dependencies with versions and licenses, from its requirements files and the package index.
 :ref:`jsonschema-graph <DIR/JSONSchemaGraph>`
@@ -138,6 +141,11 @@ Roles and Directives
   LaTeX.
 :ref:`pytooling:zoom-box <DIR/ZoomBox>`
   |rarr| A box around any content, e.g. a large drawing or table, which a reader of the HTML page zooms and moves.
+
+.. rubric:: Pages
+
+:ref:`Python class reference documentation <PAGES/Python>`
+  |rarr| A page per module of a Python package, describing its public variables, functions, exceptions and classes.
 
 .. rubric:: Links
 
@@ -202,7 +210,6 @@ License
    News
    Installation
    Dependency
-   CompetingSolutions
 
 .. raw:: latex
 
@@ -224,6 +231,7 @@ License
 
    Directives/CondensedClass
    Directives/ClassDiagram
+   Directives/InheritanceDiagram
    Directives/DependencyTable
    Directives/JSONSchemaGraph
    Directives/XMLSchemaGraph
@@ -242,6 +250,12 @@ License
    Directives/UnittestSummary
    Directives/CodeCoverage
    Directives/DocCoverage
+
+.. toctree::
+   :caption: Pages
+   :hidden:
+
+   Pages/Python
 
 .. toctree::
    :caption: Links and Style

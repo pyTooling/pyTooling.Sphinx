@@ -146,8 +146,10 @@ def compactedName(entity: BaseWithPath) -> str:
 	Return the name a directory or file is shown with: a directory's name is joined with those of the parent
 	directories it was compacted with by :func:`compactDirectory`.
 
+	A directory ``Sphinx`` compacted with its parent is shown as ``pyTooling/Sphinx``.
+
 	:param entity: The directory or file.
-	:returns:      The name, e.g. ``pyTooling/Sphinx``.
+	:returns:      The name.
 	"""
 	names = [entity._name]
 	parent = entity._parent
@@ -157,6 +159,21 @@ def compactedName(entity: BaseWithPath) -> str:
 			parent = parent._parent
 
 	return "/".join(names)
+
+
+@export
+def lowerCoverage(entity: BaseWithPath, branchCoverage: bool = True) -> float:
+	"""
+	Return the coverage deciding the coverage level of a directory or file: the lower one of its line coverage and its
+	branch coverage.
+
+	A directory or file without branches has a branch coverage of 100 %, so its line coverage decides.
+
+	:param entity:         The directory or file; the report's root for the whole report.
+	:param branchCoverage: Optional, whether the branch coverage counts, too. Default: ``True``.
+	:returns:              The coverage, in range 0.0..1.0.
+	"""
+	return min(entity.LineCoverage, entity.BranchCoverage) if branchCoverage else entity.LineCoverage
 
 
 @export
@@ -461,7 +478,7 @@ class CodeCoverageBase(BaseDirective):
 					f"{configurationName}.fail_below: '{packageConfiguration['fail_below']}' is not an integer in range 0..100."
 				) from ex
 
-			if not (0.0 <= failBelow <= 100.0):
+			if not (0.0 <= failBelow <= 1.0):
 				raise ReportExtensionError(f"{configurationName}.fail_below: Is out of range 0..100.")
 
 			try:
@@ -537,7 +554,7 @@ class CodeCoverage(CodeCoverageBase):
 
 	has_content =        False                                     #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                         #: Number of required directive arguments.
-	optional_arguments = CodeCoverageBase.optional_arguments + 4  #: Number of optional arguments.
+	optional_arguments = CodeCoverageBase.optional_arguments + 4   #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = CodeCoverageBase.option_spec | {  # type: ignore[misc]
 		"no-branch-coverage": flag,
@@ -566,6 +583,21 @@ class CodeCoverage(CodeCoverageBase):
 		self._name =             packageConfiguration["name"]
 		self._failBelow =        packageConfiguration["failBelow"]
 
+	_LINE_COLUMNS:   ClassVar[tuple[tuple[str, str], ...]] = (
+		("Total",    "Lines that can be executed."),
+		("Excluded", "Lines excluded from the measurement."),
+		("Covered",  "Lines that were executed."),
+		("Missing",  "Lines that weren't executed."),
+		("Coverage", "The covered lines in percent.")
+	)  #: The columns of the line coverage, with their descriptions.
+	_BRANCH_COLUMNS: ClassVar[tuple[tuple[str, str], ...]] = (
+		("Total",    "Branches that can be taken."),
+		("Covered",  "Branches that were taken."),
+		("Partial",  "Lines with some branches taken, but not all."),
+		("Missing",  "Branches that weren't taken."),
+		("Coverage", "The covered branches in percent.")
+	)  #: The columns of the branch coverage, with their descriptions.
+
 	def _GenerateCoverageTable(self) -> nodes.table:
 		"""
 		Build the table: two header rows, a row per directory and source file, and a summary row.
@@ -584,17 +616,22 @@ class CodeCoverage(CodeCoverageBase):
 		if self._noBranchCoverage:
 			columns.pop(2)
 
-		tableGroup = self._CreateDoubleRowTableHeader(identifier=self._reportID, columns=columns, classes=cssClasses)
-		tableGroup.next_node(nodes.entry).append(self._CreateInfo())
+		tableGroup =   self._CreateDoubleRowTableHeader(identifier=self._reportID, columns=columns, classes=cssClasses)
+		descriptions = [description for _, description in self._LINE_COLUMNS]
+		if not self._noBranchCoverage:
+			descriptions.extend(description for _, description in self._BRANCH_COLUMNS)
+
+		self._ExplainTable(tableGroup, self._CreateInfo(), descriptions)
 		tableBody = nodes.tbody()
 		tableGroup += tableBody
 
 		self._RenderRow(tableBody, self._coverage, nodes.Text(f"📦{self._name}"), "report-package")
 		self._RenderDirectory(tableBody, self._coverage, 1)
 
-		tableRow = nodes.row("", classes=["report-summary", self._ConvertToColor(self._coverage.Coverage, "class")])
+		coverage = lowerCoverage(self._coverage, not self._noBranchCoverage)
+		tableRow = nodes.row("", classes=["report-summary", self._ConvertToColor(coverage, "class")])
 		tableBody += tableRow
-		tableRow += nodes.entry("", nodes.Text(f"Overall ({self._coverage.FileCount} files):"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"Overall ({self._coverage.FileCount} files):"))
 		self._RenderCounters(tableRow, self._coverage)
 
 		return tableGroup.parent
@@ -606,14 +643,10 @@ class CodeCoverage(CodeCoverageBase):
 		:returns: The button.
 		"""
 		if self._noBranchCoverage:
-			entries = [
-				("Total",    "Lines that can be executed."),
-				("Excluded", "Lines excluded from the measurement."),
-				("Covered",  "Lines that were executed."),
-				("Missing",  "Lines that weren't executed."),
-				("Coverage", "The covered lines in percent.")
-			]
+			summary = "The color of a row is the level of its line coverage."
+			entries = list(self._LINE_COLUMNS)
 		else:
+			summary = "The color of a row is the level of its line coverage or branch coverage, whichever is lower."
 			entries = [
 				("Total",    "Lines that can be executed, or branches that can be taken."),
 				("Excluded", "Lines excluded from the measurement."),
@@ -625,7 +658,7 @@ class CodeCoverage(CodeCoverageBase):
 
 		return ReportInfo(
 			"",
-			summary="The color of a row is its coverage level, computed from lines and branches together.",
+			summary=summary,
 			entries=entries,
 			identifier=f"report-info-{self.env.new_serialno('report-info')}"
 		)
@@ -665,8 +698,6 @@ class CodeCoverage(CodeCoverageBase):
 		if CodeCoverageReportPages.HasPages(self._reportID):
 			pages = CodeCoverageReportPages.GetPages(self._reportID)
 			if (entry := pages.Entry(entity)) is not None:
-				# a reference has to be inside a text element; an inline keeps the cell free of a paragraph, as the
-				# others are
 				reference = pages.CreateReference("cov", entry, self.env.docname, name)
 				return ReportIndentation("", "", nodes.Text(icon), reference, level=level)
 
@@ -681,10 +712,11 @@ class CodeCoverage(CodeCoverageBase):
 		:param name:      The content of the name's cell.
 		:param cssClass:  The CSS class of the row's kind.
 		"""
-		tableRow = nodes.row("", classes=[cssClass, self._ConvertToColor(entity.Coverage, "class")])
+		coverage = lowerCoverage(entity, not self._noBranchCoverage)
+		tableRow = nodes.row("", classes=[cssClass, self._ConvertToColor(coverage, "class")])
 		tableBody += tableRow
 
-		tableRow += nodes.entry("", name)
+		tableRow += nodes.entry("", nodes.paragraph("", "", name))
 		self._RenderCounters(tableRow, entity)
 
 	def _RenderCounters(self, tableRow: nodes.row, entity: BaseWithPath) -> None:
@@ -694,17 +726,17 @@ class CodeCoverage(CodeCoverageBase):
 		:param tableRow: The row the cells are added to.
 		:param entity:   The directory or file.
 		"""
-		tableRow += nodes.entry("", nodes.Text(f"{entity.TotalLines}"))
-		tableRow += nodes.entry("", nodes.Text(f"{entity.ExcludedLines}"))
-		tableRow += nodes.entry("", nodes.Text(f"{entity.CoveredLines}"))
-		tableRow += nodes.entry("", nodes.Text(f"{entity.MissingLines}"))
-		tableRow += nodes.entry("", nodes.Text(f"{entity.LineCoverage:.1%}"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.TotalLines}"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.ExcludedLines}"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.CoveredLines}"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.MissingLines}"))
+		tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.LineCoverage:.1%}"))
 		if not self._noBranchCoverage:
-			tableRow += nodes.entry("", nodes.Text(f"{entity.TotalBranches}"))
-			tableRow += nodes.entry("", nodes.Text(f"{entity.CoveredBranches}"))
-			tableRow += nodes.entry("", nodes.Text(f"{entity.PartialLines}"))
-			tableRow += nodes.entry("", nodes.Text(f"{entity.MissingBranches}"))
-			tableRow += nodes.entry("", nodes.Text(f"{entity.BranchCoverage:.1%}"))
+			tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.TotalBranches}"))
+			tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.CoveredBranches}"))
+			tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.PartialLines}"))
+			tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.MissingBranches}"))
+			tableRow += nodes.entry("", nodes.paragraph(text=f"{entity.BranchCoverage:.1%}"))
 
 	def run(self) -> list[nodes.Node]:
 		"""
@@ -732,7 +764,7 @@ class CodeCoverage(CodeCoverageBase):
 		table =      self._GenerateCoverageTable()
 		container += table if "no-zoom-box" in self.options else boxTable(table, self.options.get("height", None))
 		placeLegend(container, CoverageScale.FromLevels(
-			self._levels, self._coverage.Coverage, self._failBelow, "report-codecov-legend",
+			self._levels, lowerCoverage(self._coverage, not self._noBranchCoverage), self._failBelow, "report-codecov-legend",
 			classes=[f"report-coverage-scale-{self._legend}"]
 		), self._legend)
 
@@ -754,7 +786,7 @@ class CodeCoverageLegend(CodeCoverageBase):
 
 	has_content =        False                                     #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                         #: Number of required directive arguments.
-	optional_arguments = CodeCoverageBase.optional_arguments + 1  #: Number of optional arguments.
+	optional_arguments = CodeCoverageBase.optional_arguments + 1   #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = CodeCoverageBase.option_spec | {  # type: ignore[misc]
 		"style": LegendStyle.Parse
@@ -830,7 +862,7 @@ class CodeCoverageLegend(CodeCoverageBase):
 			if isinstance(level, int):
 				tableBody += nodes.row(
 					"",
-					nodes.entry("", nodes.Text(f"≤{level} %")),
+					nodes.entry("", nodes.paragraph(text=f"≤{level} %")),
 					nodes.entry("", nodes.paragraph(text=config["desc"])),
 					classes=["report-codecov-legend-row", self._ConvertToColor((level - 1) / 100, "class")]
 				)
@@ -910,8 +942,10 @@ class FileCoverage(CodeCoverageBase):
 		"""
 		Find a file of a report by its path.
 
+		The path is written as in the report, e.g. ``src/Counter.vhdl``.
+
 		:param coverage:              The report's root directory.
-		:param path:                  The file's path in the report, e.g. ``src/Counter.vhdl``.
+		:param path:                  The file's path in the report.
 		:returns:                     The file.
 		:raises ReportExtensionError: If the report has no such file.
 		"""

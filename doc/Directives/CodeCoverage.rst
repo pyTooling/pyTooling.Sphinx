@@ -10,7 +10,8 @@ report:code-coverage
 
       The ``report:code-coverage`` directive renders a code coverage report as a table: a row per directory and source
       file, with the line and branch coverage. The hierarchy is shown by indentation, a directory by 📁 and a file by
-      📄, and each row is coloured by its coverage level. ``report:code-coverage-legend`` renders the coverage levels.
+      📄, and each row is coloured by its :ref:`coverage level <DIR/CodeCoverage/Scale>`.
+      ``report:code-coverage-legend`` renders the coverage levels.
 
       A report is a :ref:`Cobertura XML file <DIR/CodeCoverage/Formats>` - written for any language, e.g. by
       coverage.py or gcovr - or coverage.py's JSON report. Report files are declared in :file:`conf.py`, each with an
@@ -162,7 +163,8 @@ the report, e.g. ``coverage/vhdl/src/Counter.vhdl``. A chain of directories hold
 one page, e.g. ``coverage/src/pyTooling_Sphinx``.
 
 A **directory's page** shows its line and branch coverage and its parent directory; then a table of its directories
-and a table of its files, each linked to its page.
+and a table of its files, each linked to its page. Field and column *Coverage* show the lower one of line coverage and
+branch coverage, which decides the :ref:`coverage level <DIR/CodeCoverage/Scale>`.
 
 A **source file's page** shows its line and branch coverage, its parent directory and its missed lines, e.g.
 ``8, 14-17``; then its **listing**. The source is read from the report's ``sources`` directory, and syntax highlighted
@@ -283,8 +285,12 @@ Scale of the Coverage Levels
 ****************************
 
 Below the table, a scale from 0 to 100 percent shows the colors of the coverage levels and their descriptions. Two marks
-are on it: the coverage of the whole project, and the limit ``fail_below`` of :file:`conf.py`. The coverage is computed
-from lines and branches together, as coverage.py does, so it can differ from both columns *Coverage*.
+are on it: the coverage of the whole project, and the limit ``fail_below`` of :file:`conf.py`.
+
+The coverage of the whole project, a directory or a file is the lower one of its line coverage and its branch coverage.
+It's marked on the scale and decides the color of a row. Without branches, or with option
+:rst:dir:`report:code-coverage:no-branch-coverage`, it's the line coverage. coverage.py adds lines and branches instead,
+so its total is between both values.
 
 Each level has the same width, as the upper levels are only a few percent wide.
 
@@ -292,7 +298,8 @@ In HTML, the scale stays at the lower edge of the window together with the table
 through the table. Every other format, e.g. LaTeX, writes the levels as a sentence. Option
 :rst:dir:`report:code-coverage:legend` draws the scale above the table instead, or leaves it out.
 
-Button *i* in the table's header explains the columns.
+The title of a column shows its description, while the mouse is above it. Button *i* at the right edge of the header
+explains all columns and the colors. In a :ref:`zoom box <DIR/ZoomBox>`, it's one of the box' buttons.
 
 Directive :rst:dir:`report:code-coverage-legend` renders the levels as a table of its own, e.g. on another page:
 
@@ -329,7 +336,8 @@ Options
 
    .. rst:directive:option:: no-branch-coverage
 
-      Leaves out the branch coverage columns.
+      Leaves out the branch coverage columns. The colors and the mark on the
+      :ref:`scale of the coverage levels <DIR/CodeCoverage/Scale>` show the line coverage.
 
    .. rst:directive:option:: legend: top | bottom | none
 
@@ -405,7 +413,8 @@ custom properties:
    :root {
      --pyTooling-coverage-scale-color:       #404040;
      --pyTooling-coverage-scale-limit-color: #b00020;
-     --pyTooling-report-info-color:          #2980b9;
+     --pyTooling-report-info-color:          #717c96;
+     --pyTooling-report-info-hover-color:    #2980b9;
    }
 
 A name is indented by its depth, one step per level: it is a ``<span>`` with class ``report-indentation``, which sets
@@ -465,3 +474,31 @@ A report that can't be read - e.g. without pyEDAA.Reports installed - is reporte
 .. code-block:: text
 
    Caught ReportsPackageMissingError when reading code coverage report 'src'.
+
+
+.. _DIR/CodeCoverage/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/CodeCoverage/Competitors/coveragepy:
+
+coverage.py
+===========
+
+Source: the HTML report of :gh:`coverage.py <coveragepy/coveragepy>`. Version 7.18.1, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* Its report is a website of its own, with another look, and can't be referred to by a role.
+* It shows what coverage.py measured, but no reports of other programs.
+
+.. rubric:: Standoff
+
+* Both list the files with their coverage, and show the source with its covered and missed lines.
+
+.. rubric:: Advantages
+
+* It shows, which tests ran a line, if contexts are recorded.
+* It lists the coverage of each function and of each class, too.
+* A reader sorts and filters the tables, and jumps by keys from one missed line to the next.

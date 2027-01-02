@@ -346,11 +346,13 @@ class GitHubMarkdown(metaclass=ExtendedType, slots=True):
 		the notes of a release titled so. Given as ``repeatedTitle``, such a heading is skipped, so the headings after it
 		become the topics.
 
+		A location is written like ``index.rst:12``.
+
 		:param markdown:      The Markdown.
 		:param document:      The document the nodes are put into.
 		:param repeatedTitle: Optional, the title the first heading is skipped for; compared without surrounding and
 		                      repeated whitespace. Default: ``""``, no heading is skipped.
-		:param location:      Optional, location the warnings are reported at, e.g. ``index.rst:12``. Default: ``None``.
+		:param location:      Optional, location the warnings are reported at. Default: ``None``.
 		:returns:             The nodes.
 		:raises ValueError:   If parameter ``markdown`` is ``None``.
 		:raises TypeError:    If parameter ``markdown`` isn't of type :class:`str`.
@@ -404,9 +406,10 @@ class GitHubMarkdown(metaclass=ExtendedType, slots=True):
 		An emoji is written as its shortcode, e.g. ``:tada:``, or as its characters. A shortcode GitHub doesn't know
 		stays text, as does a custom GitHub emoji, which has no characters, e.g. ``:octocat:``.
 
+		References aren't linked e.g. in the text of a link.
+
 		:param text:        The text, without Markdown.
-		:param references:  Optional, whether GitHub's references are linked; ``False`` e.g. for a link's text. Default:
-		                    ``True``.
+		:param references:  Optional, whether GitHub's references are linked. Default: ``True``.
 		:returns:           The text, references and emoji.
 		:raises ValueError: If parameter ``text`` is ``None``.
 		:raises TypeError:  If parameter ``text`` isn't of type :class:`str`.

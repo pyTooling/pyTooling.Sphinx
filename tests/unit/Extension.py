@@ -37,6 +37,7 @@ from logging                       import getLogger
 from os                            import sep
 from pathlib                       import Path
 from re                            import DOTALL, findall, search, sub
+from sys                           import platform
 from tempfile                      import TemporaryDirectory
 from textwrap                      import dedent
 from typing                        import Any, Optional as Nullable
@@ -52,8 +53,8 @@ from sphinx.util.console           import strip_colors
 from pyTooling.Common              import readResourceFile
 from pyTooling.Testing             import Testcase, testsuite, testcase
 
-from pyTooling.Sphinx              import __version__, LATEX_PACKAGE, NODES, REPORT_ROLES, SUBSTITUTIONS, setup, HTML, \
-                                          LaTeX, Resources
+from pyTooling.Sphinx              import __version__, LATEX_PACKAGE, NODES, REPORT_ROLES, SUBSTITUTIONS, \
+                                          scaleColumnWidths, setup, HTML, LaTeX, Resources
 from pyTooling.Sphinx.Abbreviation import ROLES as ABBREVIATION_ROLES, AbbreviationDomain
 from pyTooling.Sphinx.Drawing      import DrawingFormat
 from pyTooling.Sphinx.Node         import Drawing, Landscape
@@ -101,8 +102,7 @@ class Project(Testcase):
 		:param builder:          Optional, name of the builder. Default: ``"html"``.
 		:param documents:        Optional, more documents, keyed by name; ``index`` lists them in a hidden toctree.
 		:param parallel:         Optional, number of processes reading in parallel; ``0`` reads serially.
-		:param conf:             Optional, Python code appended to :file:`conf.py`, e.g. a directive of the test. Default:
-		                         ``""``.
+		:param conf:             Optional, Python code appended to :file:`conf.py`. Default: ``""``.
 		:param freshEnvironment: Optional, ``False`` reads only the documents changed since the last build of the
 		                         testcase. Default: ``True``.
 		:param config:           Configuration values overriding the defaults.
@@ -175,6 +175,32 @@ class Project(Testcase):
 		return lines
 
 
+@testsuite("Widths of columns")
+class ColumnWidths(Testcase):
+	"""The relative widths of a table's columns as numbers of characters."""
+
+	@testcase("Scaled")
+	def Scaled(self) -> None:
+		"""
+		Relative widths are scaled by a common factor, so the longest title in relation to its width fits.
+
+		Scales widths 5 and 1, with and without a column leaving its width to the writer.
+		"""
+		self.assertEqual([40, 8], scaleColumnWidths((("Name", 5), ("Coverage", 1))))
+		self.assertEqual([40, None, 8], scaleColumnWidths((("Name", 5), ("Description", None), ("Coverage", 1))))
+
+	@testcase("Wide enough")
+	def Unchanged(self) -> None:
+		"""
+		Widths, into which each title fits, aren't changed.
+
+		Checks two wide columns, no column, and a column without a title.
+		"""
+		self.assertEqual([10, 45], scaleColumnWidths((("Icon", 10), ("Name", 45))))
+		self.assertEqual([], scaleColumnWidths(()))
+		self.assertEqual([2], scaleColumnWidths((("", 2), )))
+
+
 @testsuite("Extension registration")
 class Registration(Project):
 	"""What the extension registers with Sphinx."""
@@ -192,6 +218,27 @@ class Registration(Project):
 		self.assertEqual([], self._warningLines())
 		self.assertEqual(__version__, app.extensions["pyTooling.Sphinx"].version)
 		self.assertTrue(app.extensions["pyTooling.Sphinx"].parallel_read_safe)
+
+	@testcase("Error of a directive, reading in parallel")
+	def ErrorInParallel(self) -> None:
+		"""
+		A directive's error is logged with its traceback, also if a process reading documents in parallel sends it.
+
+		Builds two documents with two processes, one of them naming a report which isn't configured.
+		"""
+		if platform == "win32":
+			self.skipTest("Sphinx reads documents in parallel only on platforms with fork().")
+
+		page = "Page\n####\n\n"
+		self._build(
+			"Index\n#####\n", parallel=2,
+			documents={"one": f"{page}.. report:unittest-summary::\n   :reportid: unknown\n", "two": page}
+		)
+
+		lines = self._warningLines()
+		self.assertIn("ERROR:   ReportExtensionError: No unit testing configuration item for 'unknown'.", lines)
+		self.assertIn("Traceback (most recent call last):", lines)
+		self.assertIn("Page", self._html("one"))
 
 	@testcase("Registered roles and directives")
 	def RolesAndDirectives(self) -> None:
@@ -981,8 +1028,8 @@ class UnicodeTableRendering(Project):
 		html = self._html("index")
 		self.assertIn('<table class="pytooling-unicode-table icons docutils align-default">', html)
 		self.assertIn(
-			'<th class="head">Icon</th>\n<th class="head">Name</th>\n<th class="head">Code points</th>\n'
-			'<th class="head">Description</th>',
+			'<th class="head"><p>Icon</p></th>\n<th class="head"><p>Name</p></th>\n'
+			'<th class="head"><p>Code points</p></th>\n<th class="head"><p>Description</p></th>',
 			html
 		)
 		self.assertIn(
@@ -1012,7 +1059,7 @@ class UnicodeTableRendering(Project):
 
 		self.assertEqual([], self._warningLines())
 		html = self._html("index")
-		self.assertIn('<th class="head">Code points</th>\n</tr>', html)
+		self.assertIn('<th class="head"><p>Code points</p></th>\n</tr>', html)
 		self.assertNotIn("Description", html)
 
 	@testcase("Unassigned character")
@@ -1063,8 +1110,8 @@ class UnicodeTableRendering(Project):
 		self.assertEqual([], self._warningLines())
 		latex = next((self._path / "build" / "latex").glob("*.tex")).read_text(encoding="utf-8")
 		self.assertIn("\\begin{tabulary}{\\linewidth}[t]{TTT}", latex)
-		self.assertIn("\\sphinxstyletheadfamily Name", latex)
-		self.assertNotIn("\\sphinxstyletheadfamily Icon", latex)
+		self.assertIn("\\sphinxstyletheadfamily \\sphinxAtStartPar\nName", latex)
+		self.assertNotIn("\\sphinxstyletheadfamily \\sphinxAtStartPar\nIcon", latex)
 		self.assertIn("PACKAGE", latex)
 		self.assertIn("\\sphinxcode{\\sphinxupquote{U+2699 U+FE0F}}", latex)
 		self.assertIn("the \\sphinxstyleemphasis{package}", latex)
@@ -1250,15 +1297,19 @@ class AbbreviationRendering(Project):
 		"""
 		The list is shown in alphabetical order, ignoring case, unless ':ordered:' is 'no'.
 
-		Builds a list written as 'HDL', 'fsm', 'ASIC' with the default and with ':ordered: no', and checks the order of the
-		terms on the page.
+		Builds a list written as 'HDL', 'fsm', 'ASIC' with the default, with ':ordered: no', and with ':ordered:' without a
+		value, and checks the order of the terms on the page.
 		"""
 		unordered = (
 			"   HDL\n      :long: hardware description language\n\n"
 			"   fsm\n      :long: finite-state machine\n\n"
 			"   ASIC\n      :long: application-specific integrated circuit\n"
 		)
-		for option, order in (("", ("ASIC", "fsm", "HDL")), ("   :ordered: no\n", ("HDL", "fsm", "ASIC"))):
+		for option, order in (
+			("",                 ("ASIC", "fsm", "HDL")),
+			("   :ordered: no\n", ("HDL", "fsm", "ASIC")),
+			("   :ordered:\n",    ("ASIC", "fsm", "HDL"))
+		):
 			with self.subTest(option=option):
 				self._build(f"Index\n#####\n\n.. abbreviations::\n{option}\n{unordered}\n:acs:`fsm`\n")
 
@@ -1284,6 +1335,24 @@ class AbbreviationRendering(Project):
 			],
 			self._warningLines()
 		)
+
+	@testcase("Option without a value")
+	def OptionWithoutValue(self) -> None:
+		"""
+		An option needing a value is reported at the directive's line, if it has none, and the build continues.
+
+		Builds a list with ':class:' and a report with ':reportid:', both without a value, and checks the messages.
+		"""
+		self._build(
+			"Index\n#####\n\n.. abbreviations::\n   :class:\n\n   FSM\n      :long: m\n\n"
+			".. report:doc-coverage::\n   :reportid:\n"
+		)
+
+		errors = [line for line in self._warningLines() if "ERROR" in line]
+		self.assertEqual(2, len(errors))
+		self.assertTrue(errors[0].startswith('src/index.rst:4: ERROR: Error in "abbreviations" directive:'))
+		self.assertTrue(errors[1].startswith('src/index.rst:10: ERROR: Error in "report:doc-coverage" directive:'))
+		self.assertEqual(2, self._warnings.getvalue().count("Option has no value."))
 
 	@testcase("Unknown abbreviation")
 	def Unknown(self) -> None:

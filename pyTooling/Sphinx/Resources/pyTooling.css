@@ -88,23 +88,25 @@
   --pyTooling-github-topic-title-border: 1px solid #e1e4e5;
 
   /* --pyTooling-zoom-height and --pyTooling-zoom-width are set per box: by the directive's options or the script. */
-  --pyTooling-zoom-border:              1px solid #c8ccd4;
-  --pyTooling-zoom-background:          #fff;
-  --pyTooling-zoom-bar-background:      #f0f2f6;
-  --pyTooling-zoom-legend-background:   #fcfcfc;
+  --pyTooling-zoom-border:                1px solid #c8ccd4;
+  --pyTooling-zoom-background:            #fff;
+  --pyTooling-zoom-bar-background:        #f0f2f6;
+  --pyTooling-zoom-legend-background:     #fcfcfc;
   --pyTooling-coverage-scale-color:       #404040;
   --pyTooling-coverage-scale-limit-color: #b00020;
-  --pyTooling-report-info-color:          #2980b9;
-  --pyTooling-zoom-sticky-background:   #e8edf7;
-  --pyTooling-zoom-button-size:         28px;
-  --pyTooling-zoom-button-color:        #404040;
-  --pyTooling-zoom-button-border:       1px solid #b5bac5;
-  --pyTooling-zoom-button-background:   rgba(255, 255, 255, 0.92);
-  --pyTooling-zoom-hover-background:    #e6edff;
-  --pyTooling-zoom-pressed-background:  #bcd0fb;
-  --pyTooling-zoom-minimize-background: #f28080;
-  --pyTooling-zoom-frame-border:        1.5px solid #3366dd;
-  --pyTooling-zoom-frame-background:    rgba(51, 102, 221, 0.12);
+  --pyTooling-report-info-color:          #717c96;
+  --pyTooling-report-info-hover-color:    #2980b9;
+  --pyTooling-zoom-sticky-background:     #e8edf7;
+  --pyTooling-zoom-button-size:           28px;
+  --pyTooling-zoom-button-color:          #404040;
+  --pyTooling-zoom-button-border:         1px solid #b5bac5;
+  --pyTooling-zoom-button-background:     rgba(255, 255, 255, 0.92);
+  --pyTooling-zoom-hover-background:      #e6edff;
+  --pyTooling-zoom-pressed-background:    #bcd0fb;
+  --pyTooling-zoom-minimize-background:   #f28080;
+  --pyTooling-zoom-frame-border:          1.5px solid #3366dd;
+  --pyTooling-zoom-frame-background:      rgba(51, 102, 221, 0.12);
+  --pyTooling-drawing-link-background:    rgba(128, 128, 128, 0.25);
 }
 
 span.bolditalic {
@@ -775,22 +777,46 @@ div.report-coverage-scale-limits > span.report-coverage-scale-limit {
   font-weight: bold;
 }
 
-/* The button explaining a report table, and its box, which the browser shows above everything. */
-button.report-info {
-  width: 18px;
-  height: 18px;
-  margin-left: 8px;
-  padding: 0;
+/* The button explaining a report table, at the right edge of the header, and its box, which the browser shows above
+   everything. In a zoom box, the button is one of the box' buttons. */
+table.docutils > thead > tr > th.report-info-cell {
+  position: relative;
+  padding-right: 34px;
+}
+th.report-info-cell > p > button.report-info {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  padding: 1px;
   border: none;
-  border-radius: 50%;
-  background: var(--pyTooling-report-info-color);
-  color: #fff;
-  font: italic bold 13px/18px serif;
-  text-align: center;
-  vertical-align: middle;
+  background: none;
+  color: var(--pyTooling-report-info-color);
+  transform: translateY(-50%);
   cursor: pointer;
 }
-div.report-info-box {
+button.report-info > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+th.report-info-cell > p > button.report-info:hover,
+th.report-info-cell > p > button.report-info:focus-visible {
+  color: var(--pyTooling-report-info-hover-color);
+}
+
+/* The tooltip of a column's title is shown above the whole cell. */
+table.docutils > thead > tr > th:has(> p > span.report-column-title) {
+  position: relative;
+}
+span.report-column-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+span.report-info-box {
   max-width: min(640px, 90vw);
   padding: 10px 14px;
   border: var(--pyTooling-zoom-button-border);
@@ -804,11 +830,12 @@ div.report-info-box {
   text-align: left;
   white-space: normal;
 }
-div.report-info-box > p {
+span.report-info-box > span.report-info-summary {
+  display: block;
   margin: 0 0 6px 0;
   font-size: inherit;
 }
-div.report-info-box > div.report-info-entries {
+span.report-info-box > span.report-info-entries {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 2px 14px;
@@ -1810,6 +1837,17 @@ div.pytooling-zoom[data-movement="limited"] div.pytooling-zoom-buttons > div.pyt
   border-left: 1px solid #b5bac5;
 }
 
+/* The sticky groups of an inline SVG image lie above the other ones, while they are moved. So their background is
+   filled in the box' color. It's transparent in the image itself. The outline covers the half of an axis' line, which
+   is centered on the edge of the background. */
+.pytooling-zoom-content svg .is-moved > .pytooling-sticky-background,
+.pytooling-zoom-content svg .is-moved > .pytooling-sticky-background > * {
+  fill: var(--pyTooling-zoom-background);
+  fill-opacity: 1;
+  stroke: var(--pyTooling-zoom-background);
+  stroke-width: 1px;
+}
+
 /* In a report's table, the color of a row is its coverage level or status, so the sticky cells keep it. The color has
    to be opaque: a row without a level is as the box, and the row below the mouse gets an opaque color. */
 :where(.pytooling-zoom-content table.report-unittest-table, .pytooling-zoom-content table.report-codecov-table,
@@ -1917,6 +1955,20 @@ div.pytooling-zoom.is-full-size > div.pytooling-zoom-view {
 }
 
 
+/* A linked area of a drawing is a transparent rectangle above the drawing. */
+a.pytooling-drawing-link > rect {
+  fill: transparent;
+  stroke: none;
+}
+a.pytooling-drawing-link:hover > rect,
+a.pytooling-drawing-link:focus-visible > rect {
+  fill: var(--pyTooling-drawing-link-background);
+}
+a.pytooling-drawing-link:focus-visible > rect {
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
 /* The button saving a drawing, which the script 'SaveDrawing.js' adds, and its menu with the formats.
 
    Without a zoom box, it's beside the drawing, while the drawing is hovered or the button has the keyboard focus. Its
@@ -1945,6 +1997,16 @@ div.pytooling-save > button:hover {
 }
 div.pytooling-save > button[aria-expanded="true"] {
   background: var(--pyTooling-zoom-pressed-background);
+}
+div.pytooling-save > button > svg.copied-icon,
+div.pytooling-save > button.copied > svg.save-icon {
+  display: none;
+}
+div.pytooling-save > button.copied > svg.copied-icon {
+  display: block;
+}
+div.pytooling-save > button.copied {
+  color: var(--pyTooling-copy-success-color);
 }
 div.pytooling-save > button.save-failed {
   color: var(--pyTooling-copy-failure-color);
@@ -1989,7 +2051,13 @@ div.pytooling-drawing > div.pytooling-save {
   height: 0;
   opacity: 0;
 }
-div.pytooling-drawing:hover > div.pytooling-save,
+div.pytooling-drawing > div.pytooling-save.is-inside > button {
+  margin-top: var(--pyTooling-save-margin);
+}
+/* On the image, the button is shown, while the mouse is above the image; beside it, above the line of the image. */
+div.pytooling-drawing:hover > div.pytooling-save:not(.is-inside),
+div.pytooling-drawing:has(> svg:hover, > img:hover) > div.pytooling-save,
+div.pytooling-drawing > div.pytooling-save:hover,
 div.pytooling-drawing > div.pytooling-save:focus-within,
 div.pytooling-drawing > div.pytooling-save:has(> button[aria-expanded="true"]) {
   opacity: 1;
@@ -2020,5 +2088,8 @@ div.pytooling-drawing > div.pytooling-save:has(> button[aria-expanded="true"]) {
   .pytooling-zoom-view svg {
     max-width: 100% !important;
     height: auto;
+  }
+  .pytooling-zoom-view svg .is-moved {
+    translate: none !important;
   }
 }

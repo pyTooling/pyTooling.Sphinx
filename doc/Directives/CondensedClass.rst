@@ -64,3 +64,53 @@ This is how the example renders - a class derived from a mixin, with its initial
    .. rst:directive:option:: caption: <text>
 
       A caption for the code block.
+
+
+.. _DIR/CondensedClass/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/CondensedClass/Competitors/autodoc:
+
+sphinx.ext.autodoc and autosummary
+==================================
+
+Source: :mod:`sphinx.ext.autodoc` and :mod:`sphinx.ext.autosummary`, which are part of Sphinx. Sphinx 9.2, compared in
+January 2027.
+
+.. rubric:: Disadvantages
+
+* They document every member with its doc-string, or list members in a table, rather than showing a class' interface as
+  one code block.
+* :mod:`~sphinx.ext.autodoc` imports the module, so an annotation is rendered as it resolves, not as it is written.
+
+.. rubric:: Standoff
+
+* Signatures are shown with their type hints.
+
+.. rubric:: Advantages
+
+* Complete API documentation of modules, classes and functions, cross-referenced, not just one class' interface.
+
+
+.. _DIR/CondensedClass/Competitors/sphinx-autoapi:
+
+sphinx-autoapi
+==============
+
+Source: :pypi:`sphinx-autoapi` of :gh:`Read the Docs <readthedocs/sphinx-autoapi>`. Version 3.9.0, compared in January
+2027.
+
+.. rubric:: Disadvantages
+
+* It documents every member with its doc-string, rather than showing a class' interface as one code block.
+
+.. rubric:: Standoff
+
+* It parses the source instead of importing it, as ``condensed-class`` does.
+
+.. rubric:: Advantages
+
+* Complete API documentation of modules, classes and functions, cross-referenced, not just one class' interface.
+* It creates the pages by itself, without a directive per class.

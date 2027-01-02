@@ -52,7 +52,7 @@ class FixLatexTableWidths(SphinxPostTransform):
 
 	default_priority = 500                                                    #: Priority among the post-transforms.
 	formats =          ("latex", )                                            #: Output formats the transform runs for.
-	tableClasses =     ("report-unittest-table", "report-codecov-table")  #: CSS classes of the tables it fixes.
+	tableClasses =     ("report-unittest-table", "report-codecov-table")      #: CSS classes of the tables it fixes.
 
 	def run(self, **kwargs: Any) -> None:
 		"""

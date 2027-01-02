@@ -61,6 +61,17 @@ too:
    def setup(sphinx: Sphinx) -> dict[str, Any]:
      sphinx.setup_extension("pyTooling.Sphinx")
      sphinx.add_directive("graph", GraphDirective)
+
+An area of the drawing can be a link in HTML. A :class:`~pyTooling.Sphinx.Node.DrawingLink` holds the area in the
+coordinates of the canvas, and a reference, as a role creates it. Sphinx resolves the reference:
+
+.. code-block:: python
+
+   references, _ = self.env.domains.python_domain.role("class")(
+     "class", ":class:`Graph`", "Graph", self.lineno, self.state.inliner
+   )
+   link =    DrawingLink("", *references, area=box, tooltip="The class of a graph.")
+   drawing = Drawing.FromCanvas(canvas, DrawingFormat.DEFAULT, "A graph.", links=[link])
 """
 from __future__                        import annotations
 
@@ -70,13 +81,16 @@ from posixpath                         import join as joinPosixPath
 from typing                            import TYPE_CHECKING, Any, Optional as Nullable
 
 from docutils                          import nodes
+from sphinx.addnodes                   import pending_xref
+from sphinx.application                import Sphinx
 from sphinx.builders                   import Builder
+from sphinx.domains                    import Domain
 from sphinx.transforms.post_transforms import SphinxPostTransform
 from sphinx.util.logging               import getLogger
 
 from pyTooling.Common                  import StringEnum
 from pyTooling.Decorators              import export
-from pyTooling.Sphinx.Node             import Drawing, Landscape
+from pyTooling.Sphinx.Node             import Drawing, DrawingLink, Landscape
 
 if TYPE_CHECKING:
 	from pyTooling.Graph.Layout          import LayoutDirection
@@ -207,6 +221,20 @@ def writeRasterImage(builder: Builder, node: Drawing) -> Nullable[str]:
 		return None
 
 	return joinPosixPath(builder.imgpath, fileName)
+
+
+@export
+def ignoreMissingTarget(sphinx: Sphinx, domain: Nullable[Domain], node: pending_xref) -> Nullable[bool]:
+	"""
+	Call-back for Sphinx' ``warn-missing-reference`` event, which ignores the missing target of an optional
+	:class:`~pyTooling.Sphinx.Node.DrawingLink`.
+
+	:param sphinx: The Sphinx application.
+	:param domain: The domain of the reference, or ``None``.
+	:param node:   The reference, which isn't resolved.
+	:returns:      ``True``, if Sphinx doesn't report the reference, or ``None``, if other call-backs and Sphinx decide.
+	"""
+	return True if isinstance(node.parent, DrawingLink) and node.parent.get("optional", False) else None
 
 
 @export

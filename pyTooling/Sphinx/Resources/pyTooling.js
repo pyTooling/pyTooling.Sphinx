@@ -77,8 +77,10 @@
 
 /* Script of pyTooling.Sphinx: the box explaining a report table.
 
-   The browser opens and closes the box '<div popover class="report-info-box">'. This script puts it below its button,
-   which is a click on '<button popovertarget="...">'; without it, the box is in the middle of the window. */
+   The browser opens and closes the box '<span popover class="report-info-box">' by a click on its button
+   '<button popovertarget="...">'. This script puts it below the header of the table, at the right edge, so it hides no
+   title of a column. In a zoom box, the button isn't in the table, so the box is below the button. Without the script,
+   the box is in the middle of the window. */
 (() => {
   "use strict";
 
@@ -88,18 +90,28 @@
   /* The event doesn't bubble, so it's caught on its way down. */
   document.addEventListener("toggle", (event) => {
     const box = event.target;
-    if (!(box instanceof Element) || !box.matches("div.report-info-box") || event.newState !== "open") {
+    if (!(box instanceof Element) || !box.matches("span.report-info-box") || event.newState !== "open") {
       return;
     }
 
-    const button =    document.querySelector(`button[popovertarget="${box.id}"]`).getBoundingClientRect();
+    const button =    document.querySelector(`button[popovertarget="${box.id}"]`);
+    const header =    button.closest("thead");
+    const edges =     (header ?? button).getBoundingClientRect();
+    const left =      header === null ? edges.left : edges.right - box.offsetWidth;
     const rightmost = document.documentElement.clientWidth - box.offsetWidth - MARGIN;
     const lowest =    window.innerHeight - box.offsetHeight - MARGIN;
     box.style.inset =  "auto";
     box.style.margin = "0";
-    box.style.left =   `${Math.max(MARGIN, Math.min(button.left, rightmost))}px`;
-    box.style.top =    `${Math.max(MARGIN, Math.min(button.bottom + MARGIN, lowest))}px`;
+    box.style.left =   `${Math.max(MARGIN, Math.min(left, rightmost))}px`;
+    box.style.top =    `${Math.max(MARGIN, Math.min(edges.bottom + MARGIN, lowest))}px`;
   }, true);
+
+  /* The box doesn't move with the page. */
+  window.addEventListener("scroll", () => {
+    for (const box of document.querySelectorAll("span.report-info-box:popover-open")) {
+      box.hidePopover();
+    }
+  }, {passive: true});
 })();
 
 /* Script of pyTooling.Sphinx: the boxes of abbreviations and of a dependency table's notes.

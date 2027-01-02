@@ -42,28 +42,35 @@ from sphinx.writers.html5  import HTML5Translator
 
 from pyTooling.Decorators  import export
 from pyTooling.Sphinx.Node import Abbreviation, CopyButton, CoverageScale, Landscape, ReportInfo, TreeDescription, \
+                                  ReportColumnTitle, \
                                   TreeItem, TreeLabel, \
                                   TreeLegend, TreeLegendItem, TreeSeparator, COVERAGE_STATES, DOCUMENTATION_STATES, \
                                   CoverageListing, DocCoverageListing, Emoji, LineBreak, ReportIndentation, \
                                   TaskListCheckbox, FoldedDependencies, FoldedSummary, LicenseFinding, ZoomContainer, \
-                                  OverrideJustification, OverrideNote, Drawing, visitFunc, departFunc
+                                  OverrideJustification, OverrideNote, Drawing, DrawingLink, visitFunc, departFunc
 
 
 __all__ = [
-	"translateLandscape", "translateTreeItem", "translateTreeLabel", "translateTreeSeparator", "translateTreeDescription",
-	"translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation", "translateCoverageListing",
-	"translateDocCoverageListing", "translateReportInfo", "translateCoverageScale", "translateCopyButton",
-	"translateEmoji", "translateTaskListCheckbox",
+	"translateLandscape", "translateTreeItem", "translateTreeLabel", "translateTreeSeparator",
+	"translateTreeDescription", "translateTreeLegend", "translateTreeLegendItem", "translateAbbreviation",
+	"translateCoverageListing", "translateDocCoverageListing", "translateReportInfo", "translateReportColumnTitle",
+	"translateCoverageScale", "translateCopyButton", "translateEmoji", "translateTaskListCheckbox",
 	"translateLineBreak", "translateFoldedDependencies", "translateFoldedSummary", "translateLicenseFinding",
-	"translateZoomContainer",
-	"translateOverrideJustification", "translateDrawing", "COPY_ICONS"
+	"translateZoomContainer", "translateOverrideJustification", "translateDrawing", "COPY_ICONS", "INFO_ICON",
+	"PIXELS_PER_POINT"
 ]
+
+PIXELS_PER_POINT = 96 / 72
+"""CSS pixels per point: an inch has 96 pixels and 72 points."""
 
 _SVG = (
 	'aria-hidden="true" focusable="false" width="1em" height="1em" viewBox="0 0 24 24" fill="none" '
 	'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
 )
 """The attributes of a copy button's icons: hidden from a screen reader, as large as the text, and drawn as lines."""
+
+INFO_ICON = f'<svg {_SVG}><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.2v.1"/></svg>'
+"""The icon of the button explaining a report table, as inline SVG hidden from a screen reader: an *i* in a circle."""
 
 COPY_ICONS = (
 	f'<svg class="copy-icon" {_SVG}><rect x="8" y="8" width="12" height="12" rx="2"/>'
@@ -611,9 +618,10 @@ def visit_ReportInfo(translator: HTML5Translator, node: ReportInfo) -> None:
 	entries = "".join(f"<b>{encode(name)}</b><span>{encode(description)}</span>" for name, description in node["entries"])
 	translator.body.append(
 		f'<button type="button" class="report-info" popovertarget="{node["identifier"]}" title="Explain the table" '
-		f'aria-label="Explain the table">i</button>'
-		f'<div popover class="report-info-box" id="{node["identifier"]}">'
-		f'<p>{encode(node["summary"])}</p><div class="report-info-entries">{entries}</div></div>'
+		f'aria-label="Explain the table">{INFO_ICON}</button>'
+		f'<span popover class="report-info-box" id="{node["identifier"]}">'
+		f'<span class="report-info-summary">{encode(node["summary"])}</span>'
+		f'<span class="report-info-entries">{entries}</span></span>'
 	)
 
 	raise nodes.SkipNode
@@ -631,6 +639,32 @@ def depart_ReportInfo(translator: HTML5Translator, node: ReportInfo) -> None:
 
 translateReportInfo: tuple[visitFunc, departFunc] = (visit_ReportInfo, depart_ReportInfo)
 """Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.ReportInfo` in HTML."""
+
+
+@export
+def visit_ReportColumnTitle(translator: HTML5Translator, node: ReportColumnTitle) -> None:
+	"""
+	Open the title of a report table's column in HTML: a ``<span>`` whose tooltip is the column's description.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The title.
+	"""
+	translator.body.append(f'<span class="report-column-title" title="{translator.attval(node["description"])}">')
+
+
+@export
+def depart_ReportColumnTitle(translator: HTML5Translator, node: ReportColumnTitle) -> None:
+	"""
+	Close the title of a report table's column in HTML.
+
+	:param translator: The HTML translator writing the page.
+	:param node:       The title.
+	"""
+	translator.body.append("</span>")
+
+
+translateReportColumnTitle: tuple[visitFunc, departFunc] = (visit_ReportColumnTitle, depart_ReportColumnTitle)
+"""Visit and depart function writing a :class:`~pyTooling.Sphinx.Node.ReportColumnTitle` in HTML."""
 
 
 @export
@@ -963,7 +997,9 @@ def createFileName(title: str) -> str:
 	"""
 	Create the name of a file from a title.
 
-	:param title: The title, e.g. the alternative text of a drawing.
+	The title is e.g. the alternative text of a drawing.
+
+	:param title: The title.
 	:returns:     The title without characters, which an operating system doesn't allow in the name of a file, and with at
 	              most 100 characters; or ``Drawing``, if nothing is left.
 	"""
@@ -982,6 +1018,10 @@ def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 	instead of overflowing it. If the reader can save the drawing, attribute ``data-save`` is the name of the file without
 	its suffix (see :func:`createFileName`), and the script :file:`SaveDrawing.js` adds the button.
 
+	Each resolved :class:`~pyTooling.Sphinx.Node.DrawingLink` is a link: in the SVG image an ``<a>`` element with a
+	transparent rectangle above the drawing, for a PNG image an ``<area>`` element of an image map. It opens in the same
+	browser tab, also a link to another site: no icon tells the reader, that it would open a new one.
+
 	:param translator: The HTML translator writing the page.
 	:param node:       The drawing.
 	:raises SkipNode:  Always, so the node's children aren't visited.
@@ -995,11 +1035,51 @@ def visit_Drawing(translator: HTML5Translator, node: Drawing) -> None:
 		attributes["data-save"] = createFileName(node["alt"])
 
 	translator.body.append(translator.starttag(node, "div", "", CLASS="pytooling-drawing", **attributes))
+	links = []
+	for link in node.findall(DrawingLink):
+		if (reference := link.next_node(nodes.reference)) is not None:
+			attributes = {"href": reference["refuri"] if "refuri" in reference else f"#{reference['refid']}"}
+			if not link.get("focusable", True):
+				attributes["tabindex"] = "-1"
+
+			links.append((link, attributes))
+
 	if (source := writeRasterImage(translator.builder, node)) is None:
-		translator.body.append(node["svg"])
+		svg = node["svg"]
+		if len(links) > 0:
+			origin = node["origin"]
+			svg =    f'{svg.rstrip().removesuffix("</svg>")}<g class="pytooling-drawing-links">\n'
+			for link, attributes in links:
+				area = link["area"]
+				svg += (
+					f"{translator.starttag(link, 'a', '', CLASS='pytooling-drawing-link', **attributes)}"
+					f"<title>{translator.encode(link['tooltip'])}</title>"
+					f'<rect x="{area.MinX + origin.XOffset:g}" '
+					f'y="{area.MinY + origin.YOffset:g}" width="{area.Width:g}" height="{area.Height:g}" /></a>\n'
+				)
+
+			svg += "</g>\n</svg>\n"
+
+		translator.body.append(svg)
 	else:
-		style = f"width: {node['size'].Width:g}pt; max-width: none;"
-		translator.body.append(f"<img src=\"{source}\" alt=\"{translator.attval(node['alt'])}\" style=\"{style}\" />")
+		mapName = f"drawing-links-{len(translator.body)}"
+		useMap =  f' usemap="#{mapName}"' if len(links) > 0 else ""
+		style =   f"width: {node['size'].Width:g}pt; max-width: none;"
+		translator.body.append(
+			f"<img src=\"{source}\" alt=\"{translator.attval(node['alt'])}\" style=\"{style}\"{useMap} />"
+		)
+		if len(links) > 0:
+			translator.body.append(f'<map name="{mapName}">\n')
+			for link, attributes in links:
+				area =    link["area"]
+				edges =   (area.MinX, area.MinY, area.MaxX, area.MaxY)
+				coords =  ",".join(str(round(edge * PIXELS_PER_POINT)) for edge in edges)
+				tooltip = link["tooltip"]
+				translator.body.append(
+					translator.emptytag(link, "area", shape="rect", coords=coords, title=tooltip, alt=tooltip, **attributes)
+				)
+
+			translator.body.append("</map>")
 
 	translator.body.append("</div>\n")
 

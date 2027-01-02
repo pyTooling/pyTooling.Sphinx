@@ -385,3 +385,54 @@ the build's log:
 
    Caught ReportExtensionError when checking options for directive 'unittest-summary'.
      ReportExtensionError: No unit testing configuration item for 'src'.
+
+
+.. _DIR/UnittestSummary/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/UnittestSummary/Competitors/sphinx-test-reports:
+
+sphinx-test-reports
+===================
+
+Source: :gh:`sphinx-test-reports <useblocks/sphinx-needs>`. Version 4.1.0, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* Directive ``test-results`` writes a section and a table per testsuite, but no table of the whole report.
+* The extension needs sphinx-needs.
+
+.. rubric:: Standoff
+
+* Both read JUnit XML files, and show nested testsuites with their sums and testcases.
+
+.. rubric:: Advantages
+
+* It links test results with requirements, as it's a part of sphinx-needs.
+* It also reads test results from a JSON file, whose structure is described in :file:`conf.py`.
+* Directive ``test-env`` shows the environments, in which tox ran the tests.
+
+
+.. _DIR/UnittestSummary/Competitors/pytest-html:
+
+pytest-html
+===========
+
+Source: :gh:`pytest-html <pytest-dev/pytest-html>`. Version 4.2.0, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* Its report is a page of its own, with another look, and can't be referred to by a role.
+* It's for tests run by pytest only.
+
+.. rubric:: Standoff
+
+* Both show the result and the duration of each testcase, and its captured output.
+
+.. rubric:: Advantages
+
+* A test can add pictures, links and other content to its report.
+* A reader sorts the testcases, and filters them by their result.
+* The report can be a single file, which is easy to send.

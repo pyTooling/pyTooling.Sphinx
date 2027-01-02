@@ -249,7 +249,8 @@ In HTML, the scale stays at the lower edge of the window together with the table
 through the table. Every other format, e.g. LaTeX, writes the levels as a sentence. Option
 :rst:dir:`report:doc-coverage:legend` draws the scale above the table instead, or leaves it out.
 
-Button *i* in the table's header explains the columns.
+The title of a column shows its description, while the mouse is above it. Button *i* at the right edge of the header
+explains all columns and the colors. In a :ref:`zoom box <DIR/ZoomBox>`, it's one of the box' buttons.
 
 Directive :rst:dir:`report:doc-coverage-legend` renders the levels as a table of its own, e.g. on another page:
 
@@ -333,3 +334,57 @@ of the names are those of the :ref:`code coverage tables <DIR/CodeCoverage/Styli
 A condensed listing is styled like a :ref:`code coverage listing <DIR/CodeCoverage/Styling>`: a line carries
 ``report-line-documented``, ``report-line-undocumented``, ``report-line-ignored`` or ``report-line-excluded``, which
 share the colors of ``covered``, ``uncovered`` and ``excluded``; an elided ``...`` carries ``report-line-elided``.
+
+
+.. _DIR/DocCoverage/Competitors:
+
+Competing Solutions
+*******************
+
+.. _DIR/DocCoverage/Competitors/Sphinx:
+
+sphinx.ext.coverage
+===================
+
+Source: :mod:`sphinx.ext.coverage`, which is part of Sphinx. Sphinx 9.2, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It lists the undocumented objects in a file of its own builder, not on a page.
+* It imports the modules, and checks their public classes, functions and methods, but no fields and variables.
+
+.. rubric:: Standoff
+
+* Both find objects without documentation, and compute the coverage of each module.
+
+.. rubric:: Advantages
+
+* It compares the source with the documentation. So it also finds an object, which has a doc-string, but isn't described
+  on a page.
+* It checks a C API, too.
+* Regular expressions in :file:`conf.py` leave out modules, classes and functions.
+* No further package is needed.
+
+
+.. _DIR/DocCoverage/Competitors/programs:
+
+interrogate and docstr_coverage
+===============================
+
+Source: the programs :gh:`interrogate <econchick/interrogate>` and :gh:`docstr_coverage
+<HunterMcGushion/docstr_coverage>`. Versions 1.7.0 and 2.3.2, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* They write a text or create a badge, but no page of a documentation.
+* They count doc-strings, but no documentation of fields and variables.
+
+.. rubric:: Standoff
+
+* Both count the objects with and without a doc-string.
+
+.. rubric:: Advantages
+
+* They end with an error, if the coverage is too low, so a pipeline stops.
+* They are hooks for pre-commit, too.
+* Options leave out kinds of objects, e.g. private ones or initializers, and names matching a pattern.

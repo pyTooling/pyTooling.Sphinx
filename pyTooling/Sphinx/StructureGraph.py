@@ -208,10 +208,11 @@ class StructureGraphBuilder(CanvasBuilder):
 	the colors of the headers are translucent, so the drawing fits a light and a dark page.
 	"""
 
-	_LOOP_MARKER: ClassVar[Marker] = ArrowMarker(4, 4)  #: Arrowhead of a row's loop.
-	_DOT_SIZE:    ClassVar[float] = 2                   #: Radius of a row's dot.
-	_LOOP_SIZE:   ClassVar[float] = 2.8                 #: Radius of a row's loop.
-	_TYPE_SIDES:  ClassVar[dict[LayoutDirection, PortSide]] = {
+	_LOOP_MARKER:    ClassVar[Marker] = ArrowMarker(4, 4)  #: Arrowhead of a row's loop.
+	_DOT_SIZE:       ClassVar[float] = 2                   #: Radius of a row's dot.
+	_LOOP_SIZE:      ClassVar[float] = 2.8                 #: Radius of a row's loop.
+	_CHANNEL_MARGIN: ClassVar[float] = 10                  #: Distance between the boxes and an edge running along them.
+	_TYPE_SIDES:     ClassVar[dict[LayoutDirection, PortSide]] = {
 		LayoutDirection.TopToBottom: PortSide.North,
 		LayoutDirection.BottomToTop: PortSide.South,
 		LayoutDirection.LeftToRight: PortSide.West,
@@ -263,7 +264,7 @@ class StructureGraphBuilder(CanvasBuilder):
 			cycleBreaking=CycleBreaking.DepthFirst,
 			nodePlacement=NodePlacement.BrandesKoepfCompacted,
 			vertexSpacing=16,
-			channelMargin=10,
+			channelMargin=self._CHANNEL_MARGIN,
 			modelOrder=True,
 			mergeEdges=True,
 			label=lambda vertex: "",

@@ -67,6 +67,9 @@ document of every project. This extension declares them once:
 
   * :rst:dir:`condensed-class` - renders a class' public interface from its source;
   * :rst:dir:`class-diagram` - draws classes as boxes like in UML, and the references between them;
+  * :rst:dir:`inheritance-diagram` - draws classes with their base-classes, without Graphviz. It's registered, if
+    ``pyTooling_ReplaceInheritanceDiagram`` is ``True``, and replaces the directive of the same name of
+    :mod:`sphinx.ext.inheritance_diagram`.
   * :rst:dir:`dependency-table` - renders a project's dependencies from its requirements files, which
     :file:`conf.py` declares under ``pyTooling_Dependency_Requirements``;
   * :rst:dir:`jsonschema-graph` - draws the types of a JSON schema as boxes with their members, connected by edges.
@@ -127,15 +130,17 @@ __author__ =            "Patrick Lehmann"
 __email__ =             "Paebbels@gmail.com"
 __copyright__ =         "2026-2026, Patrick Lehmann"
 __license__ =           "Apache License, Version 2.0"
-__version__ =           "1.6.1"
+__version__ =           "1.7.0"
 __keywords__ =          ["Sphinx", "Sphinx Extension", "Documentation", "Directive", "Role", "Domain", "docutils"]
 __project_url__ =       "https://github.com/pyTooling/pyTooling.Sphinx"
 __documentation_url__ = "https://pyTooling.github.io/pyTooling.Sphinx"
 __issue_tracker_url__ = "https://GitHub.com/pyTooling/pyTooling.Sphinx/issues"
 
 from hashlib                 import md5
+from math                    import ceil
 from pathlib                 import Path
 from re                      import MULTILINE, compile as re_compile, match as re_match
+from traceback               import format_exception, format_tb
 from typing                  import Any, ClassVar, Iterable, Iterator, NamedTuple, Optional as Nullable
 
 from docutils                import nodes
@@ -163,6 +168,7 @@ from pyTooling.Sphinx.HTML   import translateLandscape as translateLandscapeAsHT
                                     translateAbbreviation, translateTreeItem, translateTreeLabel, \
                                     translateTreeSeparator, translateTreeDescription, translateTreeLegend, \
                                     translateTreeLegendItem, translateCopyButton, translateReportInfo, \
+                                    translateReportColumnTitle, \
                                     translateCoverageScale, translateEmoji, \
                                     translateLineBreak as translateLineBreakAsHTML, \
                                     translateReportIndentation as translateReportIndentationAsHTML, \
@@ -178,7 +184,8 @@ from pyTooling.Sphinx.LaTeX  import translateLandscape as translateLandscapeAsLa
                                     translateTaskListCheckbox as translateTaskListCheckboxAsLaTeX, \
                                     translateDrawing as translateDrawingAsLaTeX
 from pyTooling.Sphinx.Node   import Abbreviation, Landscape, RegisteredNode, TreeItem, TreeLabel, TreeSeparator, \
-                                    CopyButton, CoverageScale, ReportInfo, CoverageListing, DocCoverageListing, \
+                                    CopyButton, CoverageScale, ReportInfo, ReportColumnTitle, \
+                                    CoverageListing, DocCoverageListing, \
                                     TreeDescription, TreeLegend, \
                                     Emoji, LineBreak, ReportIndentation, TaskListCheckbox, TreeLegendItem, \
                                     FoldedDependencies, FoldedSummary, LicenseFinding, OverrideJustification, \
@@ -262,6 +269,7 @@ NODES: tuple[RegisteredNode, ...] = (
 	{"name": "TreeLegendItem",        "node": TreeLegendItem,        "html": translateTreeLegendItem},
 	{"name": "CopyButton",            "node": CopyButton,            "html": translateCopyButton},
 	{"name": "ReportInfo",            "node": ReportInfo,            "html": translateReportInfo},
+	{"name": "ReportColumnTitle",     "node": ReportColumnTitle,     "html": translateReportColumnTitle},
 	{"name": "CoverageScale",         "node": CoverageScale,         "html": translateCoverageScale},
 	{"name": "Abbreviation",          "node": Abbreviation,          "html": translateAbbreviation},
 	{"name": "Landscape",             "node": Landscape,             "html": translateLandscapeAsHTML,
@@ -325,7 +333,9 @@ class ReportsPackageMissingError(ReportExtensionError):
 		"""
 		Initialize the exception with what was attempted and the packages it needs.
 
-		:param task:     What needs the packages, e.g. ``Reading a unit test report``.
+		The message starts with the task, e.g. ``Reading a unit test report needs 'pyEDAA.Reports'``.
+
+		:param task:     What needs the packages.
 		:param packages: Optional, the packages needed, quoted. Default: ``'pyEDAA.Reports'``.
 		"""
 		super().__init__(f"{task} needs {packages}, which isn't installed.")
@@ -345,24 +355,32 @@ class LegendStyle(StringEnum):
 
 
 @export
-def strip(option: str) -> str:
+def strip(option: Nullable[str]) -> str:
 	"""
 	Option converter removing surrounding whitespace.
 
-	:param option: The option's value as it was written.
-	:returns:      The value without surrounding whitespace.
+	:param option:      The option's value as it was written; ``None`` if the option has no value.
+	:returns:           The value without surrounding whitespace.
+	:raises ValueError: If the option has no value.
 	"""
+	if option is None:
+		raise ValueError("Option has no value.")
+
 	return option.strip()
 
 
 @export
-def stripAndNormalize(option: str) -> str:
+def stripAndNormalize(option: Nullable[str]) -> str:
 	"""
 	Option converter removing surrounding whitespace and lowering the case.
 
-	:param option: The option's value as it was written.
-	:returns:      The value without surrounding whitespace, in lower case.
+	:param option:      The option's value as it was written; ``None`` if the option has no value.
+	:returns:           The value without surrounding whitespace, in lower case.
+	:raises ValueError: If the option has no value.
 	"""
+	if option is None:
+		raise ValueError("Option has no value.")
+
 	return option.strip().lower()
 
 
@@ -381,6 +399,22 @@ def parseBoolean(option: Nullable[str]) -> bool:
 		return False
 
 	raise ValueError(f"'{option}' not supported for a boolean value (yes/true/on, no/false/off).")
+
+
+@export
+def scaleColumnWidths(columns: Iterable[tuple[str, Nullable[int]]]) -> list[Nullable[int]]:
+	"""
+	Scale the relative widths of a table's columns by a common factor, so each title fits into its column.
+
+	The text builder takes a column's width as a number of characters. HTML and LaTeX use the proportions of the widths,
+	which stay the same.
+
+	:param columns: One ``(title, width)`` pair per column; a width of ``None`` leaves it to the writer.
+	:returns:       The widths of the columns, in their order.
+	"""
+	pairs =  list(columns)
+	factor = max((ceil(len(title) / width) for title, width in pairs if width is not None), default=1)
+	return [None if width is None else width * max(factor, 1) for _, width in pairs]
 
 
 @export
@@ -476,7 +510,7 @@ class BaseDirective(ObjectDescription[str]):
 		table += (tableGroup := nodes.tgroup(cols=(len(columns))))
 
 		# Setup column specifications
-		for _, width in columns:
+		for width in scaleColumnWidths(columns):
 			tableGroup += nodes.colspec(colwidth=width)
 
 		tableGroup += (tableHeader := nodes.thead())
@@ -484,7 +518,7 @@ class BaseDirective(ObjectDescription[str]):
 
 		# Setup header row
 		for columnTitle, _ in columns:
-			headerRow += nodes.entry("", nodes.Text(columnTitle))
+			headerRow += nodes.entry("", nodes.paragraph(text=columnTitle))
 
 		return tableGroup
 
@@ -512,12 +546,15 @@ class BaseDirective(ObjectDescription[str]):
 		table += (tableGroup := nodes.tgroup(cols=columnCount))
 
 		# Setup column specifications
-		for _, more, width in columns:
+		columnWidths: list[tuple[str, Nullable[int]]] = []
+		for columnTitle, more, width in columns:
 			if more is None:
-				tableGroup += nodes.colspec(colwidth=width)
+				columnWidths.append((columnTitle, width))
 			else:
-				for _, width in more:
-					tableGroup += nodes.colspec(colwidth=width)
+				columnWidths.extend(more)
+
+		for width in scaleColumnWidths(columnWidths):
+			tableGroup += nodes.colspec(colwidth=width)
 
 		tableGroup += (tableHeader := nodes.thead())
 		tableHeader += (headerRow1 := nodes.row())
@@ -525,9 +562,9 @@ class BaseDirective(ObjectDescription[str]):
 		# Setup primary header row
 		for columnTitle, more, _ in columns:
 			if more is None:
-				headerRow1 += nodes.entry("", nodes.Text(columnTitle), morerows=1)
+				headerRow1 += nodes.entry("", nodes.paragraph(text=columnTitle), morerows=1)
 			else:
-				headerRow1 += nodes.entry("", nodes.Text(columnTitle), morecols=(morecols := len(more) - 1))
+				headerRow1 += nodes.entry("", nodes.paragraph(text=columnTitle), morecols=(morecols := len(more) - 1))
 				for _ in range(morecols):
 					headerRow1 += None
 
@@ -538,7 +575,7 @@ class BaseDirective(ObjectDescription[str]):
 				headerRow2 += None
 			else:
 				for columnTitle, _ in more:
-					headerRow2 += nodes.entry("", nodes.Text(columnTitle))
+					headerRow2 += nodes.entry("", nodes.paragraph(text=columnTitle))
 
 		return tableGroup
 
@@ -569,10 +606,30 @@ class BaseDirective(ObjectDescription[str]):
 		# Setup header row
 		for columnTitle, columnClasses in columns:
 			span = nodes.inline("", text=columnTitle)
-			div = nodes.container("", span)
+			div =  nodes.container("", nodes.paragraph("", "", span))
 			headerRow += nodes.entry("", div, classes=[] if columnClasses is None else columnClasses)
 
 		return tableGroup
+
+	@staticmethod
+	def _ExplainTable(tableGroup: nodes.tgroup, info: ReportInfo, descriptions: Iterable[str]) -> None:
+		"""
+		Add the button explaining a table to the right edge of the table's header, and a tooltip to the titles of the
+		columns.
+
+		:param tableGroup:   The table's column group, with the header in it.
+		:param info:         The button.
+		:param descriptions: The descriptions of the last columns, in their order. A column before them gets no tooltip.
+		"""
+		rows =  tableGroup.next_node(nodes.thead).children
+		texts = tuple(descriptions)
+		for entry, description in zip(rows[-1].children[-len(texts):], texts):
+			paragraph =    entry[0]
+			paragraph[:] = [ReportColumnTitle("", "", *paragraph.children, description=description)]
+
+		corner = rows[0][-1]
+		corner["classes"].append("report-info-cell")
+		corner[0].append(info)
 
 	def _internalError(
 		self,
@@ -602,11 +659,64 @@ class BaseDirective(ObjectDescription[str]):
 
 		if exception.__cause__ is not None:
 			logger.error(f"    {getTypeName(exception.__cause__)}: {exception.__cause__}")
-		logger.exception(exception)
+
+		# the traceback as text: an exception's traceback can't be sent from a process reading documents in parallel
+		try:
+			lines = format_exception(exception)
+		except ImportError:
+			# Python 3.15 describes a ModuleNotFoundError by searching the missing module's package, which may fail, too
+			lines = format_tb(exception.__traceback__)
+
+		logger.error(f"{exception}\n{''.join(lines).rstrip()}")
 
 		container += nodes.paragraph(text=message)
 
 		return [container]
+
+
+@export
+class ConfigurableDirective(BaseDirective):
+	"""
+	Base-class for a directive, whose options can have defaults in the configuration.
+
+	A derived class sets :attr:`configName` to the name of the configuration value - a dictionary of options and their
+	values, written as in the directive -, and :attr:`configurableOptions` to the options, which can have a default.
+	:meth:`_Options` returns the options of the directive together with these defaults.
+	"""
+
+	configName:          str                       #: Name of the configuration value with the options' defaults.
+	configurableOptions: ClassVar[dict[str, Any]]  #: Options having a default, with their validator functions.
+
+	@classmethod
+	def CheckConfiguration(cls, config: Config) -> None:
+		"""
+		Check the defaults of the options.
+
+		:param config:                The configuration.
+		:raises SphinxExtensionError: If the configuration value names an unknown option.
+		:raises SphinxExtensionError: If the value of an option is wrong.
+		"""
+		for name, value in config[cls.configName].items():
+			if (converter := cls.configurableOptions.get(name, None)) is None:
+				ex = SphinxExtensionError(f"conf.py: {cls.configName}: Unknown option '{name}'.")
+				ex.add_note(f"Known options: {', '.join(cls.configurableOptions)}.")
+				raise ex
+
+			try:
+				converter(value)
+			except (AttributeError, TypeError, ValueError) as cause:
+				ex = SphinxExtensionError(f"conf.py: {cls.configName}: Wrong value for option '{name}'.")
+				ex.add_note(f"Got value '{value}'.")
+				raise ex from cause
+
+	def _Options(self) -> dict[str, Any]:
+		"""
+		Return the options of the directive, and the defaults of the configuration for the other options.
+
+		:returns: The values by the options' names.
+		"""
+		defaults = self.config[self.configName]
+		return {name: self.configurableOptions[name](value) for name, value in defaults.items()} | self.options
 
 
 @export
@@ -745,7 +855,9 @@ class ReportEntry(NamedTuple):
 		"""
 		Read-only property to return the qualified name: the names of :attr:`path` joined by :attr:`separator`.
 
-		:returns: The qualified name, e.g. ``pytest.tests.unit.Arithmetic.Addition.test_Positive``.
+		A testcase of pytest is named ``pytest.tests.unit.Arithmetic.Addition.test_Positive``.
+
+		:returns: The qualified name.
 		"""
 		return self.separator.join(self.path)
 
@@ -802,7 +914,7 @@ class ReportRole(XRefRole):
 		Initializes a role of domain ``report``, or of a domain derived from :class:`ReportDomain`.
 
 		:param domain:      Optional, name of the domain resolving the role's references. Default: ``"report"``.
-		:param kwargs:      The parameters of :class:`~sphinx.roles.XRefRole`, e.g. ``innernodeclass``.
+		:param kwargs:      The parameters of :class:`~sphinx.roles.XRefRole`.
 		:raises ValueError: If parameter 'domain' is None.
 		:raises TypeError:  If parameter 'domain' is not of type :class:`str`.
 		"""
@@ -875,7 +987,7 @@ class ReportDomain(Domain):
 		"""
 		Register an object, which has a generated page.
 
-		:param roleName: The role referring to the object, e.g. ``tc`` for a testcase.
+		:param roleName: Name of the role referring to the object.
 		:param entry:    The object.
 		"""
 		self.data[roleName].setdefault(entry.reportID, {})[entry.QualifiedName] = entry
@@ -889,7 +1001,7 @@ class ReportDomain(Domain):
 		parametrized testcase's name may contain a colon. A name is a qualified name or a suffix of one (see
 		:meth:`ReportEntry.Matches`); an exact qualified name wins over suffixes.
 
-		:param roleName: The role referring to the object, e.g. ``tc`` for a testcase.
+		:param roleName: Name of the role referring to the object.
 		:param target:   The reference's target.
 		:returns:        The matching entries: none, one, or several if the name is ambiguous.
 		"""
@@ -955,7 +1067,7 @@ class ReportDomain(Domain):
 		:param env:         The build environment.
 		:param fromdocname: Name of the document holding the reference.
 		:param builder:     The builder writing the documents.
-		:param typ:         The role's name, e.g. ``tc``.
+		:param typ:         The role's name.
 		:param target:      The object referred to.
 		:param node:        The reference.
 		:param contnode:    The reference's text.
@@ -1125,37 +1237,43 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	:param sphinx: The Sphinx application to register with.
 	:returns:      The extension's metadata.
 	"""
-	from pyTooling.Sphinx.Abbreviation      import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
-	                                               AbbreviationDomain, AbbreviationRole, Abbreviations
-	from pyTooling.Sphinx.Canvas            import Canvas
-	from pyTooling.Sphinx.ClassDiagram      import CLASS_DIAGRAM_CONFIG, ClassDiagram, checkClassDiagramConfiguration
-	from pyTooling.Sphinx.ClassTree         import ClassTree
-	from pyTooling.Sphinx.CodeCoverage      import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
-	                                               CodeCoverageBase, CodeCoverageLegend, FileCoverage
-	from pyTooling.Sphinx.CodeCoveragePages import CodeCoverageReportPages
-	from pyTooling.Sphinx.CondensedClass    import CondensedClass
-	from pyTooling.Sphinx.DependencyTable   import CONFIG_PREFIX, PROJECT_ROOT_CONFIG, DependencyTable, \
-	                                               ReplaceFoldedDependencies, ReplaceOverrideNotes, \
-	                                               prepareEntrypoints, reportBuildTime
-	from pyTooling.Sphinx.DocCoverage       import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
-	                                               DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
-	from pyTooling.Sphinx.Drawing           import PutDrawingsOnLandscapePages, ReplaceDrawings
-	from pyTooling.Sphinx.ExternalLink      import CONFIG_PREFIX as EXTERNAL_LINK_PREFIX, BaseExternalLinkTransform, \
-	                                               MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
-	                                               AddDownloadSizes, checkExternalLinkConfiguration
-	from pyTooling.Sphinx.GitHubMarkdown    import RasterizeShieldsBadges
-	from pyTooling.Sphinx.JSONSchemaGraph   import JSONSchemaGraph
-	from pyTooling.Sphinx.Roles             import BREAK_ROLES, COPY_ROLE, DOI_ROLE, PYTHON_CODE_ROLE, \
-	                                               STYLE_ROLES, breakRole, copyRole, doiRole, pythonCodeRole, \
-	                                               styleRole
-	from pyTooling.Sphinx.Shields           import Shields, checkVectorBadges
-	from pyTooling.Sphinx.Tree              import RemoveTreeLegends, Tree
-	from pyTooling.Sphinx.UnicodeTable      import RemoveUnicodeGlyphs, UnicodeTable
-	from pyTooling.Sphinx.Unittest          import CONFIG_PREFIX as UNITTEST_PREFIX, UnittestSummary
-	from pyTooling.Sphinx.UnittestPages     import UnittestReportPages
-	from pyTooling.Sphinx.Workaround        import FixLatexTableWidths
-	from pyTooling.Sphinx.XMLSchemaGraph    import XMLSchemaGraph
-	from pyTooling.Sphinx.ZoomBox           import ZoomBox
+	from pyTooling.Sphinx.Abbreviation       import CONFIG_PREFIX as ABBREVIATION_PREFIX, ROLES as ABBREVIATION_ROLES, \
+	                                                AbbreviationDomain, AbbreviationRole, Abbreviations
+	from pyTooling.Sphinx.Canvas             import Canvas
+	from pyTooling.Sphinx.ClassDiagram       import CLASS_DIAGRAM_CONFIG, ClassDiagram, checkClassDiagramConfiguration
+	from pyTooling.Sphinx.ClassReference     import ClassReferencePages
+	from pyTooling.Sphinx.ClassTree          import ClassTree
+	from pyTooling.Sphinx.CodeCoverage       import CONFIG_PREFIX as CODE_COVERAGE_PREFIX, CodeCoverage, \
+	                                                CodeCoverageBase, CodeCoverageLegend, FileCoverage
+	from pyTooling.Sphinx.CodeCoveragePages  import CodeCoverageReportPages
+	from pyTooling.Sphinx.CondensedClass     import CondensedClass
+	from pyTooling.Sphinx.DependencyTable    import CONFIG_PREFIX, PROJECT_ROOT_CONFIG, DependencyTable, \
+	                                                ReplaceFoldedDependencies, ReplaceOverrideNotes, \
+	                                                prepareEntrypoints, reportBuildTime
+	from pyTooling.Sphinx.DocCoverage        import CONFIG_PREFIX as DOC_COVERAGE_PREFIX, DocCoverageBase, \
+	                                                DocCoverageLegend, DocCoverageReportPages, DocStrCoverage
+	from pyTooling.Sphinx.Drawing            import PutDrawingsOnLandscapePages, ReplaceDrawings, ignoreMissingTarget
+	from pyTooling.Sphinx.ExternalLink       import CONFIG_PREFIX as EXTERNAL_LINK_PREFIX, BaseExternalLinkTransform, \
+	                                                MarkDownloadLinks, MarkExternalLinks, MarkIntersphinxLinks, \
+	                                                AddDownloadSizes, checkExternalLinkConfiguration
+	from pyTooling.Sphinx.GitHubMarkdown     import RasterizeShieldsBadges
+	from pyTooling.Sphinx.InheritanceDiagram import INHERITANCE_DIAGRAM_CONFIG, REPLACE_INHERITANCE_DIAGRAM_CONFIG, \
+	                                                replaceInheritanceDiagram
+	from pyTooling.Sphinx.JSONSchemaGraph    import JSONSchemaGraph
+	from pyTooling.Sphinx.Pages              import SourcePageParser
+	from pyTooling.Sphinx.ReferenceModel     import PACKAGES_CONFIG as CLASS_REFERENCE_PACKAGES_CONFIG, \
+	                                                TEMPLATE_CONFIG as CLASS_REFERENCE_TEMPLATE_CONFIG
+	from pyTooling.Sphinx.Roles              import BREAK_ROLES, COPY_ROLE, DOI_ROLE, PYTHON_CODE_ROLE, \
+	                                                STYLE_ROLES, breakRole, copyRole, doiRole, pythonCodeRole, \
+	                                                styleRole
+	from pyTooling.Sphinx.Shields            import Shields, checkVectorBadges
+	from pyTooling.Sphinx.Tree               import RemoveTreeLegends, Tree
+	from pyTooling.Sphinx.UnicodeTable       import RemoveUnicodeGlyphs, UnicodeTable
+	from pyTooling.Sphinx.Unittest           import CONFIG_PREFIX as UNITTEST_PREFIX, UnittestSummary
+	from pyTooling.Sphinx.UnittestPages      import UnittestReportPages
+	from pyTooling.Sphinx.Workaround         import FixLatexTableWidths
+	from pyTooling.Sphinx.XMLSchemaGraph     import XMLSchemaGraph
+	from pyTooling.Sphinx.ZoomBox            import ZoomBox
 
 	for roleName in STYLE_ROLES:
 		sphinx.add_role(roleName, styleRole)
@@ -1235,6 +1353,8 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 
 	sphinx.setup_extension("sphinx.ext.graphviz")
 	sphinx.setup_extension("sphinx.ext.imgconverter")
+	# loaded here, so its directive can be replaced, wherever 'conf.py' lists it
+	sphinx.setup_extension("sphinx.ext.inheritance_diagram")
 
 	for prefix, configValues in (
 		(CONFIG_PREFIX,        DependencyTable.configValues),
@@ -1254,6 +1374,10 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.add_config_value(SAVE_BUTTONS_CONFIG, True, "html", (bool, ))
 	sphinx.add_config_value(COPY_BUTTONS_CONFIG, True, "html", (bool, ))
 	sphinx.add_config_value(CLASS_DIAGRAM_CONFIG, {}, "env", (dict, ))
+	sphinx.add_config_value(INHERITANCE_DIAGRAM_CONFIG, {}, "env", (dict, ))
+	sphinx.add_config_value(REPLACE_INHERITANCE_DIAGRAM_CONFIG, False, "env", (bool, ))
+	sphinx.add_config_value(CLASS_REFERENCE_PACKAGES_CONFIG, {}, "env", (dict, ))
+	sphinx.add_config_value(CLASS_REFERENCE_TEMPLATE_CONFIG, None, "env", (str, ))
 
 	sphinx.connect("config-inited", extendProlog)
 	sphinx.connect("config-inited", setLaTeXDefaults)
@@ -1263,19 +1387,28 @@ def setup(sphinx: Sphinx) -> dict[str, Any]:
 	sphinx.connect("config-inited", checkReportConfiguration)
 	sphinx.connect("config-inited", checkExternalLinkConfiguration)
 	sphinx.connect("config-inited", checkClassDiagramConfiguration)
+	sphinx.connect("config-inited", replaceInheritanceDiagram)
 	sphinx.connect("builder-inited", readReports)
 	for reportPages in (CodeCoverageReportPages, DocCoverageReportPages, UnittestReportPages):
 		sphinx.connect("env-before-read-docs", reportPages.GenerateAll)
 		sphinx.connect("html-page-context", reportPages.HideSource)
+	sphinx.add_source_parser(SourcePageParser)
+	sphinx.connect("config-inited", ClassReferencePages.CheckConfiguration)
+	sphinx.connect("builder-inited", ClassReferencePages.CreatePages)
+	sphinx.connect("env-get-outdated", ClassReferencePages.RegisterAll)
+	sphinx.connect("env-before-read-docs", ClassReferencePages.StartReading)
+	sphinx.connect("env-updated", ClassReferencePages.FinishReading)
+	sphinx.connect("html-page-context", ClassReferencePages.HideSource)
 	sphinx.connect("build-finished", reportBuildTime)
 	sphinx.connect("builder-inited", installStaticFiles)
 	sphinx.connect("builder-inited", installLaTeXPackage)
 	sphinx.connect("doctree-resolved", checkVectorBadges)
+	sphinx.connect("warn-missing-reference", ignoreMissingTarget)
 
 	# The extension's version is the package's, so a second number to keep in step would only ever disagree.
 	return {
 		"version":             __version__,
-		"env_version":         2,  # to be increased, if a node changes: Sphinx reads the stored documents again
+		"env_version":         3,  # to be increased, if a node changes: Sphinx reads the stored documents again
 		"parallel_read_safe":  True,
 		"parallel_write_safe": True
 	}

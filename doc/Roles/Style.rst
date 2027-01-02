@@ -68,3 +68,56 @@ and ``:underline:`` - and strikethrough in converted Markdown - draw their line 
 ``normalem``, so ``\emph`` stays italic). The extension writes the file into the LaTeX build directory and loads it
 with ``\usepackage{pyTooling.Sphinx}``; a project needs no ``latex_elements`` for it. The other style roles write their
 text unstyled in LaTeX.
+
+
+.. _ROLE/Style/Competitors:
+
+Competing Solutions
+*******************
+
+.. _ROLE/Style/Competitors/docutils:
+
+Roles of docutils
+=================
+
+Source: the directive `role
+<https://docutils.sourceforge.io/docs/ref/rst/directives.html#custom-interpreted-text-roles>`__ of docutils. Version
+0.23.2, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* A role created by ``.. role::`` only sets a CSS class, so every project writes the stylesheet itself, and declares
+  the role in every document or in ``rst_prolog``.
+
+.. rubric:: Standoff
+
+* A role is used the same way in a text.
+
+.. rubric:: Advantages
+
+* No extension is needed.
+* A project names its own roles, and can derive a role from another one, e.g. from ``emphasis``.
+
+
+.. _ROLE/Style/Competitors/sphinxcontrib-text-styles:
+
+sphinxcontrib-text-styles
+=========================
+
+Source: :gh:`sphinxcontrib-text-styles <martinpriestley/sphinxcontrib-text-styles>`, on PyPI as
+:pypi:`sphinxcontrib-text-styles`. Version 0.2.1, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It writes its stylesheet for the builder ``html`` only, e.g. not for ``dirhtml``.
+* It replaces Sphinx' translator for LaTeX. So it can't be combined with another extension doing this.
+
+.. rubric:: Standoff
+
+* Both have roles for underlined, struck through and colored text, and a stylesheet for them.
+
+.. rubric:: Advantages
+
+* LaTeX writes colored text, too.
+* It has 19 colors, for the text and for its background.
+* A project defines further styles and roles in :file:`conf.py`.

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1468" height="424" viewBox="0 0 1468 424" font-family="sans-serif" font-size="13" fill="currentColor">
+<title>The plan of a year</title>
+<g>
+  <path d="M130,40V424 M226,40V424 M322,40V424 M418,40V424 M514,40V424 M610,40V424 M706,40V424 M802,40V424 M898,40V424 M994,40V424 M1090,40V424 M1186,40V424 M1282,40V424 M1378,40V424" stroke="#808080" stroke-opacity="0.35" />
+  <rect x="130" y="47" width="168" height="18" fill="#0072b2" />
+  <rect x="226" y="79" width="192" height="18" fill="#0072b2" />
+  <rect x="346" y="111" width="312" height="18" fill="#009e73" />
+  <rect x="394" y="143" width="288" height="18" fill="#009e73" />
+  <rect x="562" y="175" width="240" height="18" fill="#009e73" />
+  <rect x="730" y="207" width="144" height="18" fill="#009e73" />
+  <rect x="394" y="239" width="624" height="18" fill="#e69f00" />
+  <rect x="778" y="271" width="288" height="18" fill="#e69f00" />
+  <rect x="514" y="303" width="600" height="18" fill="#cc79a7" />
+  <rect x="1066" y="335" width="120" height="18" fill="#d55e00" />
+  <rect x="1114" y="367" width="216" height="18" fill="#d55e00" />
+  <rect x="1330" y="399" width="48" height="18" fill="#d55e00" />
+</g>
+<g class="pytooling-sticky-left">
+  <rect class="pytooling-sticky-background" x="0" y="40" width="130" height="384" fill="none" />
+  <text x="8" y="60">Requirements</text>
+  <text x="8" y="92">Architecture</text>
+  <text x="8" y="124">Parser</text>
+  <text x="8" y="156">Data model</text>
+  <text x="8" y="188">Renderer</text>
+  <text x="8" y="220">Command line</text>
+  <text x="8" y="252">Unit tests</text>
+  <text x="8" y="284">Application tests</text>
+  <text x="8" y="316">Documentation</text>
+  <text x="8" y="348">Beta release</text>
+  <text x="8" y="380">Bug fixes</text>
+  <text x="8" y="412">Release</text>
+</g>
+<g class="pytooling-sticky-right">
+  <rect class="pytooling-sticky-background" x="1378" y="40" width="90" height="384" fill="none" />
+  <text x="1458" y="60" text-anchor="end">7 weeks</text>
+  <text x="1458" y="92" text-anchor="end">8 weeks</text>
+  <text x="1458" y="124" text-anchor="end">13 weeks</text>
+  <text x="1458" y="156" text-anchor="end">12 weeks</text>
+  <text x="1458" y="188" text-anchor="end">10 weeks</text>
+  <text x="1458" y="220" text-anchor="end">6 weeks</text>
+  <text x="1458" y="252" text-anchor="end">26 weeks</text>
+  <text x="1458" y="284" text-anchor="end">12 weeks</text>
+  <text x="1458" y="316" text-anchor="end">25 weeks</text>
+  <text x="1458" y="348" text-anchor="end">5 weeks</text>
+  <text x="1458" y="380" text-anchor="end">9 weeks</text>
+  <text x="1458" y="412" text-anchor="end">2 weeks</text>
+</g>
+<g class="pytooling-sticky-top">
+  <rect class="pytooling-sticky-background" x="130" y="0" width="1248" height="40" fill="none" />
+  <text x="134" y="26">Week 1</text>
+  <text x="230" y="26">Week 5</text>
+  <text x="326" y="26">Week 9</text>
+  <text x="422" y="26">Week 13</text>
+  <text x="518" y="26">Week 17</text>
+  <text x="614" y="26">Week 21</text>
+  <text x="710" y="26">Week 25</text>
+  <text x="806" y="26">Week 29</text>
+  <text x="902" y="26">Week 33</text>
+  <text x="998" y="26">Week 37</text>
+  <text x="1094" y="26">Week 41</text>
+  <text x="1190" y="26">Week 45</text>
+  <text x="1286" y="26">Week 49</text>
+  <path d="M130,40H1378" stroke="currentColor" />
+</g>
+<g class="pytooling-sticky-corner">
+  <rect class="pytooling-sticky-background" x="0" y="0" width="130" height="40" fill="none" />
+  <text x="8" y="26" font-weight="bold">Task</text>
+</g>
+<g class="pytooling-sticky-corner">
+  <rect class="pytooling-sticky-background" x="1378" y="0" width="90" height="40" fill="none" />
+  <text x="1458" y="26" text-anchor="end" font-weight="bold">Duration</text>
+</g>
+</svg>

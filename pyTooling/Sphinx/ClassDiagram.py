@@ -70,18 +70,20 @@ from typing                          import Any, ClassVar, Optional as Nullable
 
 from docutils                        import nodes
 from docutils.parsers.rst            import directives
+from sphinx.addnodes                 import pending_xref
 from sphinx.application              import Sphinx
 from sphinx.config                   import Config
 from sphinx.ext.graphviz             import figure_wrapper
 from sphinx.util.logging             import getLogger
 
+from pyTooling.Cartesian2D.Groups    import Canvas2D
 from pyTooling.Decorators            import export
-from pyTooling.Sphinx                import BaseDirective, SphinxExtensionError, parseBoolean, strip
+from pyTooling.Sphinx                import ConfigurableDirective, parseBoolean, strip
 from pyTooling.Sphinx.ClassDrawing   import ClassBox, createClassGraph
 from pyTooling.Sphinx.ClassModel     import MemberSelection, MethodKind, Visibility
 from pyTooling.Sphinx.ClassReader    import ClassGraphReader
 from pyTooling.Sphinx.Drawing        import DiagramDirection, DrawingFormat
-from pyTooling.Sphinx.Node           import Drawing
+from pyTooling.Sphinx.Node           import Drawing, DrawingLink
 from pyTooling.Sphinx.StructureGraph import StructureGraphBuilder
 from pyTooling.Sphinx.ZoomBox        import boxDrawing, cssLength
 
@@ -133,7 +135,7 @@ def parseNames(option: Nullable[str]) -> list[str]:
 
 
 @export
-class ClassDiagram(BaseDirective):
+class ClassDiagram(ConfigurableDirective):
 	"""
 	The ``class-diagram`` directive: classes, drawn as boxes, with an edge from a field or property to its class.
 
@@ -147,13 +149,16 @@ class ClassDiagram(BaseDirective):
 	``:inherited:`` adds the members of the base classes. ``:include-members:`` and ``:exclude-members:`` name members
 	shown in any case, and never. ``:width:`` is the largest number of characters of a signature in one row.
 
+	``:links: no`` leaves out the links in HTML.
+
 	``:caption:`` writes a caption below the drawing, ``:alt:`` is its alternative text, and ``:format:`` its
 	:class:`~pyTooling.Sphinx.Drawing.DrawingFormat`. A drawing larger than the page is in a zoom box, whose height
 	``:height:`` states; ``:no-zoom-box:`` leaves it out. ``:no-save-button:`` leaves out the button, by which a
 	reader saves the drawing.
 	"""
 
-	directiveName: str = "class-diagram"  #: Name the directive is invoked by.
+	directiveName: str = "class-diagram"       #: Name the directive is invoked by.
+	configName:    str = CLASS_DIAGRAM_CONFIG  #: Name of the configuration value with the options' defaults.
 
 	has_content =               True   #: A boolean; ``True`` if content is allowed.
 	required_arguments =        0      #: Number of required directive arguments.
@@ -173,6 +178,7 @@ class ClassDiagram(BaseDirective):
 		"exclude":         parseNames,
 		"depth":           directives.nonnegative_int,
 		"direction":       DiagramDirection.Parse,
+		"links":           parseBoolean,
 		"width":           directives.positive_int,
 		"format":          DrawingFormat.Parse,
 		"height":          cssLength
@@ -219,7 +225,8 @@ class ClassDiagram(BaseDirective):
 		if len(names) == 0:
 			return [self.state.document.reporter.error(f"{self.directiveName}: No class is named.", line=self.lineno)]
 
-		reader = ClassGraphReader(selection, options.get("inherited", False))
+		hasLinks = options.get("links", True)
+		reader =   ClassGraphReader(selection, options.get("inherited", False), hasLinks)
 		try:
 			classes = reader.Read(names, options.get("depth", 0), options.get("exclude", None))
 		except (OSError, SyntaxError, ValueError) as cause:
@@ -236,12 +243,14 @@ class ClassDiagram(BaseDirective):
 		graph =     createClassGraph(classes, selection, options.get("width", 60))
 		direction = options.get("direction", DiagramDirection.DEFAULT).ToLayoutDirection()
 		named =     [name.rpartition(".")[2] for name in dict.fromkeys(names)]
+		canvas =    StructureGraphBuilder(direction).Draw(graph)
 		drawing =   Drawing.FromCanvas(
-			StructureGraphBuilder(direction).Draw(graph),
+			canvas,
 			options.get("format", DrawingFormat.DEFAULT),
 			options.get("alt", f"Diagram of {'class' if len(named) == 1 else 'classes'} {', '.join(named)}"),
 			location=self.get_location(),
 			cacheDirectory=Path(self.env.doctreedir),
+			links=self._CreateLinks(canvas) if hasLinks else None,
 			save="no-save-button" not in options,
 			text="\n".join(self._Text(vertex.Value) for vertex in graph.IterateVertices())
 		)
@@ -253,14 +262,32 @@ class ClassDiagram(BaseDirective):
 
 		return [node]
 
-	def _Options(self) -> dict[str, Any]:
+	@staticmethod
+	def _CreateLinks(canvas: Canvas2D) -> list[DrawingLink]:
 		"""
-		Return the options of the directive, and the defaults of the configuration for the other options.
+		Create the links of the drawn boxes.
 
-		:returns: The values by the options' names.
+		Sphinx resolves a link like role ``:obj:``. If nothing describes the target, the area isn't a link, and it isn't
+		reported. The key :kbd:`Tab` moves from class to class.
+
+		:param canvas: The drawing.
+		:returns:      A list of the links, box by box. The tooltip is the name of the target.
 		"""
-		defaults = self.config[CLASS_DIAGRAM_CONFIG]
-		return {name: self.configurableOptions[name](value) for name, value in defaults.items()} | self.options
+		links = []
+		for group in canvas.Children:
+			if not isinstance(group.Value, ClassBox):
+				continue
+
+			for index, (area, dottedNames) in enumerate(group.Value.IterateLinks(group)):
+				references = (
+					pending_xref("", nodes.inline(), refdomain="py", reftype="obj", reftarget=dottedName)
+					for dottedName in dottedNames
+				)
+				links.append(DrawingLink(
+					"", *references, area=area, tooltip=dottedNames[0], optional=True, focusable=index == 0
+				))
+
+		return links
 
 	@staticmethod
 	def _Text(box: ClassBox) -> str:
@@ -293,15 +320,4 @@ def checkClassDiagramConfiguration(sphinx: Sphinx, config: Config) -> None:
 	:raises SphinxExtensionError: If the configuration value names an unknown option.
 	:raises SphinxExtensionError: If the value of an option is wrong.
 	"""
-	for name, value in config[CLASS_DIAGRAM_CONFIG].items():
-		if (converter := ClassDiagram.configurableOptions.get(name, None)) is None:
-			ex = SphinxExtensionError(f"conf.py: {CLASS_DIAGRAM_CONFIG}: Unknown option '{name}'.")
-			ex.add_note(f"Known options: {', '.join(ClassDiagram.configurableOptions)}.")
-			raise ex
-
-		try:
-			converter(value)
-		except (AttributeError, TypeError, ValueError) as cause:
-			ex = SphinxExtensionError(f"conf.py: {CLASS_DIAGRAM_CONFIG}: Wrong value for option '{name}'.")
-			ex.add_note(f"Got value '{value}'.")
-			raise ex from cause
+	ClassDiagram.CheckConfiguration(config)

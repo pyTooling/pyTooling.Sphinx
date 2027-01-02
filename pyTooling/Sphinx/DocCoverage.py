@@ -480,7 +480,7 @@ class DocCoverageBase(BaseDirective):
 					f"{configurationName}.fail_below: '{packageConfiguration['fail_below']}' is not an integer in range 0..100."
 				) from ex
 
-			if not (0.0 <= failBelow <= 100.0):
+			if not (0.0 <= failBelow <= 1.0):
 				raise ReportExtensionError(f"{configurationName}.fail_below: Is out of range 0..100.")
 
 			try:
@@ -553,7 +553,7 @@ class DocCoverage(DocCoverageBase):
 
 	has_content =        False                                    #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                        #: Number of required directive arguments.
-	optional_arguments = DocCoverageBase.optional_arguments + 3  #: Number of optional arguments.
+	optional_arguments = DocCoverageBase.optional_arguments + 3   #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = DocCoverageBase.option_spec | {  # type: ignore[misc]
 		"legend":      legendAboveOrBelow,
@@ -571,11 +571,14 @@ class DocCoverage(DocCoverageBase):
 		"""
 		Parse all directive options or use default values.
 
-		:raises KeyError: If ``pyTooling_DocCoverage_Packages`` has no entry for the report ID.
+		:raises ReportExtensionError: If ``pyTooling_DocCoverage_Packages`` has no entry for the report ID.
 		"""
 		super()._CheckOptions()
 
-		packageConfiguration = self._packageConfigurations[self._reportID]
+		try:
+			packageConfiguration = self._packageConfigurations[self._reportID]
+		except KeyError as ex:
+			raise ReportExtensionError(f"No configuration for '{self._reportID}'") from ex
 
 		self._legend =      self.options.get("legend", LegendPosition.DEFAULT)
 		self._packageName = packageConfiguration["name"]
@@ -604,7 +607,8 @@ class DocCoverage(DocCoverageBase):
 			],
 			classes=cssClasses
 		)
-		tableGroup.next_node(nodes.entry).append(self._CreateInfo())
+		info = self._CreateInfo()
+		self._ExplainTable(tableGroup, info, [description for _, description in info["entries"]])
 		tableBody = nodes.tbody()
 		tableGroup += tableBody
 
@@ -613,11 +617,11 @@ class DocCoverage(DocCoverageBase):
 		# Add a summary row
 		tableBody += nodes.row(
 			"",
-			nodes.entry("", nodes.Text(f"Overall ({self._report.FileCount} files):")),
-			nodes.entry("", nodes.Text(f"{self._report.Counters.Expected}")),
-			nodes.entry("", nodes.Text(f"{self._report.Counters.Covered}")),
-			nodes.entry("", nodes.Text(f"{self._report.Counters.Uncovered}")),
-			nodes.entry("", nodes.Text(f"{self._report.Counters.Coverage:.1%}")),
+			nodes.entry("", nodes.paragraph(text=f"Overall ({self._report.FileCount} files):")),
+			nodes.entry("", nodes.paragraph(text=f"{self._report.Counters.Expected}")),
+			nodes.entry("", nodes.paragraph(text=f"{self._report.Counters.Covered}")),
+			nodes.entry("", nodes.paragraph(text=f"{self._report.Counters.Uncovered}")),
+			nodes.entry("", nodes.paragraph(text=f"{self._report.Counters.Coverage:.1%}")),
 			classes=[
 				"report-summary",
 				self._ConvertToColor(self._report.Counters.Coverage, "class")
@@ -669,11 +673,11 @@ class DocCoverage(DocCoverageBase):
 			coverage, levelClass = coverageCell(unit, counters.Coverage, self._levels)
 			tableBody.append(nodes.row(
 				"",
-				nodes.entry("", self._NameCell(unit, indentation, icon)),
-				nodes.entry("", nodes.Text(f"{counters.Expected}")),
-				nodes.entry("", nodes.Text(f"{counters.Covered}")),
-				nodes.entry("", nodes.Text(f"{counters.Uncovered}")),
-				nodes.entry("", nodes.Text(coverage)),
+				nodes.entry("", nodes.paragraph("", "", self._NameCell(unit, indentation, icon))),
+				nodes.entry("", nodes.paragraph(text=f"{counters.Expected}")),
+				nodes.entry("", nodes.paragraph(text=f"{counters.Covered}")),
+				nodes.entry("", nodes.paragraph(text=f"{counters.Uncovered}")),
+				nodes.entry("", nodes.paragraph(text=coverage)),
 				classes=[cssClass, levelClass],
 			))
 
@@ -759,7 +763,7 @@ class DocCoverageLegend(DocCoverageBase):
 
 	has_content =        False                                    #: A boolean; ``True`` if content is allowed.
 	required_arguments = 0                                        #: Number of required directive arguments.
-	optional_arguments = DocCoverageBase.optional_arguments + 1  #: Number of optional arguments.
+	optional_arguments = DocCoverageBase.optional_arguments + 1   #: Number of optional arguments.
 
 	option_spec: dict[str, Any] = DocCoverageBase.option_spec | {  # type: ignore[misc]
 		"style": LegendStyle.Parse
@@ -771,13 +775,17 @@ class DocCoverageLegend(DocCoverageBase):
 		"""
 		Parse all directive options or use default values.
 
-		:raises KeyError: If ``pyTooling_DocCoverage_Packages`` has no entry for the report ID.
+		:raises ReportExtensionError: If ``pyTooling_DocCoverage_Packages`` has no entry for the report ID.
 		"""
 		super()._CheckOptions()
 
 		self._style = self.options.get("style", LegendStyle.DEFAULT)
 
-		packageConfiguration = self._packageConfigurations[self._reportID]
+		try:
+			packageConfiguration = self._packageConfigurations[self._reportID]
+		except KeyError as ex:
+			raise ReportExtensionError(f"No configuration for '{self._reportID}'") from ex
+
 		self._levels = packageConfiguration["levels"]
 
 	def _CreateHorizontalLegendTable(self, identifier: str, classes: list[str]) -> nodes.table:
@@ -831,7 +839,7 @@ class DocCoverageLegend(DocCoverageBase):
 			if isinstance(level, int):
 				tableBody += nodes.row(
 					"",
-					nodes.entry("", nodes.Text(f"≤{level} %")),
+					nodes.entry("", nodes.paragraph(text=f"≤{level} %")),
 					nodes.entry("", nodes.paragraph(text=config["desc"])),
 					classes=["report-doccov-legend-row", self._ConvertToColor((level - 1) / 100, "class")]
 				)

@@ -250,8 +250,8 @@ class Pages(DocCoverageProject):
 
 		self.assertEqual([], self._warningLines())
 		self.assertIn(
-			'<span class="xref report report-doccov">Space</span></a></span></td>\n<td>0</td>\n<td>0</td>\n<td>0</td>\n'
-			'<td>100.0%</td>', self._body("index")
+			'<span class="xref report report-doccov">Space</span></a></span></p></td>\n'
+			'<td><p>0</p></td>\n<td><p>0</p></td>\n<td><p>0</p></td>\n<td><p>100.0%</p></td>', self._body("index")
 		)
 		body = self._body("doccov/spaced/Space")
 		self.assertIn('<tr class="report-summary report-cov-below60 row-even"><td><p>Overall (1 files)</p></td>', body)
@@ -808,8 +808,8 @@ class Configuration(DocCoverageProject):
 			with self.subTest(row=name):
 				self.assertRegex(
 					index,
-					f'<tr class="report-{kind} report-cov-error row-(even|odd)">.*?>{name}</span>.*?\n<td>0</td>\n<td>0</td>\n'
-					f"<td>0</td>\n<td>can't be read</td>"
+					f'<tr class="report-{kind} report-cov-error row-(even|odd)">.*?>{name}</span>.*?\n'
+					"<td><p>0</p></td>\n<td><p>0</p></td>\n<td><p>0</p></td>\n<td><p>can\u2019t be read</p></td>"
 				)
 
 		body = self._body("doccov/broken/Module")
@@ -870,8 +870,72 @@ class Levels(DocCoverageProject):
 		self.assertEqual(levels, DocCoverageBase._packageConfigurations["doc"]["levels"])
 		body = self._body("index")
 		self.assertIn(
-			'<td><span class="report-indentation" style="--pyTooling-report-level: 0">\U0001f4e6myPackage</span></td>', body
+			'<td><p><span class="report-indentation" style="--pyTooling-report-level: 0">\U0001f4e6myPackage</span></p></td>',
+			body
 		)
 		self.assertIn(
-			'<td><span class="report-indentation" style="--pyTooling-report-level: 1">\U0001f4e6Units</span></td>', body
+			'<td><p><span class="report-indentation" '
+			'style="--pyTooling-report-level: 1">\U0001f4e6Units</span></p></td>', body
 		)
+
+
+@testsuite("Limit and report ID")
+class Mistakes(DocCoverageProject):
+	"""Mistakes in a package's configuration and in the directives' options."""
+
+	@testcase("Limit out of range")
+	def FailBelowRange(self) -> None:
+		"""
+		'fail_below' is a percentage: 100 is accepted, 101 is logged as an error.
+
+		Builds a project for both values, and checks the messages.
+		"""
+		for failBelow, messages in (
+			(100, []),
+			(101, [
+				"ERROR: Caught ReportExtensionError when checking configuration variables.",
+				"  conf.py: pyTooling_DocCoverage_Packages:[doc].fail_below: Is out of range 0..100."
+			])
+		):
+			with self.subTest(failBelow=failBelow):
+				self._build("Index\n#####\n", pyTooling_DocCoverage_Packages={
+					"doc": {"name": "myPackage", "directory": str(PACKAGE), "fail_below": failBelow, "levels": "default"}
+				})
+
+				self.assertEqual(messages, self._warningLines())
+
+	@testcase("Unknown report ID")
+	def UnknownReportID(self) -> None:
+		"""
+		A directive naming a package, which isn't configured, is logged as an error, and the build continues.
+
+		Builds a page with the table and the legend of an unknown package, and checks the messages.
+		"""
+		self._buildPages(
+			"Index\n#####\n\n.. report:doc-coverage::\n   :reportid: unknown\n\n"
+			".. report:doc-coverage-legend::\n   :reportid: unknown\n"
+		)
+
+		self.assertEqual(2, self._warningLines().count("ERROR:   ReportExtensionError: No configuration for 'unknown'"))
+		self.assertIn("Index", self._html("index"))
+
+	@testcase("Table in the text builder")
+	def TextTable(self) -> None:
+		"""
+		The text builder writes a cell in one line, as each title fits into its column.
+
+		Builds the table of the fixture package as text, and checks the header row, the row of a module, and the summary.
+		"""
+		self._build(
+			"Index\n#####\n\n.. report:doc-coverage::\n   :reportid: doc\n", "text",
+			pyTooling_DocCoverage_Packages={
+				"doc": {"name": "myPackage", "directory": str(PACKAGE), "fail_below": 80, "levels": "default"}
+			}
+		)
+
+		self.assertEqual([], self._warningLines())
+		text = (self._path / "build" / "text" / "index.txt").read_text(encoding="utf-8")
+		rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in text.splitlines() if line.startswith("|")]
+		self.assertIn(["Filename", "Total", "Covered", "Missing", "Coverage in %"], rows)
+		self.assertIn(["\u2699\ufe0fShapes", "14", "9", "5", "64.3%"], rows)
+		self.assertIn(["Overall (4 files):", "20", "13", "7", "65.0%"], rows)

@@ -167,9 +167,9 @@ class ClassTree(Tree):
 		Import the module of a dotted name and return the class it names.
 
 		The longest prefix of the name, which is a module, is imported; the rest are attributes - a class, or a class
-		nested in a class.
+		nested in a class. So ``pyTooling.Tree.Node`` imports ``pyTooling.Tree``.
 
-		:param dottedName:            The dotted name of the class, e.g. ``pyTooling.Tree.Node``.
+		:param dottedName:            The dotted name of the class.
 		:returns:                     The class.
 		:raises SphinxExtensionError: If no prefix of the name is a module.
 		:raises SphinxExtensionError: If a module fails to import.
@@ -205,7 +205,9 @@ class ClassTree(Tree):
 		Import a further root, written as its dotted name, optionally followed by ``:`` and how many levels of derived
 		classes are drawn below it.
 
-		:param entry:                 The root as written, e.g. ``pyTooling.Cartesian2D.Line2D:0``.
+		``pyTooling.Cartesian2D.Line2D:0`` is a root without derived classes.
+
+		:param entry:                 The root as written.
 		:returns:                     The class and its depth; ``None``, if the entry has none.
 		:raises SphinxExtensionError: If the depth isn't a non-negative number.
 		:raises SphinxExtensionError: If the name doesn't name a class.
@@ -312,7 +314,7 @@ class ClassTree(Tree):
 			if remaining == 0:
 				return
 
-			for subclass in item.__subclasses__():
+			for subclass in type.__subclasses__(item):
 				bases = cls._BaseClasses(subclass)
 				if subclass.__module__ not in moduleNames or subclass in excluded or len(bases) == 0 or bases[0] is not item:
 					continue

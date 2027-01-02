@@ -16,6 +16,8 @@ class-diagram
       ``Optional[str]`` an import resolves it to - and members appear in the order of the file. The file becomes a
       dependency of the page, so editing the class rebuilds the page.
 
+      In HTML, the texts are :ref:`links <DIR/ClassDiagram/Links>` to the descriptions of the classes and members.
+
       Options select the members shown. :file:`conf.py` sets the :ref:`defaults <DIR/ClassDiagram/Configuration>` of
       these options for a whole project.
 
@@ -256,6 +258,52 @@ A base class is found through the imports of the module. If it isn't found, a wa
 classes are dependencies of the page, too.
 
 
+.. _DIR/ClassDiagram/Links:
+
+Links
+*****
+
+In HTML, the texts of a box are links to the descriptions in the documentation, e.g. the ones written by
+:mod:`sphinx.ext.autodoc`:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 45 55
+
+   * - Text
+     - Description
+   * - the **header**
+     - the class
+   * - the name of a **field**, **class variable**, **property** or **method**
+     - this member
+   * - a class behind ``extends``
+     - this base class
+   * - the headline ``inherited from ...``
+     - the base class having the members
+   * - a class in the **type** of a member, a parameter or a result, e.g. ``Graph`` in ``Nullable[Graph]``
+     - this class
+
+.. class-diagram:: pyTooling.Sphinx.ClassModel.FieldMember
+   :inherited:
+   :caption: Move the mouse over the texts: a linked one gets a gray cover, and a tooltip names the target.
+
+Sphinx resolves the links like a role. The description can be on the same page, on another page, or in another
+documentation, which extension :mod:`sphinx.ext.intersphinx` knows. These rules apply:
+
+* If nothing describes a class or member, e.g. a private one, its text isn't a link. This is never reported, also if
+  :confval:`nitpicky` is set.
+* A type is found through the imports of the module. Built-in types like ``str``, and the names of module
+  :mod:`typing` like ``Optional``, aren't links.
+* An inherited member is linked to its description in the base class. If there is none, it's linked to the one in the
+  drawn class, where option ``:inherited-members:`` of :mod:`sphinx.ext.autodoc` writes it.
+* The edges aren't links.
+
+The key :kbd:`Tab` moves from class to class. It skips the other links, as a class can have a hundred of them. Their
+targets are on the page of the class, too.
+
+``:links: no`` leaves out the links.
+
+
 .. _DIR/ClassDiagram/Configuration:
 
 Defaults for a Project
@@ -275,6 +323,118 @@ An option of a directive replaces the default.
 
 Each option can have a default except ``:module:``, ``:caption:``, ``:alt:``, ``:no-zoom-box:`` and
 ``:no-save-button:``. An unknown option or a wrong value ends the build.
+
+
+.. _DIR/ClassDiagram/Competitors:
+
+Competing Solutions
+*******************
+
+Directives drawing the inheritance of classes without their members are compared to directive :ref:`inheritance-diagram
+<DIR/InheritanceDiagram/Competitors>`.
+
+.. _DIR/ClassDiagram/Competitors/pyreverse:
+
+pyreverse
+=========
+
+Source: program ``pyreverse`` of :gh:`pylint <pylint-dev/pylint>`. Version 4.2.1, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
+  outdated.
+* It needs a further program: Graphviz or PlantUML, or Mermaid in the reader's browser.
+* The texts of a box aren't links to the descriptions.
+
+.. rubric:: Standoff
+
+* It parses the source instead of importing it, as ``class-diagram`` does.
+
+.. rubric:: Advantages
+
+* It draws the classes of a whole package with their inheritance, and the dependencies between its modules, too.
+* It finds fields, which are only assigned in a method.
+
+
+.. _DIR/ClassDiagram/Competitors/sphinx-uml:
+
+sphinx-uml
+==========
+
+Source: directive ``uml`` of :gh:`sphinx-uml <ibgp2/sphinx-uml>`, on PyPI as :pypi:`sphinx-uml`. It extends pyreverse.
+Version 0.4.0, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* Graphviz has to be installed.
+* A diagram shows a whole module or package. Which members and related classes it shows, is set in :file:`conf.py` for
+  all diagrams, not by options of the directive.
+* The links expect a page per module, which is named like the module, and is in the root directory of the documentation.
+
+.. rubric:: Standoff
+
+* It's a directive, and parses the source instead of importing it.
+* The names of the classes and members are links to their descriptions.
+
+.. rubric:: Advantages
+
+* It draws the inheritance in the same diagram, and the dependencies between modules in a second one.
+* It finds fields, which are only assigned in a method.
+
+
+.. _DIR/ClassDiagram/Competitors/py2puml:
+
+py2puml
+=======
+
+Source: :gh:`py2puml <lucsorel/py2puml>`. Version 0.11.0, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
+  outdated.
+* It draws attributes and relations, but no methods.
+* It imports the modules.
+* It needs PlantUML.
+
+.. rubric:: Standoff
+
+* It draws the attributes with their types, and the references between the classes.
+
+.. rubric:: Advantages
+
+* It draws the classes of a whole package, and the inheritance in the same diagram.
+* It finds fields, which are only assigned in the initializer.
+* The diagram is a text, which can be changed before it's drawn.
+
+
+.. _DIR/ClassDiagram/Competitors/erdantic:
+
+erdantic
+========
+
+Source: :gh:`erdantic <drivendataorg/erdantic>`, a program drawing entity relationship diagrams of data models, e.g. of
+`Pydantic <https://docs.pydantic.dev/>`__. Version 1.2.1, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It's a program, not a directive. So a diagram is a file, which is created and included in separate steps, and can be
+  outdated.
+* It draws data models only: dataclasses and the models of Pydantic, attrs and msgspec.
+* It imports the classes.
+* It needs Graphviz.
+
+.. rubric:: Standoff
+
+* It draws the fields with their types, and the references between the classes.
+
+.. rubric:: Advantages
+
+* It reads the fields of Pydantic, attrs and msgspec by the interfaces of these packages.
+* The end of an edge shows, whether a field refers to one or many objects, and whether it's optional.
+* It's a Python library, too. So a program can change a diagram before it's drawn.
+* It also writes a diagram in the language D2.
 
 
 .. _DIR/ClassDiagram/Reference:
@@ -347,6 +507,10 @@ Directive Reference
    .. rst:directive:option:: width: <characters>
 
       The largest number of characters of a signature in one row. Default: 60.
+
+   .. rst:directive:option:: links: yes | no
+
+      Whether the texts are :ref:`links <DIR/ClassDiagram/Links>` in HTML. Default: ``yes``.
 
    .. rst:directive:option:: caption: <text>
 
