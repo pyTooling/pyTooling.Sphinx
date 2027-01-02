@@ -10,7 +10,7 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
-.. topic:: :gh:`v1.7.1 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.7.1>`
+.. topic:: :gh:`v1.7.1 - 02.01.2027 <pyTooling/pyTooling.Sphinx/releases/v1.7.1>`
 
    .. rubric:: Bug Fixes
 
