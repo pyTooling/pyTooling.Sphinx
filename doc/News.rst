@@ -10,6 +10,13 @@ notes on every release.
 Version 1.x (2026)
 ******************
 
+.. topic:: :gh:`v1.7.1 - unreleased <pyTooling/pyTooling.Sphinx/releases/v1.7.1>`
+
+   .. rubric:: Documentation
+
+   * The page of :ref:`dependency-table <DIR/DependencyTable>` explains the steps from the requirements to the rows of
+     the table, with a drawing (:ref:`DIR/DependencyTable/Process`).
+
 .. topic:: :gh:`v1.7.0 - 02.01.2027 <pyTooling/pyTooling.Sphinx/releases/v1.7.0>`
 
    .. rubric:: New Features
