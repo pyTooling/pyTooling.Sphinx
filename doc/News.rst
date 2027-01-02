@@ -70,6 +70,9 @@ Version 1.x (2026)
    * In the text builder, the cells of the report tables were written letter by letter: ``F i l e`` in several lines.
    * The copy button of a session left out the second line of a command, whose first line ends with a backslash
      (:ref:`STYLE/CopyButtons`).
+   * The mark on the scale of :rst:dir:`report:code-coverage` was neither the line coverage nor the branch coverage of
+     the table, but computed from lines and branches together. The mark, the colors of the rows, and the coverage on the
+     pages are now the lower one of both (:ref:`DIR/CodeCoverage/Scale`).
 
 .. topic:: :gh:`v1.6.1 - 31.12.2026 <pyTooling/pyTooling.Sphinx/releases/v1.6.1>`
 

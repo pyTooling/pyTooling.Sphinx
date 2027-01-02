@@ -34,7 +34,7 @@ Unit tests for :mod:`pyTooling.Sphinx.CodeCoverage`: checking the configuration 
 from pathlib                       import Path
 
 from pyTooling.Sphinx              import ReportExtensionError
-from pyTooling.Sphinx.CodeCoverage import CONFIG_PREFIX, CodeCoverageBase
+from pyTooling.Sphinx.CodeCoverage import CONFIG_PREFIX, CodeCoverageBase, lowerCoverage
 from pyTooling.Testing             import Testcase, testsuite, testcase
 
 
@@ -49,6 +49,9 @@ DATA = Path(__file__).parent.parent / "data" / "CodeCoverage"
 
 REPORT = DATA / "Python" / "coverage.json"
 """coverage.py's JSON report of the fixture package 'myPackage'."""
+
+LEVELS = DATA / "Levels.xml"
+"""Cobertura report of files with a lower branch coverage, a lower line coverage, and without branches."""
 
 
 class ConfigurationTestcase(Testcase):
@@ -351,3 +354,28 @@ class Levels(ConfigurationTestcase):
 		):
 			with self.subTest(coverage=coverage):
 				self.assertEqual(cssClass, directive._ConvertToColor(coverage, "class"))
+
+	@testcase("Lower one of line and branch coverage")
+	def LowerCoverage(self) -> None:
+		"""
+		The lower one of line coverage and branch coverage decides; without branches, it's the line coverage.
+
+		Reads a report with a file for each case, and checks the coverage of the files and of the whole report, with and
+		without the branch coverage.
+		"""
+		CodeCoverageBase.CheckConfiguration(None, self._Configuration(
+			levels={"name": "Levels", "xml_report": str(LEVELS), "fail_below": 80, "levels": "default"}
+		))
+		coverage = CodeCoverageBase._ReadReport(CodeCoverageBase._packageConfigurations["levels"])
+		files =    {file._name: file for file in coverage.IterateFiles()}
+
+		self.assertEqual({"Branches.c", "Lines.c", "Plain.c"}, set(files))
+		for entity, lower, lineCoverage in (
+			(files["Branches.c"], 0.25, 1.0),
+			(files["Lines.c"],    0.25, 0.25),
+			(files["Plain.c"],    0.75, 0.75),
+			(coverage,            0.5,  8 / 12)
+		):
+			with self.subTest(name=entity._name):
+				self.assertEqual(lower, lowerCoverage(entity))
+				self.assertEqual(lineCoverage, lowerCoverage(entity, branchCoverage=False))

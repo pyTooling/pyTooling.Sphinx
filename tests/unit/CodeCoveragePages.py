@@ -220,6 +220,45 @@ class Pages(CoverageProject):
 		self.assertIn('href="src/Utilities.html"><span class="xref report report-cov">Utilities</span>', body)
 		self.assertIn('href="src/Counter.vhdl.html"><span class="xref report report-cov">Counter.vhdl</span>', body)
 
+	@testcase("Coverage level")
+	def CoverageLevel(self) -> None:
+		"""
+		Field and column 'Coverage' show the lower one of line and branch coverage, which also decides a row's color.
+
+		Builds the pages of a report with a file for each case, and checks the directory's table and each page's field.
+		"""
+		(self._path / "lib").mkdir()
+		for name in ("Branches.c", "Lines.c", "Plain.c"):
+			(self._path / "lib" / name).write_text("int a;\nint b;\nint c;\nint d;\n", encoding="utf-8")
+
+		self._build("Index\n#####\n", pyTooling_CodeCoverage_Packages={"c": {
+			"name": "C", "xml_report": str(DATA / "Levels.xml"), "sources": str(self._path), "pages": "cov",
+			"fail_below": 80, "levels": "default"
+		}})
+
+		self.assertEqual([], self._warningLines())
+		rows = findall(
+			r'<tr class="(report-cov-\w+) row-\w+">.*?report-cov">([^<]+)</span>.*?<p>([0-9.]+%)</p></td>\s*</tr>',
+			self._body("cov/lib"), DOTALL
+		)
+		self.assertListEqual([
+			("report-cov-below30", "Branches.c", "25.0%"),
+			("report-cov-below30", "Lines.c",    "25.0%"),
+			("report-cov-below80", "Plain.c",    "75.0%")
+		], rows)
+
+		for docName, coverage in (
+			("cov/lib",            "50.0%"),
+			("cov/lib/Branches.c", "25.0%"),
+			("cov/lib/Lines.c",    "25.0%"),
+			("cov/lib/Plain.c",    "75.0%")
+		):
+			with self.subTest(docName=docName):
+				self.assertRegex(
+					self._body(docName),
+					rf'<dt class="[\w-]+">Coverage<span class="colon">:</span></dt>\s*<dd[^>]*><p>{coverage}</p>'
+				)
+
 	@testcase("Summary table")
 	def SummaryTable(self) -> None:
 		"""
@@ -230,7 +269,7 @@ class Pages(CoverageProject):
 		self._buildPages("Index\n#####\n\n.. report:code-coverage::\n   :reportid: vhdl\n")
 
 		body = self._body("index")
-		self.assertIn('class="report-directory report-cov-below80', body)
+		self.assertIn('class="report-directory report-cov-below70', body)
 		for docName, name in (
 			(VHDL_PAGES, "src"), (f"{VHDL_PAGES}/Utilities", "Utilities"),
 			(f"{VHDL_PAGES}/Utilities/Functions.vhdl", "Functions.vhdl"), (f"{VHDL_PAGES}/Counter.vhdl", "Counter.vhdl")
